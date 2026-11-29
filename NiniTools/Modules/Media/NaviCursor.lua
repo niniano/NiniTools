@@ -677,11 +677,18 @@ end
 
 -- 2.8.12: 죽음 · 부활에 따라 모습 바꾸기
 local ORB_SIZE, CIRCLE_SIZE = orb.baseWidth, circle.baseWidth
+-- 2.8.23 (사용자 11/29 「요정 싸고 있는 얇은 동그란 막이 없어졌네」 → 「기본으로 구슬 켜기」)
+--   2.8.21 에 가운데 3D 빛과 파란 구슬(Artifacts-Anim-Orb)을 같이 dim=0 으로 껐음 → 구슬은 따로 켜고 끔 (기본 켬)
+function NT.NaviOrbAlpha()
+  local db = getDB()
+  if db and db.naviFairyOrb == false then return 0 end
+  return 1
+end
 local function ApplyFormColors()
   orb.texture:SetVertexColor(form.orb[1], form.orb[2], form.orb[3], form.orb[4])
   circle.texture:SetVertexColor(form.circle[1], form.circle[2], form.circle[3], form.circle[4])
   modelRegion.baseAlpha = form.modelAlpha * (background.dim or 1)
-  orb.baseAlpha = background.dim or 1
+  orb.baseAlpha = NT.NaviOrbAlpha()
   -- 2.8.19: 죽은 모습 겹치는 순서 · 크기 · 분홍 원 덮는 색 (위크오라와 같게)
   orb.baseWidth, orb.baseHeight = form.orbSize or ORB_SIZE, form.orbSize or ORB_SIZE
   circle.baseWidth, circle.baseHeight = form.circleSize or CIRCLE_SIZE, form.circleSize or CIRCLE_SIZE
@@ -692,7 +699,7 @@ local function ApplyFormColors()
 end
 NT.ApplyNaviCenterDim = function()
   modelRegion.baseAlpha = form.modelAlpha * (background.dim or 1)
-  orb.baseAlpha = background.dim or 1
+  orb.baseAlpha = NT.NaviOrbAlpha()
   modelRegion:SetAlpha(modelRegion.baseAlpha); orb:SetAlpha(orb.baseAlpha)
 end
 
@@ -782,12 +789,13 @@ function NT:SetNaviCursorScale(value)
   return true
 end
 
--- 2.8.12: 꼬리 · 죽은 모습 · 링 켜고 끄기 (키: naviTrail · naviDeadForm · naviCastRing)
+-- 2.8.12: 꼬리 · 죽은 모습 · 링 켜고 끄기 (키: naviTrail · naviDeadForm · naviCastRing · 2.8.23 naviFairyOrb)
 function NT:SetNaviCursorOption(key, enabled)
   local db=getDB()
   if not db then return false end
   db[key]=enabled and true or false
   if key=="naviTrail" and not db.naviTrail then ClearTrail() end
+  if key=="naviFairyOrb" then NT.ApplyNaviCenterDim() end
   if key=="naviDeadForm" then RefreshForm() end
   if key=="naviCastRing" then if db.naviCastRing then RefreshCast() else castRing:Stop(); swingRing:Stop() end end
   return true

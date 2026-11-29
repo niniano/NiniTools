@@ -3173,7 +3173,7 @@ function UI:BuildMedia()
   callNote3:SetPoint("TOPLEFT",22,-197); callNote3:SetPoint("RIGHT",-18,0)
 
   -- 4) Navi · 마우스 커서 -------------------------------------------------------------
-  local ND=76   -- 2.8.16: 「가운데 반짝임 효과」 · 2.8.21: 「가운데 요정」 줄만큼 아래로 (본섭 · 포에버)
+  local ND=112   -- 2.8.16: 「가운데 반짝임 효과」 · 2.8.21: 「가운데 요정」 · 2.8.23: 「요정 둘레 구슬」 줄만큼 아래로 (본섭 · 포에버)
   local navi=self:AccordionSection(p,"navi","Navi · 마우스 커서","커서 강조 효과 · 실시간 미리보기 · Navi 채팅",320+ND,false)
   p.naviCursorRow=self:Toggle(navi.body,"마우스 Navi 사용","naviCursorEnabled",mediaDB,function(v) NT:SetNaviCursorEnabled(v) end,-10)
   p.naviCursorRow:ClearAllPoints(); p.naviCursorRow:SetPoint("TOPLEFT",18,-8); p.naviCursorRow:SetSize(420,36)
@@ -3189,6 +3189,7 @@ function UI:BuildMedia()
     {"naviTrail","날아간 자리에 꼬리(궤적) 남기기"},
     {"naviDeadForm","죽으면 Navi 모습 바뀜 (분홍)"},
     {"naviCastRing",NT.FOREVER and "Navi 시전 링 (직업색) · 원거리 자동 사격" or "Navi 시전 링 (직업색)"},
+    {"naviFairyOrb","요정 둘레 구슬 (얇은 동그란 막)"},   -- 2.8.23 · 기본 켬
   }) do
     local row=self:Toggle(navi.body,opt[2],opt[1],mediaDB,function(v) if NT.SetNaviCursorOption then NT:SetNaviCursorOption(opt[1],v) end end,-84-(i-1)*36)
     row:ClearAllPoints(); row:SetPoint("TOPLEFT",18,-84-(i-1)*36); row:SetSize(420,34)
@@ -3197,16 +3198,16 @@ function UI:BuildMedia()
   if NT.NAVI_SPARK_CHOICES then
     local sitems={}
     for _,c in ipairs(NT.NAVI_SPARK_CHOICES) do sitems[#sitems+1]={value=c.id,text=c.name} end
-    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-192,sitems,
+    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-228,sitems,
       function() return NT.NaviSparkModelID and NT.NaviSparkModelID() or (NT.FOREVER and 165816 or 0) end,
       function(v) if NT.SetNaviSparkModel then NT:SetNaviSparkModel(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-192); p.naviSparkRow:SetSize(420,34)
+    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-228); p.naviSparkRow:SetSize(420,34)
   end
   if NT.NAVI_FAIRY_CHOICES then   -- 2.8.21: 가운데 요정 = 요정 / 내 직업 요정
-    p.naviFairyRow=self:DropdownRow(navi.body,"가운데 요정",-230,NT.NAVI_FAIRY_CHOICES,
+    p.naviFairyRow=self:DropdownRow(navi.body,"가운데 요정",-266,NT.NAVI_FAIRY_CHOICES,
       function() local d=mediaDB(); return (d and d.naviFairyStyle) or "fairy" end,
       function(v) if NT.SetNaviFairyStyle then NT:SetNaviFairyStyle(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-230); p.naviFairyRow:SetSize(420,34)
+    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-266); p.naviFairyRow:SetSize(420,34)
   end
 
   -- Animated preview using the same geometry/offsets as NaviCursor.lua.
@@ -3343,7 +3344,8 @@ function UI:BuildMedia()
       if self.naviPvCenter then pv:SetFrameLevel(self.naviPvCenter:GetFrameLevel()+(lk.level or 1)) end
       local dim=lk.dim or 1
       if self.naviPvModel then self.naviPvModel.baseAlpha=.5*dim; self.naviPvModel:SetAlpha(.5*dim) end
-      if self.naviPvOrb then self.naviPvOrb.baseAlpha=dim; self.naviPvOrb:SetAlpha(dim) end
+      local orbA=NT.NaviOrbAlpha and NT.NaviOrbAlpha() or dim   -- 2.8.23: 구슬은 따로 (기본 켬)
+      if self.naviPvOrb then self.naviPvOrb.baseAlpha=orbA; self.naviPvOrb:SetAlpha(orbA) end
     end
     local chatOn=db.naviChatEnabled~=false
     navi:SetEnabledState(cursorOn)
