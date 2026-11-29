@@ -121,9 +121,19 @@ end
 local COLOR_CLASS_FIX = { ROGUE=1.18, MONK=1.08, DEMONHUNTER=1.06, EVOKER=1.06, DEATHKNIGHT=1.05, WARLOCK=1.05, PRIEST=0.94, PALADIN=0.96, DRUID=0.96 }
 -- 컬러 그림마다 요정 무게중심(128px 안) · 기본 요정(Aura87)과 같은 자리로 맞추려고 (사용자 11/24: 컬러는 오른쪽으로 치우침)
 local COLOR_CENTER = { WARRIOR={68.5,66.0}, PALADIN={67.1,69.6}, HUNTER={72.1,65.1}, ROGUE={77.0,65.6}, PRIEST={74.6,64.9}, DEATHKNIGHT={68.3,68.4}, SHAMAN={72.0,67.6}, MAGE={73.3,66.9}, WARLOCK={75.1,68.6}, MONK={77.0,67.8}, DRUID={67.4,69.6}, DEMONHUNTER={71.4,70.3}, EVOKER={63.1,69.4} }
-local FAIRY_X, FAIRY_Y = 56.817220306396, 48.241638183594        -- 기본 요정 자리
-local FAIRY_SEEN_X = FAIRY_X + (58.3 - 64) / 128 * 30             -- 기본 요정이 실제로 보이는 가운데
-local FAIRY_SEEN_Y = FAIRY_Y - (66.9 - 64) / 128 * 30
+-- 2.8.23 (사용자 패치 NaviFix 11/29): 모든 요정 · 3D 모델 · 구슬 · 시전 링을 파란 원 한가운데(53.6, 45.0)로
+--   128x128 그림의 투명 여백이 아니라 실제로 보이는 몸통(알파 무게중심)을 그 자리에 맞춤
+local NAVI_CENTER_X, NAVI_CENTER_Y = 53.602864837646, 45.025573730469   -- 파란 원 (Navi Glow Alive 2 2)
+local FAIRY_SEEN_X, FAIRY_SEEN_Y = NAVI_CENTER_X, NAVI_CENTER_Y
+local FAIRY_X = NAVI_CENTER_X - (58.3 - 64) / 128 * 30             -- 기본 요정(Aura87) 무게중심 58.3, 66.9
+local FAIRY_Y = NAVI_CENTER_Y + (66.9 - 64) / 128 * 30
+-- 코스프레 그림마다 요정 무게중심 (128px 안 · 알파 기준 실측)
+local COSPLAY_CENTER = {
+  DEATHKNIGHT = { 59.4, 69.8 }, DEMONHUNTER = { 52.8, 67.9 }, DRUID = { 52.2, 74.5 }, EVOKER = { 58.2, 66.2 },
+  HUNTER = { 53.8, 66.3 }, MAGE = { 60.7, 64.0 }, MONK = { 60.2, 65.8 }, PALADIN = { 55.0, 67.8 },
+  PRIEST = { 61.4, 64.8 }, ROGUE = { 54.0, 66.1 }, SHAMAN = { 54.8, 72.9 }, WARLOCK = { 56.5, 70.7 },
+  WARRIOR = { 57.5, 64.7 },
+}
 -- 모든 요정: 3D 빛 덩어리와 파란 구슬은 끔 (요정 모양이 하얗게 날아감 · 인게임 11/24) · 요정은 그 위(+5) · 진하게
 function NT.NaviFairyLook(path, fairyOnTop)
   local db = getDB()
@@ -134,7 +144,9 @@ function NT.NaviFairyLook(path, fairyOnTop)
     return { color = false, blend = "ADD", alpha = 0.9, size = 30, level = 5, dim = 0, x = FAIRY_X, y = FAIRY_Y }
   end
   if style ~= "color" then
-    return { color = false, blend = "ADD", alpha = 0.9, size = 30, level = 5, dim = 0, x = FAIRY_X, y = FAIRY_Y }
+    local c = COSPLAY_CENTER[select(2, UnitClass("player"))] or { 58.3, 66.9 }
+    return { color = false, blend = "ADD", alpha = 0.9, size = 30, level = 5, dim = 0,
+             x = NAVI_CENTER_X - (c[1] - 64) / 128 * 30, y = NAVI_CENTER_Y + (c[2] - 64) / 128 * 30 }
   end
   local cls = path:match("NaviClassColor\\(%u+)%.tga$")
   local size = 30 * 1.4 * (COLOR_CLASS_FIX[cls] or 1)
@@ -167,8 +179,8 @@ NT.ApplyNaviFairyTexture = function() ApplyFairyTexture() end
 local modelRegion = CreateFrame("Frame", nil, mouseFrame)
 modelRegion.baseWidth = 76.449096679688
 modelRegion.baseHeight = 79.665534973145
-modelRegion.baseX = 54.671766662597
-modelRegion.baseY = 40.196268919083
+modelRegion.baseX = NAVI_CENTER_X   -- 2.8.23 (전 54.67, 40.20)
+modelRegion.baseY = NAVI_CENTER_Y
 modelRegion.baseAlpha = 0.5
 modelRegion:SetSize(modelRegion.baseWidth, modelRegion.baseHeight)
 modelRegion:SetPoint("CENTER", mouseFrame, "CENTER", modelRegion.baseX, modelRegion.baseY)
@@ -207,7 +219,7 @@ ConfigureModel()
 local orb = CreateTextureRegion(
   "Navi Glow Alive 5",
   60, 60,
-  53.602864837646, 43.95361328125,
+  NAVI_CENTER_X, NAVI_CENTER_Y,   -- 2.8.23 (전 43.95)
   "Artifacts-Anim-Orb",
   {0.4627451300621,0.54901963472366,1,0.65000000596046},
   1
@@ -216,7 +228,7 @@ local orb = CreateTextureRegion(
 local circle = CreateTextureRegion(
   "Navi Glow Alive 2 2",
   55, 55,
-  53.602864837646, 45.025573730469,
+  NAVI_CENTER_X, NAVI_CENTER_Y,
   "BonusChest-CircleGlow",
   {0,0.26274511218071,1,1},
   1
@@ -239,15 +251,16 @@ if sparkModel.SetKeepModelOnHide then pcall(sparkModel.SetKeepModelOnHide, spark
 --   시험 뒤 남긴 것만: 끄기 · 반짝반짝 · 비전 양손 모으기 · 비전 반짝이 (+ 포에버 빛줄기)
 local SPARK_CONJURE = 165816   -- spells/conjureitem.m2
 local SPARK_DEFAULT = NT.FOREVER and SPARK_CONJURE or 0
-NT.NAVI_SPARK_CHOICES = {}
+-- 2.8.23: 이름은 끄기 / 효과 1 / 효과 2 / 효과 3 (저장값 = FileDataID 그대로라 고른 효과는 안 바뀜)
+--   포에버 1 빛줄기 · 2 반짝반짝 · 3 비전 양손 / 본섭 1 반짝반짝 · 2 비전 양손 · 3 비전 반짝이
+NT.NAVI_SPARK_CHOICES = { { id = 0, name = "끄기" } }
 if NT.FOREVER then
-  NT.NAVI_SPARK_CHOICES[#NT.NAVI_SPARK_CHOICES + 1] = { id = SPARK_CONJURE, name = "빛줄기 (기본)" }
+  NT.NAVI_SPARK_CHOICES[#NT.NAVI_SPARK_CHOICES + 1] = { id = SPARK_CONJURE, name = "효과 1" }   -- spells/conjureitem.m2
 end
 for _, c in ipairs({
-  { id = 0,       name = NT.FOREVER and "끄기" or "끄기 (기본)" },
-  { id = 5876234, name = "반짝반짝" },                       -- spells/11fx_sparklysparkles01.m2
-  { id = 5054341, name = "비전 양손 모으기" },               -- spells/10gfx_arcane_precasthands.m2
-  { id = 6907664, name = "비전 반짝이", retailOnly = true }, -- spells/11fx_arcanesparkles01.m2 · 포에버는 텍스처가 없어 체크무늬 (11/20 영상)
+  { id = 5876234, name = NT.FOREVER and "효과 2" or "효과 1" },   -- spells/11fx_sparklysparkles01.m2
+  { id = 5054341, name = NT.FOREVER and "효과 3" or "효과 2" },   -- spells/10gfx_arcane_precasthands.m2
+  { id = 6907664, name = "효과 3", retailOnly = true },            -- spells/11fx_arcanesparkles01.m2 · 포에버는 텍스처가 없어 체크무늬 (11/20 영상)
 }) do
   if not (NT.FOREVER and c.retailOnly) then NT.NAVI_SPARK_CHOICES[#NT.NAVI_SPARK_CHOICES + 1] = c end
 end
@@ -280,7 +293,7 @@ end
 -- 2.8.19: 죽은 모습 가운데 분홍 빛 (위크오라 「Navi Glow Dead 6」 · 요정 위)
 local deadCore = CreateTextureRegion("Navi Glow Dead 6", 30, 30, 53.602864837646, 45.025573730469, "BonusChest-CircleGlow", {1,0.78431379795074,0.8666667342186,0.65000000596046}, 1)
 deadCore:Hide()
-local coreGlow = CreateTextureRegion("Navi Glow Alive 19", 30, 30, 52, 41, "BonusChest-CircleGlow", {0,0.72156864404678,1,1}, 0.10)
+local coreGlow = CreateTextureRegion("Navi Glow Alive 19", 30, 30, NAVI_CENTER_X, NAVI_CENTER_Y, "BonusChest-CircleGlow", {0,0.72156864404678,1,1}, 0.10)
 -- 2.8.15: 본섭만 1.3배였음 → 2.8.16: 포에버와 같은 100% 로 (본섭용 효과는 위 목록에서 고르기)
 local RETAIL_SPARK_SCALE = 1
 if not NT.FOREVER then
@@ -489,7 +502,19 @@ local function MakeRing(size, r, g, b)
   return holder
 end
 
-local castRing = MakeRing(50, 0, 0.6588, 1)
+-- 2.8.23: 시전 링 = 내 직업색 (포에버 원거리 자동 사격 링은 그대로)
+local castR, castG, castB
+local function CastColor()
+  if not castR then
+    local _, class = UnitClass("player")
+    local c = class and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)
+    c = c and c[class]
+    if c and c.r then castR, castG, castB = c.r, c.g, c.b end
+  end
+  if castR then return castR, castG, castB end
+  return 0, 0.6588, 1
+end
+local castRing = MakeRing(50, CastColor())
 local swingRing = MakeRing(62, 0, 1, 0.8118)
 
 local RANGED_COLOR = { 0.6078, 0.9216, 1 }
@@ -500,7 +525,7 @@ NT.NaviRingsLayout = function(scale)
   for _, ring in ipairs({ castRing, swingRing }) do
     ring:SetSize(ring.baseSize * scale, ring.baseSize * scale)
     ring:ClearAllPoints()
-    ring:SetPoint("CENTER", mouseFrame, "CENTER", (modelRegion.baseX + sx) * scale, (modelRegion.baseY + sy) * scale + 4 * scale)
+    ring:SetPoint("CENTER", mouseFrame, "CENTER", (NAVI_CENTER_X + sx) * scale, (NAVI_CENTER_Y + sy) * scale)
   end
 end
 
@@ -525,13 +550,13 @@ local function RefreshCast()
   local ok, name, _, _, startMS, endMS = pcall(UnitCastingInfo, "player")
   startMS, endMS = plainNum(startMS), plainNum(endMS)
   if ok and name and startMS and endMS then
-    castRing:Run(startMS / 1000, (endMS - startMS) / 1000, false)
+    castRing:Run(startMS / 1000, (endMS - startMS) / 1000, false, CastColor())
     return
   end
   ok, name, _, _, startMS, endMS = pcall(UnitChannelInfo, "player")
   startMS, endMS = plainNum(startMS), plainNum(endMS)
   if ok and name and startMS and endMS then
-    castRing:Run(startMS / 1000, (endMS - startMS) / 1000, true)
+    castRing:Run(startMS / 1000, (endMS - startMS) / 1000, true, CastColor())
     return
   end
   castRing:Stop()

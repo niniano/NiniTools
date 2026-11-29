@@ -3188,7 +3188,7 @@ function UI:BuildMedia()
   for i,opt in ipairs({
     {"naviTrail","날아간 자리에 꼬리(궤적) 남기기"},
     {"naviDeadForm","죽으면 Navi 모습 바뀜 (분홍)"},
-    {"naviCastRing",NT.FOREVER and "Navi 둘레 시전바 · 원거리 자동 사격 링" or "Navi 둘레 시전바 링"},
+    {"naviCastRing",NT.FOREVER and "Navi 시전 링 (직업색) · 원거리 자동 사격" or "Navi 시전 링 (직업색)"},
   }) do
     local row=self:Toggle(navi.body,opt[2],opt[1],mediaDB,function(v) if NT.SetNaviCursorOption then NT:SetNaviCursorOption(opt[1],v) end end,-84-(i-1)*36)
     row:ClearAllPoints(); row:SetPoint("TOPLEFT",18,-84-(i-1)*36); row:SetSize(420,34)
@@ -3197,7 +3197,7 @@ function UI:BuildMedia()
   if NT.NAVI_SPARK_CHOICES then
     local sitems={}
     for _,c in ipairs(NT.NAVI_SPARK_CHOICES) do sitems[#sitems+1]={value=c.id,text=c.name} end
-    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 반짝임 효과",-192,sitems,
+    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-192,sitems,
       function() return NT.NaviSparkModelID and NT.NaviSparkModelID() or (NT.FOREVER and 165816 or 0) end,
       function(v) if NT.SetNaviSparkModel then NT:SetNaviSparkModel(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
     p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-192); p.naviSparkRow:SetSize(420,34)
@@ -3247,17 +3247,17 @@ function UI:BuildMedia()
   p.naviPvFairy=pvBackground.texture   -- 2.8.21: 미리보기도 고른 요정
   p.naviPvBackground=pvBackground; p.naviPvCenter=center; p.naviPvScale=PREVIEW_SCALE
   local pvModelRegion=CreateFrame("Frame",nil,center)
-  pvModelRegion.baseWidth=76.449096679688; pvModelRegion.baseHeight=79.665534973145; pvModelRegion.baseX=54.671766662597; pvModelRegion.baseY=40.196268919083; pvModelRegion.baseAlpha=.5
+  pvModelRegion.baseWidth=76.449096679688; pvModelRegion.baseHeight=79.665534973145; pvModelRegion.baseX=53.602864837646; pvModelRegion.baseY=45.025573730469; pvModelRegion.baseAlpha=.5
   pvModelRegion:SetSize(pvModelRegion.baseWidth*PREVIEW_SCALE,pvModelRegion.baseHeight*PREVIEW_SCALE)
   pvModelRegion:SetPoint("CENTER",center,"CENTER",pvModelRegion.baseX*PREVIEW_SCALE,pvModelRegion.baseY*PREVIEW_SCALE); pvModelRegion:SetAlpha(.5)
   local pvModel=CreateFrame("PlayerModel",nil,pvModelRegion); pvModel:SetAllPoints(pvModelRegion)
   if pvModel.SetKeepModelOnHide then pcall(pvModel.SetKeepModelOnHide,pvModel,true) end
   pcall(pvModel.SetModel,pvModel,166890); if pvModel.SetPortraitZoom then pcall(pvModel.SetPortraitZoom,pvModel,0) end; if pvModel.ClearTransform then pcall(pvModel.ClearTransform,pvModel) end; if pvModel.SetPosition then pcall(pvModel.SetPosition,pvModel,-5.05,0,-1.9) end; if pvModel.SetFacing then pcall(pvModel.SetFacing,pvModel,0) end
-  local pvOrb=makePreviewTexture("orb",60,60,53.602864837646,43.95361328125,"Artifacts-Anim-Orb",{0.462745,0.549020,1,.65},1)
+  local pvOrb=makePreviewTexture("orb",60,60,53.602864837646,45.025573730469,"Artifacts-Anim-Orb",{0.462745,0.549020,1,.65},1)
   p.naviPvOrb=pvOrb; p.naviPvModel=pvModelRegion
   local pvCircle=makePreviewTexture("circle",55,55,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.262745,1,1},1)
   -- 2.8.16: 실제 커서와 같게 요정 뒤 하늘색 빛 10% (NaviCursor.lua coreGlow)
-  local pvCore=makePreviewTexture("core",30,30,52,41,"BonusChest-CircleGlow",{0,0.72156864404678,1,1},.10)
+  local pvCore=makePreviewTexture("core",30,30,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.72156864404678,1,1},.10)
   pvBackground:SetFrameLevel(center:GetFrameLevel()+1); pvCore:SetFrameLevel(center:GetFrameLevel()+1); pvModelRegion:SetFrameLevel(center:GetFrameLevel()+2); pvOrb:SetFrameLevel(center:GetFrameLevel()+3); pvCircle:SetFrameLevel(center:GetFrameLevel()+4)
   -- 2.7.1: ✥ 는 게임 글꼴에 없어 □ 로 보였음 → 실제 마우스 커서 그림 (커서 끝이 가운데)
   local cursorHolder=CreateFrame("Frame",nil,preview); cursorHolder:SetAllPoints(preview); cursorHolder:SetFrameLevel(center:GetFrameLevel()+10)
