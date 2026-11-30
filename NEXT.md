@@ -2,6 +2,14 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
+## 2.8.26 격노 예측 → NSR 니니 프로필 Trash 규칙 (12/01)
+- 사용자 「격노 해제 나오 스마트리마인더에서 프로필로 넣을 수 있을 것 같은데」 → 선택: 둘 다 · 소리는 NiniTools 만
+- SmartRemindersProfile.lua AddEnrageRules: integrationRules[spec]["nini_enrage_<map>_<spell>"] (trigger exboss · timeleft 1.5 · tts false · sound none)
+  · NSR 화면은 mapID:spellID 로 몹 칸에 붙임 · 카탈로그는 EXBoss TrashCDData (mapID 1762 · 1877 · 2813)
+  · 도적 = 프리셋 nini_enrage {5938} → 아이콘 / 드루이드 · 사냥꾼 = 글자 (공용 프로필 ActivePresetKey 가 프리셋 첫 칸을 잡아서 프리셋 안 만듦)
+  · SnapshotEnrageRules: enabled · healerReminder · timeleft · dur · sound · tts 유지 (ManagedReplace 가 통째로 갈아서)
+  · 게임 확인: Trash 탭 몹 칸에 켜짐으로 보이는지 · 1294770 은 EXBoss 첫 시전(27.1초)만 있고 cd 없음 → 한 번만 뜰 수 있음
+
 ## 2.8.25 명령어 탭 · TTS 목소리 (11/30)
 - 사용자 「tts 선희로 못 바꾸나 · tts 고를 수 있는 칸」 · 「디버그 같은 명령어 탭 하나에 다 넣는 것 · 다 못 외워」
 - TTS: Core.lua NT:GetTTSVoices · TTSVoiceID · SpeakTTS · db.ttsVoiceName(이름 저장) · Kick speakDefensive · EnrageShiv speak 가 씀

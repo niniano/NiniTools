@@ -6,6 +6,13 @@ local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
 
 local NEWS = {
+  { version = "2.8.26", flavor = "retail", cards = {
+    { title = "격노 예측 알림 (Naowh Smart Reminders)", lines = {
+      "니니 생존기 프로필의 Trash 탭에 격노 몹 3종(왕들의 안식처 · 세스랄리스 사원 · 密谋小径)이 들어갔습니다. 격노를 쓸 것 같은 때 1.5초 전에 화면 가운데에 뜹니다.",
+      "도적은 독칼 아이콘, 드루이드는 「달래기」 · 사냥꾼은 「평정의 사격」 글자입니다. 예측이라 소리는 없고, 실제로 격노를 걸면 NiniTools 이름표 단검 + 「독칼」 음성이 그대로 나옵니다.",
+      "Naowh Smart Reminders → Trash 에서 몹별로 켜고 끄거나 미리 알림 초를 바꿀 수 있고, 바꾼 건 다시 설치해도 유지됩니다.",
+    } },
+  } },
   { version = "2.8.25", cards = {
     { title = "명령어 탭", lines = {
       "위쪽 메뉴 맨 끝에 「명령어」 탭이 생겼습니다. 테스트 · 상태 · 디버그 명령을 외우지 않고 버튼으로 실행합니다. 결과는 예전처럼 채팅창에 나옵니다.",

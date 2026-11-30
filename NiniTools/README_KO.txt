@@ -1,4 +1,4 @@
-﻿NiniTools 2.8.25
+﻿NiniTools 2.8.26
 
 NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운드/Navi, Naowh Smart Reminders 연동을 한 창에 모은 WoW 통합 편의 애드온입니다.
 
