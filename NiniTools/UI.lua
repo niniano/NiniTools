@@ -7,9 +7,9 @@ NT.UI = UI
 UI.pages = {}
 UI.navButtons = {}
 -- 2.3.0: five primary tabs only.  Maintenance lives behind the title-bar gear.
-UI.pageOrder = {"HOME","GOLD","KICK","NSRT","QOL","MEDIA","CAL"}
+UI.pageOrder = {"HOME","GOLD","KICK","NSRT","QOL","MEDIA","CAL","CMD"}
 -- 2.8.0: 포에버에는 차단 · NSRT · 달력 모듈이 없다.
-if NT.FOREVER then UI.pageOrder = {"HOME","GOLD","QOL","MEDIA"} end
+if NT.FOREVER then UI.pageOrder = {"HOME","GOLD","QOL","MEDIA","CMD"} end
 UI.pageNames = {
   HOME="홈",
   KICK="차단 & 쐐기",
@@ -18,6 +18,7 @@ UI.pageNames = {
   MEDIA="사운드 & Navi",
   QOL="화면 & 편의",
   CAL="계정 달력",
+  CMD="명령어",   -- 2.8.25
   TOOLS="설정 & 진단",
 }
 UI.pageHints = {
@@ -29,6 +30,7 @@ UI.pageHints = {
   QOL="그래픽 · 목적지 · 말풍선 · 던전 검색 · 미니맵",
   CAL="캐릭별 달력 초대 모아보기 · 날짜 메모 · 각 캐릭 접속할 때 자동 동기화",
   TOOLS="버전 · 연동 상태 · 유지관리",
+  CMD="테스트 · 상태 · 디버그 명령을 버튼으로 · 외울 필요 없음 (결과는 채팅창)",
 }
 if NT.FOREVER then UI.pageHints.QOL = "목적지 · 전투 시간 · 파티 인사 · 주시 매크로 · 말풍선 · 미니맵" end   -- 2.8.1: 포에버에 없는 그래픽 · 던전 검색 제외
 
@@ -1338,7 +1340,7 @@ function UI:BuildFrame()
   navBar:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],0.55)
   self.navBar=navBar
 
-  local widths={HOME=66,GOLD=112,KICK=130,NSRT=136,QOL=120,MEDIA=132,CAL=110}   -- 2.8.12: 홈 탭 자리 만들기
+  local widths={HOME=60,GOLD=100,KICK=118,NSRT=124,QOL=108,MEDIA=120,CAL=98,CMD=78}   -- 2.8.25: 명령어 탭 자리 (오른쪽 검색칸과 안 겹치게 탭 폭을 조금씩 줄임)
   local x=8
   for _,id in ipairs(self.pageOrder) do
     local b=CreateFrame("Button",nil,navBar)
@@ -1461,7 +1463,7 @@ local SEARCH_KEYWORDS={
   assign="차단 담당 로테이션 순서",
   automation="주시 매크로 차단 매크로 인사 안녕하세요 오토 브리핑",
   important="느낌표 ! bang 중요 시전",
-  defensive="생존기 쿨기 Naowh",
+  defensive="생존기 쿨기 Naowh TTS 목소리 음성 선희 SunHi 격노 독칼",
   combat="전투시간 전투 시간 타이머 적 숫자",
   gtfo="바닥 경고음 GTFO BigWigs",
   effects="뜌미 승리 초읽기 점프 소리",
@@ -1707,6 +1709,7 @@ function UI:BuildPages()
   self:BuildTools()
   -- 2.5.8: 계정 달력 (Modules/Calendar/CalendarUI.lua)
   if not NT.FOREVER and type(self.BuildCalendar)=="function" then self:BuildCalendar() end
+  if type(self.BuildCommands)=="function" then self:BuildCommands() end   -- 2.8.25 (CommandsUI.lua)
 end
 
 function UI:BuildNSRT()
@@ -2487,7 +2490,7 @@ function UI:BuildKick()
   p.importantPreview=preview
 
   -- 4) Naowh Smart Reminders -----------------------------------------------------------
-  local defensive=self:AccordionSection(p,"defensive","생존기 알림","Naowh Smart Reminders 연동 · 담당 자동 판정 / 필요 시 NiniTools 강제 유지 · 쐐기 격노 → 독칼",226,false)
+  local defensive=self:AccordionSection(p,"defensive","생존기 알림","Naowh Smart Reminders 연동 · 담당 자동 판정 / 필요 시 NiniTools 강제 유지 · 쐐기 격노 → 독칼 · TTS 목소리",262,false)
   local modeTitle=self:Font(defensive.body,11,"EXBoss 있음: AOE → 도적 생존기   ·   EXBoss 없음: AoE18 → Sonar",C.text)
   modeTitle:SetPoint("TOPLEFT",22,-18)
   p.smartStatus=self:Font(defensive.body,9,"",C.muted); p.smartStatus:SetPoint("TOPLEFT",22,-48); p.smartStatus:SetPoint("RIGHT",-22,0); p.smartStatus:SetJustifyH("LEFT"); p.smartStatus:SetWordWrap(true)
@@ -2496,6 +2499,25 @@ function UI:BuildKick()
   -- 2.8.24: 쐐기 격노 → 독칼 (EXBoss 가 알아본 격노 시전 · 시전이 끝나면 「독칼!」)
   p.enrageShivRow=self:Toggle(defensive.body,"쐐기 격노 알림 (독칼 · 달래기 · 평정의 사격 · EXBoss 필요)","enrageShiv",get,nil,-112)
   p.kickRows[#p.kickRows+1]=p.enrageShivRow
+  -- 2.8.25: NiniTools 음성(생존기 · 독칼) 목소리 고르기 (사용자 「tts 선희로 못 바꾸나 · 고를 수 있는 칸」)
+  do
+    local voices=NT.GetTTSVoices and NT:GetTTSVoices() or {}
+    local first=voices[1] and NT:ShortVoiceName(voices[1].name) or "0번"
+    local items={ {value="",text="기본 · "..first}, {value="@game",text="게임 TTS 설정 따라가기"} }
+    -- 한국어 목소리만 (영어 목소리는 한글을 못 읽음) · 하나도 없으면 전부 · 지금 고른 건 늘 보이게
+    local cur=NT:GetDB().ttsVoiceName or ""
+    local anyKo=false
+    for _,v in ipairs(voices) do if v.name:find("Korean",1,true) or v.name:find("한국어",1,true) then anyKo=true end end
+    for _,v in ipairs(voices) do
+      local ko=v.name:find("Korean",1,true) or v.name:find("한국어",1,true)
+      if not anyKo or ko or v.name==cur then items[#items+1]={value=v.name,text=NT:ShortVoiceName(v.name)} end
+    end
+    p.ttsVoiceRow=self:DropdownRow(defensive.body,"TTS 목소리 (생존기 · 독칼 음성)",-148,items,
+      function() return NT:GetDB().ttsVoiceName or "" end,
+      function(v) NT:GetDB().ttsVoiceName=v; if NT.SpeakTTS then NT:SpeakTTS("독칼",true) end end,300)
+    local listen=self:Button(p.ttsVoiceRow,"미리 듣기",86,28,function() if NT.SpeakTTS then NT:SpeakTTS("독칼. 교란",true) end end)
+    listen:SetPoint("RIGHT",p.ttsVoiceRow.button,"LEFT",-8,0)
+  end
   local openNSR=self:Button(defensive.body,"Naowh 리마인더 열기",160,26,function()
     if NT.NSRBridge then NT.NSRBridge:OpenNaowh() end
   end); openNSR:SetPoint("BOTTOMLEFT",22,12)
@@ -4079,7 +4101,8 @@ SlashCmdList.NINITOOLS=function(msg)
     end
     return
   end
-  local map={kick="KICK",gold="GOLD",media="MEDIA",sound="MEDIA",qol="QOL",tools="TOOLS",home="HOME",["홈"]="HOME",nsrt="NSRT",cal="CAL",calendar="CAL",["달력"]="CAL"}
+  local map={kick="KICK",gold="GOLD",media="MEDIA",sound="MEDIA",qol="QOL",tools="TOOLS",home="HOME",["홈"]="HOME",nsrt="NSRT",cal="CAL",calendar="CAL",["달력"]="CAL",
+    cmd="CMD",help="CMD",["명령어"]="CMD",["명령"]="CMD",["도움"]="CMD"}
   NT:ToggleUI(map[msg] or nil)
 end
 

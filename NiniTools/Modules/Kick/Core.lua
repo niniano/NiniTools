@@ -777,9 +777,10 @@ local function speakTTS(text, requestedVoiceID)
 end
 
 local function speakDefensive(text)
-  -- 생존기 알림은 기본 게임 TTS로 고정한다.
-  -- 차단에 선택한 SharedMedia 음향/목소리는 교란·그망·회피·소멸에 적용하지 않는다.
-  speakTTS(text, 0)
+  -- 생존기 알림은 게임 TTS. 차단에 선택한 SharedMedia 음향/목소리는 교란·그망·회피·소멸에 적용하지 않는다.
+  -- 2.8.25: 목소리는 NiniTools 「TTS 목소리」 설정 (기본 = 예전처럼 0번)
+  local nt=_G.NiniTools
+  speakTTS(text, (nt and nt.TTSVoiceID) and nt:TTSVoiceID() or 0)
 end
 
 local function speakInterrupt(text)

@@ -2,7 +2,7 @@ local ADDON_NAME, NT = ...
 NT = NT or {}
 _G.NiniTools = NT
 
-NT.VERSION = "2.8.24"
+NT.VERSION = "2.8.25"
 -- 2.8.0: WoW Forever (Classic+, Interface 16001, WOW_PROJECT_CAMELOT) 지원.
 -- 포에버에서는 NiniTools_Camelot.toc 가 대신 읽혀 본섭 전용 모듈(차단 · 쐐기 · NSRT · Naowh · EXBoss · 달력)을 아예 싣지 않는다.
 NT.FOREVER = (type(WOW_PROJECT_ID)=="number" and type(WOW_PROJECT_CAMELOT)=="number" and WOW_PROJECT_ID==WOW_PROJECT_CAMELOT) or false
@@ -335,6 +335,56 @@ function NT:IsAddonLoaded(name)
   end
   if IsAddOnLoaded then return IsAddOnLoaded(name) end
   return false
+end
+
+-- 2.8.25: NiniTools 음성 목소리 (사용자 11/30 「tts 선희로 못 바꾸나 · 고를 수 있는 칸」)
+-- NiniToolsDB.ttsVoiceName: "" = 예전처럼 0번 목소리 · "@game" = 게임 TTS 설정(표준) 목소리 · 그 밖 = 목소리 이름
+-- 번호가 아니라 이름으로 저장 (윈도우 목소리를 깔거나 지우면 번호가 밀림). 못 찾으면 0번.
+function NT:GetTTSVoices()
+  local out = {}
+  local fn = C_VoiceChat and C_VoiceChat.GetTtsVoices
+  if type(fn) ~= "function" then return out end
+  local ok, voices = pcall(fn)
+  if ok and type(voices) == "table" then
+    for _, v in ipairs(voices) do
+      if type(v) == "table" and tonumber(v.voiceID) and type(v.name) == "string" then
+        out[#out + 1] = { id = tonumber(v.voiceID), name = v.name }
+      end
+    end
+  end
+  return out
+end
+
+function NT:ShortVoiceName(name)
+  local s = tostring(name or "")
+  s = s:gsub("^Microsoft%s+", ""):gsub("%s+Online%s*%(Natural%)", ""):gsub("%s+Desktop", "")
+  return s
+end
+
+function NT:TTSVoiceID()
+  local want = self:GetDB().ttsVoiceName or ""
+  if want == "@game" then
+    if C_TTSSettings and C_TTSSettings.GetVoiceOptionID and Enum and Enum.TtsVoiceType then
+      local ok, id = pcall(C_TTSSettings.GetVoiceOptionID, Enum.TtsVoiceType.Standard)
+      if ok and tonumber(id) then return tonumber(id) end
+    end
+    return 0
+  end
+  if want ~= "" then
+    for _, v in ipairs(self:GetTTSVoices()) do
+      if v.name == want then return v.id end
+    end
+  end
+  return 0
+end
+
+function NT:SpeakTTS(text, overlap)
+  if not (C_VoiceChat and C_VoiceChat.SpeakText) then return false end
+  local rate = 0
+  if C_TTSSettings and C_TTSSettings.GetSpeechRate then
+    local ok, v = pcall(C_TTSSettings.GetSpeechRate); if ok and tonumber(v) then rate = tonumber(v) end
+  end
+  return (pcall(C_VoiceChat.SpeakText, self:TTSVoiceID(), tostring(text or ""), rate, 100, overlap and true or false))
 end
 
 function NT:CallSlash(key, text)

@@ -208,6 +208,7 @@ local function spellName(sid)
 end
 
 local function speak(msg)
+  if NT.SpeakTTS then NT:SpeakTTS(msg, true); return end   -- 2.8.25: 「TTS 목소리」 설정을 따름
   if not (C_VoiceChat and C_VoiceChat.SpeakText) then return end
   local rate = 0
   if C_TTSSettings and C_TTSSettings.GetSpeechRate then

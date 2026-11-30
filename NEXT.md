@@ -2,6 +2,13 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
+## 2.8.25 명령어 탭 · TTS 목소리 (11/30)
+- 사용자 「tts 선희로 못 바꾸나 · tts 고를 수 있는 칸」 · 「디버그 같은 명령어 탭 하나에 다 넣는 것 · 다 못 외워」
+- TTS: Core.lua NT:GetTTSVoices · TTSVoiceID · SpeakTTS · db.ttsVoiceName(이름 저장) · Kick speakDefensive · EnrageShiv speak 가 씀
+  · 목록은 C_VoiceChat.GetTtsVoices (NSRT 가 같은 목록을 보여 줌 → SunHi Online (Natural) 있음) · 한국어만 보임
+  · 게임 확인: 선희 Online 목소리로 소리가 나는지 · 미리 듣기 · 목록 칸 위치
+- 명령어 탭: CommandsUI.lua (UI.COMMAND_GROUPS) · SlashCmdList 에 없는 줄은 숨김 · 탭 폭 줄임(합 830 < 검색칸 848)
+
 ## 2.8.24 쐐기 격노 → 독칼 (11/30)
 - 사용자 「니니툴에 알림 해보자 · exboss나 나오리마인더 연동」 · 인벤 도적 게시판 글(ChatGPT 정리, 틀릴 수 있음)은 참고만
 - 한밤: 이름표 시전 주문 · 적 버프 = 비밀값 → EXBoss EXBOSS_TRASH_OBSERVED_CAST_START(spellID 실림)만 씀 · 시전 끝은 UNIT_SPELLCAST_SUCCEEDED 의 unit 만 봄
