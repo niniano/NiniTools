@@ -1,0 +1,14 @@
+NiniTools 2.8.24
+
+[쐐기 격노 → 독칼 알림] (본섭 · EXBoss 필요)
+- EXBoss가 알아본 쐐기 잡몹 격노 시전이 시작되면 화면에 「곧 격노 · 독칼 준비」
+  · 시전이 끝나면 「독칼!」 + 음성 · 끊기면 알림 지움
+  · 차단되는 것(Fel Rage)은 「차단 → 못 끊으면 독칼」
+- 대상 (시즌 2): 죽음의 골목 Shivan Punisher 「Demonic Frenzy」 · Wrathguard Flayer 「Fel Rage」,
+  날로라크의 소굴 Bonded Beasttamer 「Bestial Wrath」, 왕들의 안식처 Shadow-Borne Champion 「Ancestral Fury」
+- 독칼(도적) · 달래기(드루이드) · 평정의 사격(사냥꾼)을 가진 사람만 뜸
+- 못 잡는 것: 시전 없이 쌓이는 격노 (게걸스러운 후손 굶주림, 새끼 곰이 죽어서 걸리는 어미 곰)
+  · 한밤에서는 적 버프 · 시전 주문을 애드온이 직접 못 읽어서 EXBoss가 알아보는 시전만 됩니다
+- 설정: Interrupt & M+ → 생존기 알림 → 「쐐기 격노 알림」 · 「격노 알림 테스트」 버튼
+- 명령: /nini shiv (상태) · /nini shiv test · /nini shiv on|off
+  · /nini shiv debug : EXBoss가 알아본 잡몹 시전 번호를 채팅에 적음 (빠진 격노를 찾을 때)

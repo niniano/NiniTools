@@ -2487,12 +2487,15 @@ function UI:BuildKick()
   p.importantPreview=preview
 
   -- 4) Naowh Smart Reminders -----------------------------------------------------------
-  local defensive=self:AccordionSection(p,"defensive","생존기 알림","Naowh Smart Reminders 연동 · 담당 자동 판정 / 필요 시 NiniTools 강제 유지",190,false)
+  local defensive=self:AccordionSection(p,"defensive","생존기 알림","Naowh Smart Reminders 연동 · 담당 자동 판정 / 필요 시 NiniTools 강제 유지 · 쐐기 격노 → 독칼",226,false)
   local modeTitle=self:Font(defensive.body,11,"EXBoss 있음: AOE → 도적 생존기   ·   EXBoss 없음: AoE18 → Sonar",C.text)
   modeTitle:SetPoint("TOPLEFT",22,-18)
   p.smartStatus=self:Font(defensive.body,9,"",C.muted); p.smartStatus:SetPoint("TOPLEFT",22,-48); p.smartStatus:SetPoint("RIGHT",-22,0); p.smartStatus:SetJustifyH("LEFT"); p.smartStatus:SetWordWrap(true)
   p.keepNiniDefensiveRow=self:Toggle(defensive.body,"Naowh가 켜져 있어도 NiniTools 생존기 알림 유지","keepDefensiveWithNaowh",get,nil,-78)
   p.kickRows[#p.kickRows+1]=p.keepNiniDefensiveRow
+  -- 2.8.24: 쐐기 격노 → 독칼 (EXBoss 가 알아본 격노 시전 · 시전이 끝나면 「독칼!」)
+  p.enrageShivRow=self:Toggle(defensive.body,"쐐기 격노 알림 (독칼 · 달래기 · 평정의 사격 · EXBoss 필요)","enrageShiv",get,nil,-112)
+  p.kickRows[#p.kickRows+1]=p.enrageShivRow
   local openNSR=self:Button(defensive.body,"Naowh 리마인더 열기",160,26,function()
     if NT.NSRBridge then NT.NSRBridge:OpenNaowh() end
   end); openNSR:SetPoint("BOTTOMLEFT",22,12)
@@ -2508,7 +2511,10 @@ function UI:BuildKick()
     if NT.NSRBridge and NT.NSRBridge.StopManaging then NT.NSRBridge:StopManaging() end
     UI:RefreshVisiblePage()
   end); stopNSR:SetPoint("LEFT",sonarTest,"RIGHT",8,0)
-  p.smartOpenButton=openNSR; p.smartReinstallButton=reinstallNSR; p.smartSonarButton=sonarTest; p.smartStopButton=stopNSR
+  local shivTest=self:Button(defensive.body,"격노 알림 테스트",128,26,function()
+    if NT.EnrageShiv then NT.EnrageShiv:Test() end
+  end); shivTest:SetPoint("LEFT",stopNSR,"RIGHT",8,0)
+  p.smartOpenButton=openNSR; p.smartReinstallButton=reinstallNSR; p.smartSonarButton=sonarTest; p.smartStopButton=stopNSR; p.shivTestButton=shivTest
 
   -- 5) Combat overlays -----------------------------------------------------------------
   local combat=self:AccordionSection(p,"combat","전투 시간 / 주변 적 숫자","전투 중 필요한 정보만 화면에 간단히 표시",206,false)
@@ -4028,6 +4034,15 @@ SlashCmdList.NINITOOLS=function(msg)
       NT.NaowhUILink:Slash(msg:match("^naowh%s*(.-)%s*$") or "")
     else
       NT:Print("NaowhUI 연결 모듈을 찾지 못했습니다.")
+    end
+    return
+  end
+  if msg=="shiv" or msg:match("^shiv%s+") or msg=="독칼" or msg:match("^독칼%s+") or msg=="격노" then
+    -- 2.8.24: 쐐기 격노 → 독칼 알림 (EXBoss 연동)
+    if NT.EnrageShiv and type(NT.EnrageShiv.Slash)=="function" then
+      NT.EnrageShiv:Slash(msg:match("^%S+%s*(.-)%s*$") or "")
+    else
+      NT:Print("격노 알림 모듈을 찾지 못했습니다.")
     end
     return
   end

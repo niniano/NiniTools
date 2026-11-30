@@ -2,6 +2,14 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
+## 2.8.24 쐐기 격노 → 독칼 (11/30)
+- 사용자 「니니툴에 알림 해보자 · exboss나 나오리마인더 연동」 · 인벤 도적 게시판 글(ChatGPT 정리, 틀릴 수 있음)은 참고만
+- 한밤: 이름표 시전 주문 · 적 버프 = 비밀값 → EXBoss EXBOSS_TRASH_OBSERVED_CAST_START(spellID 실림)만 씀 · 시전 끝은 UNIT_SPELLCAST_SUCCEEDED 의 unit 만 봄
+- 주문 번호: conquestcapped S2 정리 (Demonic Frenzy 1294770 은 니니 NSR 프로필에 이미 exboss 트리거로 있음 = EXBoss 데이터에 있음)
+  · Fel Rage 1214922 · Bestial Wrath 1246865 · Ancestral Fury 269976 은 EXBoss 데이터에 있는지 모름 → 인게임 /nini shiv debug 로 확인 필요
+- 못 잡음: Ravenous Claws 1306338(쌓임) · Mother's Wrath 1238053(새끼 곰 죽음) · Voidscar 지배당한 싸움꾼 격노(번호 모름)
+- 인게임 확인: 알림 위치(가운데 위 230) · 시전 끝 이벤트가 같은 이름표의 다른 즉시 시전에 잘못 걸리는지
+
 ## 2.8.23 Navi 가운데 맞춤 (11/29 · 사용자 패치 NaviFix_Patcher 를 소스에 반영)
 - 사용자가 만든 2.8.22 패처(Apply-NiniNaviFix.ps1)와 같은 바꿈 · 시전 링 직업색은 처음 쓸 때 읽음(접속 직후 직업을 못 읽어도 다음 시전에 반영) · CUSTOM_CLASS_COLORS 먼저
 - 코스프레 무게중심 13개는 Media/NaviClassCosplay/*.tga 알파 무게중심과 일치 확인 (±0.1px)
