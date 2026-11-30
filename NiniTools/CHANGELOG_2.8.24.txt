@@ -6,6 +6,11 @@ NiniTools 2.8.24
   · 시전이 끝나 격노가 걸리면: 빨간 고리가 빠르게 깜빡 · 「독칼」 + 음성 「독칼」
   · 끊기면 · 내가 독칼(달래기 · 평정의 사격)을 쓰면 · 10초 지나면 · 이름표가 사라지면 꺼짐
   · 위치는 중요몹 「!」 의 X · Y 설정을 같이 따름 · 이름표를 못 찾을 때만 화면 가운데 글자
+- 이름표 밑 효과 「밑불꽃」 (체력바 아래로 번지는 빛 · 체력바 · 시전바를 덮지 않음)
+  · 격노 시전 중: 노란 빛이 천천히 숨쉼 · 체력바 바닥 줄이 시전 시간만큼 왼쪽 → 오른쪽으로 차오름 (다 차면 격노 걸림)
+  · 걸리면: 빨간 빛이 빠르게 맥박 · 불꽃 혀가 아래로 일렁임 · 바닥 줄 빨갛게 꽉 참
+  · 「모양」 버튼(누를 때마다): 아이콘 + 밑불꽃(기본) → 밑불꽃만 → 아이콘만
+    밑불꽃만일 때는 「곧 격노」 · 「독칼」 글자가 이펙트 밑에 뜸
 - 대상: EXBoss 데이터에서 「激怒(격노)」로 표시된 잡몹 시전 (EXBoss v26.11.28 기준 3개)
   · 죽음의 골목 Shivan Punisher 「Demonic Frenzy」
   · 왕들의 안식처 Shadow-Borne Champion 「Ancestral Fury」
@@ -14,6 +19,6 @@ NiniTools 2.8.24
 - 독칼(도적) · 달래기(드루이드) · 평정의 사격(사냥꾼)을 가진 사람만 뜸
 - 못 잡는 것 (EXBoss 데이터에 없음 · 한밤에서는 적 버프 · 시전 주문을 애드온이 직접 못 읽음):
   죽음의 골목 Fel Rage · 날로라크의 소굴 Bestial Wrath · 어미 곰 Mother's Wrath · 게걸스러운 후손 Ravenous Claws
-- 설정: Interrupt & M+ → 생존기 알림 → 「쐐기 격노 알림」 · 「격노 알림 테스트」 버튼
-- 명령: /nini shiv (상태) · /nini shiv test · /nini shiv on|off
+- 설정: Interrupt & M+ → 생존기 알림 → 「쐐기 격노 알림」 · 「격노 알림 테스트」 · 「모양」 버튼
+- 명령: /nini shiv (상태) · /nini shiv test · /nini shiv on|off · /nini shiv style both|fx|icon
   · /nini shiv debug : EXBoss가 알아본 잡몹 시전 번호를 채팅에 적음

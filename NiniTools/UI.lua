@@ -2514,7 +2514,20 @@ function UI:BuildKick()
   local shivTest=self:Button(defensive.body,"격노 알림 테스트",128,26,function()
     if NT.EnrageShiv then NT.EnrageShiv:Test() end
   end); shivTest:SetPoint("LEFT",stopNSR,"RIGHT",8,0)
-  p.smartOpenButton=openNSR; p.smartReinstallButton=reinstallNSR; p.smartSonarButton=sonarTest; p.smartStopButton=stopNSR; p.shivTestButton=shivTest
+  -- 2.8.24: 격노 표시 모양 (누를 때마다 아이콘 + 밑불꽃 → 밑불꽃만 → 아이콘만)
+  local function shivStyleText()
+    local E=NT.EnrageShiv
+    return "모양: "..((E and E.STYLE_NAME and E.STYLE_NAME[E:Style()]) or "아이콘 + 밑불꽃")
+  end
+  local shivStyle=self:Button(defensive.body,shivStyleText(),150,26,nil)
+  shivStyle:SetScript("OnClick",function(btn)
+    if NT.EnrageShiv and NT.EnrageShiv.NextStyle then NT.EnrageShiv:NextStyle() end
+    btn.label:SetText(shivStyleText())
+    btn:SetWidth(math.max(150,btn.label:GetStringWidth()+24))
+  end)
+  shivStyle:SetScript("OnShow",function(btn) btn.label:SetText(shivStyleText()) end)
+  shivStyle:SetPoint("LEFT",shivTest,"RIGHT",8,0)
+  p.smartOpenButton=openNSR; p.smartReinstallButton=reinstallNSR; p.smartSonarButton=sonarTest; p.smartStopButton=stopNSR; p.shivTestButton=shivTest; p.shivStyleButton=shivStyle
 
   -- 5) Combat overlays -----------------------------------------------------------------
   local combat=self:AccordionSection(p,"combat","전투 시간 / 주변 적 숫자","전투 중 필요한 정보만 화면에 간단히 표시",206,false)

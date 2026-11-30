@@ -64,7 +64,13 @@ local DISPELS = {
 local DISPEL_IDS = { [5938] = true, [2908] = true, [19801] = true }
 local ICON_SIZE = 40
 local ICON_HOLD = 10.0      -- 격노가 걸린 뒤 아이콘을 띄워 두는 시간 (남이 지운 건 알 수 없음)
-local RING = "Interface\\AddOns\\NiniTools\\Media\\NaviRing.tga"
+local MEDIA = "Interface\\AddOns\\NiniTools\\Media\\"
+local RING = MEDIA .. "NaviRing.tga"
+local FX_GLOW = MEDIA .. "EnrageGlow.tga"    -- 체력바 밑으로 번지는 빛 (위가 밝고 아래로 사라짐)
+local FX_HEAT = MEDIA .. "EnrageHeat.tga"    -- 가로로 이어지는 불꽃 혀 · 좌표를 흘려서 일렁임
+local FX_MASK = MEDIA .. "EnrageMask.tga"    -- 불꽃 양옆 · 아래 가장자리를 부드럽게
+local FX_SPARK = MEDIA .. "NaviSpark.tga"
+local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 local registered = false
 local debugOn = false
@@ -73,6 +79,27 @@ local tokenSeq = 0
 local frame, text
 
 local function kickDB() return NT.GetKickDB and NT:GetKickDB() or nil end
+
+-- 2.8.24 (사용자 「격노 표시를 이름표 밑쪽에 이펙트로」): 모양 = 아이콘 + 밑불꽃(기본) · 밑불꽃만 · 아이콘만
+local STYLES = { "both", "fx", "icon" }
+local STYLE_NAME = { both = "아이콘 + 밑불꽃", fx = "밑불꽃만", icon = "아이콘만" }
+M.STYLE_NAME = STYLE_NAME
+function M:Style()
+  local db = kickDB()
+  local v = type(db) == "table" and db.enrageShivStyle
+  return STYLE_NAME[v or ""] and v or "both"
+end
+function M:SetStyle(v)
+  if not STYLE_NAME[v or ""] then return end
+  local db = kickDB()
+  if type(db) == "table" then db.enrageShivStyle = v end
+end
+function M:NextStyle()
+  local cur, nxt = self:Style(), STYLES[1]
+  for i, v in ipairs(STYLES) do if v == cur then nxt = STYLES[i % #STYLES + 1] end end
+  self:SetStyle(nxt)
+  return nxt
+end
 
 function M:IsEnabled()
   local db = kickDB()
@@ -104,6 +131,115 @@ local function plateFor(unit)
   return nil
 end
 
+---------------------------------------------------------------------------
+-- 밑불꽃: 체력바 아래로 번지는 빛 + 바닥 줄
+--   곧 격노 = 노란 빛이 천천히 숨쉬고, 바닥 줄이 시전 시간만큼 왼쪽 → 오른쪽으로 차오름 (끝 = 격노 걸림)
+--   걸림   = 빨간 빛이 빠르게 맥박 · 불꽃 혀가 아래로 일렁임 · 바닥 줄 꽉 참
+-- 빛 · 불꽃은 체력바보다 한 칸 아래 층(시전바 · 체력바를 덮지 않음), 줄 · 불똥은 체력바 위 층
+---------------------------------------------------------------------------
+local function barWidth(bar)
+  local ok, w = pcall(bar.GetWidth, bar)
+  if not ok or (type(issecretvalue) == "function" and issecretvalue(w)) or type(w) ~= "number" or w < 20 then return 120 end
+  return w
+end
+
+local function makeFx()
+  local g = CreateFrame("Frame", nil, UIParent)
+  g:SetSize(1, 1)
+  g.glow = g:CreateTexture(nil, "BACKGROUND")
+  g.glow:SetTexture(FX_GLOW)
+  g.glow:SetBlendMode("ADD")
+  g.heat = g:CreateTexture(nil, "BORDER")
+  if not pcall(g.heat.SetTexture, g.heat, FX_HEAT, "REPEAT", "CLAMP") then g.heat:SetTexture(FX_HEAT) end
+  g.heat:SetBlendMode("ADD")
+  if g.CreateMaskTexture then
+    local m = g:CreateMaskTexture()
+    if pcall(m.SetTexture, m, FX_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") then
+      m:SetAllPoints(g.heat)
+      g.heat:AddMaskTexture(m)
+    end
+  end
+  g.top = CreateFrame("Frame", nil, g)
+  g.top:SetSize(1, 1)
+  g.line = g.top:CreateTexture(nil, "OVERLAY")
+  g.line:SetTexture(WHITE)
+  g.line:SetHeight(2)
+  g.spark = g.top:CreateTexture(nil, "OVERLAY", nil, 2)
+  g.spark:SetTexture(FX_SPARK)
+  g.spark:SetBlendMode("ADD")
+  g.spark:SetSize(16, 16)
+  g.label = g.top:CreateFontString(nil, "OVERLAY")
+  local font = (NT.BodyFont and NT:BodyFont()) or STANDARD_TEXT_FONT
+  if not g.label:SetFont(font, 13, "OUTLINE") then g.label:SetFont(STANDARD_TEXT_FONT, 13, "OUTLINE") end
+  return g
+end
+
+local function anchorFx(g, unit, plate)
+  local KICK = _G.NiniKick
+  local bar = KICK and type(KICK.ImportantCastHealthBar) == "function" and select(2, pcall(KICK.ImportantCastHealthBar, unit, plate))
+  if type(bar) ~= "table" then bar = nil end
+  local ref = bar or plate
+  local w = bar and barWidth(bar) or 120
+  g:SetParent(plate)
+  g:ClearAllPoints()
+  g:SetAllPoints(ref)
+  local okS, strata = pcall(ref.GetFrameStrata, ref)
+  if okS and strata then g:SetFrameStrata(strata) end
+  local okL, lv = pcall(ref.GetFrameLevel, ref)
+  lv = (okL and tonumber(lv)) or 1
+  g:SetFrameLevel(math.max(lv - 1, 0))
+  g.top:SetFrameLevel(lv + 3)
+  g.barW = w
+  local px, py, rel = "BOTTOM", 0, ref
+  if not bar then px, py = "CENTER", -6 end   -- 체력바를 못 찾으면 이름표 가운데 조금 아래
+  g.glow:ClearAllPoints(); g.glow:SetSize(w * 1.3, 32); g.glow:SetPoint("TOP", rel, px, 0, py + 4)
+  g.heat:ClearAllPoints(); g.heat:SetSize(w + 8, 26); g.heat:SetPoint("TOP", rel, px, 0, py + 2)
+  g.line:ClearAllPoints(); g.line:SetPoint("BOTTOMLEFT", rel, px == "BOTTOM" and "BOTTOMLEFT" or "LEFT", 0, px == "BOTTOM" and 0 or py)
+  g.label:ClearAllPoints(); g.label:SetPoint("TOP", rel, px, 0, py - 22)
+end
+
+local function setFx(g, hot, act, startAt, dur, showLabel)
+  g.hot = hot
+  g.startAt, g.dur = startAt, dur
+  g.scroll = g.scroll or 0
+  if hot then
+    g.glow:SetVertexColor(1, 0.18, 0.10)
+    g.heat:SetVertexColor(1, 0.40, 0.12)
+    g.heat:Show()
+    g.line:SetVertexColor(1, 0.32, 0.24)
+    g.line:SetWidth(g.barW or 120); g.line:Show()
+    g.spark:Hide()
+    g.label:SetText(act or "독칼"); g.label:SetTextColor(1, 0.35, 0.28)
+  else
+    g.glow:SetVertexColor(1, 0.82, 0.20)
+    g.heat:Hide()
+    g.line:SetVertexColor(1, 0.85, 0.25)
+    g.label:SetText("곧 격노"); g.label:SetTextColor(1, 0.85, 0.3)
+    if not (startAt and dur and dur > 0) then g.line:Hide(); g.spark:Hide() end
+  end
+  if showLabel then g.label:Show() else g.label:Hide() end
+  g:SetAlpha(1)
+  g:Show()
+end
+
+local function tickFx(g, t, el)
+  if g.hot then
+    g.glow:SetAlpha(0.70 + 0.30 * math.abs(math.sin(t * 6)))
+    g.scroll = (g.scroll + el * 0.35) % 1
+    g.heat:SetTexCoord(g.scroll, g.scroll + 1, 0, 1)
+    g.heat:SetAlpha(0.80 + 0.20 * math.abs(math.sin(t * 9 + 1)))
+  else
+    g.glow:SetAlpha(0.40 + 0.25 * math.abs(math.sin(t * 3)))
+    if g.startAt and g.dur and g.dur > 0 then
+      local p = math.min(math.max((GetTime() - g.startAt) / g.dur, 0), 1)
+      local w = math.max((g.barW or 120) * p, 1)
+      g.line:SetWidth(w); g.line:Show()
+      g.spark:ClearAllPoints(); g.spark:SetPoint("CENTER", g.line, "RIGHT", 0, 0); g.spark:Show()
+      g.spark:SetAlpha(0.7 + 0.3 * math.abs(math.sin(t * 12)))
+    end
+  end
+end
+
 local function makeIcon()
   local f = table.remove(iconPool)
   if f then return f end
@@ -132,6 +268,7 @@ local function makeIcon()
     local speed = self.hot and 7 or 3
     local a = 0.55 + 0.45 * math.abs(math.sin(self.t * speed))
     self.ring:SetAlpha(a)
+    if self.fx and self.fx:IsShown() then tickFx(self.fx, self.t, el) end
     if self.until_ and GetTime() > self.until_ then M:HideIcon(self.unit) end
   end)
   return f
@@ -153,7 +290,7 @@ local function anchorIcon(f, unit, plate)
   f:SetPoint("BOTTOM", plate, "TOP", ox + 46, oy - 20)
 end
 
-function M:ShowIcon(unit, hot, act, spellID)
+function M:ShowIcon(unit, hot, act, spellID, startAt, dur)
   local plate = plateFor(unit)
   if not plate then return false end
   local f = icons[unit] or makeIcon()
@@ -177,6 +314,17 @@ function M:ShowIcon(unit, hot, act, spellID)
     f.until_ = nil
   end
   anchorIcon(f, unit, plate)
+  -- 모양: 아이콘만 · 밑불꽃만 · 둘 다 (밑불꽃만일 때도 이 프레임이 시간 · 깜빡임을 돌림)
+  local style = M:Style()
+  local showIcon = style ~= "fx"
+  f.icon:SetShown(showIcon); f.ring:SetShown(showIcon); f.label:SetShown(showIcon)
+  if style ~= "icon" then
+    f.fx = f.fx or makeFx()
+    anchorFx(f.fx, unit, plate)
+    setFx(f.fx, hot and true or false, act, startAt, dur, not showIcon)
+  elseif f.fx then
+    f.fx:Hide()
+  end
   f:SetAlpha(1)
   f:Show()
   return true
@@ -186,6 +334,7 @@ function M:HideIcon(unit)
   local f = unit and icons[unit]
   if not f then return end
   icons[unit] = nil
+  if f.fx then f.fx:Hide(); f.fx:ClearAllPoints(); f.fx:SetParent(UIParent); f.fx.hot, f.fx.startAt, f.fx.dur = nil, nil, nil end
   f:Hide(); f:ClearAllPoints(); f:SetParent(UIParent)
   f.until_, f.unit = nil, nil
   table.insert(iconPool, f)
@@ -316,7 +465,7 @@ local function onObserved(info)
   win = (win and win > 0) and (win + 1.5) or CAST_WINDOW
   local msg = e.kick and ("차단 → 못 끊으면 " .. act .. " · " .. spellName(sid)) or ("곧 격노 · " .. act .. " 준비 · " .. spellName(sid))
   local tok = 0
-  if not (unit:match("^nameplate%d+$") and M:ShowIcon(unit, false, act, sid)) then
+  if not (unit:match("^nameplate%d+$") and M:ShowIcon(unit, false, act, sid, GetTime(), tonumber(info.totalDuration))) then
     tok = show(msg, 1, 0.82, 0.2, SHOW_READY + CAST_WINDOW)   -- 이름표가 없을 때만 화면 가운데
   end
   if unit:match("^nameplate%d+$") then
@@ -342,15 +491,15 @@ end
 
 function M:Status()
   local ex = type(_G.ExwindTools) == "table"
-  return string.format("쐐기 격노 알림 %s · EXBoss %s · 해제 기술 %s · 아는 격노 %d개",
-    self:IsEnabled() and "켬" or "끔", ex and (registered and "연결됨" or "연결 대기") or "없음",
+  return string.format("쐐기 격노 알림 %s (%s) · EXBoss %s · 해제 기술 %s · 아는 격노 %d개",
+    self:IsEnabled() and "켬" or "끔", STYLE_NAME[self:Style()], ex and (registered and "연결됨" or "연결 대기") or "없음",
     dispelName() or "없음", (function() local n = 0 for _ in pairs(ENRAGE) do n = n + 1 end return n end)())
 end
 
 function M:Test()
   -- 대상 이름표가 있으면 거기에 아이콘 (곧 격노 1.5초 → 독칼), 없으면 화면 가운데 글자
   local act = dispelName() or "독칼"
-  if M:ShowIcon("target", false, act, 1294770) then
+  if M:ShowIcon("target", false, act, 1294770, GetTime(), 1.5) then
     C_Timer.After(1.5, function()
       if not M:ShowIcon("target", true, act, 1294770) then return end
       speak(act)
@@ -371,6 +520,11 @@ function M:Slash(arg)
   elseif arg == "debug" then
     debugOn = not debugOn
     NT:Print("격노 디버그 " .. (debugOn and "켬: EXBoss 가 알아본 잡몹 시전 번호를 채팅에 적습니다" or "끔"))
+  elseif arg:match("^style") or arg:match("^모양") then
+    local v = arg:match("^%S+%s+(%S+)")
+    if v == "fx" or v == "불꽃" then v = "fx" elseif v == "icon" or v == "아이콘" then v = "icon" elseif v == "both" or v == "둘다" then v = "both" else v = nil end
+    if v then self:SetStyle(v) else self:NextStyle() end
+    NT:Print("격노 표시 모양: " .. STYLE_NAME[self:Style()] .. " (/nini shiv style both|fx|icon)")
   elseif arg == "on" or arg == "off" then
     local db = kickDB()
     if type(db) == "table" then db.enrageShiv = (arg == "on") end
@@ -378,7 +532,7 @@ function M:Slash(arg)
   else
     self:Register()
     NT:Print(self:Status())
-    NT:Print("/nini shiv test · /nini shiv debug · /nini shiv on|off")
+    NT:Print("/nini shiv test · /nini shiv debug · /nini shiv on|off · /nini shiv style both|fx|icon")
   end
 end
 

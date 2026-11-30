@@ -10,6 +10,9 @@
   · Fel Rage 1214922 · Bestial Wrath 1246865 · Ravenous Claws 1306338 · Mother's Wrath 1238053 은 EXBoss 데이터에 없음 → 못 잡음
   · 실행 중 _G.EXBOSS_TRASH_CD_PRESET 에서 「激怒」 항목을 더 읽음
 - NSR 1.4.31 에는 격노 관련 기능 없음
+- 밑불꽃(이름표 밑 이펙트, 사용자 11/30 제안): Media/EnrageGlow · EnrageHeat(가로 타일 · 텍스처 좌표 흘림) · EnrageMask
+  · 빛 · 불꽃 = 체력바 층 -1 (체력바 · 시전바 안 덮음), 바닥 줄 · 불똥 = 체력바 층 +3 · 모양 db.enrageShivStyle both|fx|icon
+  · 게임 확인할 것: 체력바 폭(EUI · 기본 이름표) · 밑 시전바와 겹침 · 불꽃 마스크가 먹는지
 - 사용자 「이름표 위에 중요몹 느낌표처럼 아이콘」 → 이름표 체력바 위 「!」 오른쪽 46px · ImportantCast 의 체력바 찾기 · X · Y 를 NiniKick.ImportantCastHealthBar/Offsets 로 내보내 같이 씀
 - 인게임 확인: 아이콘 위치 · 크기(40) · 시전 끝 이벤트가 같은 이름표의 다른 즉시 시전에 잘못 걸리는지 · 내 독칼 뒤 대상 비교(비밀값이면 최근 것 끔)
 
