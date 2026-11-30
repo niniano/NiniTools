@@ -5,9 +5,11 @@
 ## 2.8.24 쐐기 격노 → 독칼 (11/30)
 - 사용자 「니니툴에 알림 해보자 · exboss나 나오리마인더 연동」 · 인벤 도적 게시판 글(ChatGPT 정리, 틀릴 수 있음)은 참고만
 - 한밤: 이름표 시전 주문 · 적 버프 = 비밀값 → EXBoss EXBOSS_TRASH_OBSERVED_CAST_START(spellID 실림)만 씀 · 시전 끝은 UNIT_SPELLCAST_SUCCEEDED 의 unit 만 봄
-- 주문 번호: conquestcapped S2 정리 (Demonic Frenzy 1294770 은 니니 NSR 프로필에 이미 exboss 트리거로 있음 = EXBoss 데이터에 있음)
-  · Fel Rage 1214922 · Bestial Wrath 1246865 · Ancestral Fury 269976 은 EXBoss 데이터에 있는지 모름 → 인게임 /nini shiv debug 로 확인 필요
-- 못 잡음: Ravenous Claws 1306338(쌓임) · Mother's Wrath 1238053(새끼 곰 죽음) · Voidscar 지배당한 싸움꾼 격노(번호 모름)
+- EXBoss v26.11.28 소스 확인(사용자 업로드): TrashCDPreset 의 voice1Label 「激怒」 = 269976 · 1293464(세스랄리스 暴怒云气 积攒电荷) · TrashCDData 에 1294770(密谋小径 破坏魔惩罚者 魔化狂乱)
+  · 이벤트 payload: spellID · unit(nameplateN) · npcID · mapID · totalDuration(남은 시전) → 시전 끝 창으로 씀
+  · Fel Rage 1214922 · Bestial Wrath 1246865 · Ravenous Claws 1306338 · Mother's Wrath 1238053 은 EXBoss 데이터에 없음 → 못 잡음
+  · 실행 중 _G.EXBOSS_TRASH_CD_PRESET 에서 「激怒」 항목을 더 읽음
+- NSR 1.4.31 에는 격노 관련 기능 없음
 - 인게임 확인: 알림 위치(가운데 위 230) · 시전 끝 이벤트가 같은 이름표의 다른 즉시 시전에 잘못 걸리는지
 
 ## 2.8.23 Navi 가운데 맞춤 (11/29 · 사용자 패치 NaviFix_Patcher 를 소스에 반영)

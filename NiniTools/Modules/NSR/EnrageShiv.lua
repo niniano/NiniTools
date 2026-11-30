@@ -22,14 +22,38 @@ local SHOW_READY = 2.5
 local SHOW_GO = 3.0
 
 -- 시즌 2 쐐기 격노 (해제 가능) · 이름은 게임 안에서 주문 이름으로 바꿔 보여 줌
--- 출처: conquestcapped 「Hardest Mythic+ Trash Packs」 S2 정리 + 인벤 도적 게시판 정리(11/14)
+-- EXBoss v26.11.28 데이터(EXBossData/TrashCDPreset · TrashCDData)에서 「激怒」로 표시된 잡몹 시전만 EXBoss 가 알려 줌:
+--   密谋小径(죽음의 골목) 破坏魔惩罚者 1294770 · 诸王之眠(왕들의 안식처) 影裔勇士 269976 · 塞塔里斯神庙(세스랄리스 사원) 暴怒云气 1293464
+-- Fel Rage 1214922 · Bestial Wrath 1246865 · Ravenous Claws · Mother's Wrath 는 EXBoss 데이터에 없음 → 못 잡음
+-- 게임 안에서는 EXBoss 프리셋을 읽어 「激怒」 항목을 더 찾음 (EXBoss 가 데이터를 늘리면 따라감)
 local ENRAGE = {
   [1294770] = { name = "Demonic Frenzy", where = "죽음의 골목 · Shivan Punisher" },
-  [1214922] = { name = "Fel Rage", where = "죽음의 골목 · Wrathguard Flayer", kick = true },   -- 차단이 먼저
-  [1246865] = { name = "Bestial Wrath", where = "날로라크의 소굴 · Bonded Beasttamer" },
   [269976]  = { name = "Ancestral Fury", where = "왕들의 안식처 · Shadow-Borne Champion" },
+  [1293464] = { name = "1293464", where = "세스랄리스 사원" },
 }
 M.ENRAGE = ENRAGE
+
+local function loadFromEXBoss()
+  local P = _G.EXBOSS_TRASH_CD_PRESET
+  if type(P) ~= "table" then return 0 end
+  local n = 0
+  for _, npcs in pairs(P) do
+    if type(npcs) == "table" then
+      for _, spells in pairs(npcs) do
+        if type(spells) == "table" then
+          for sid, cfg in pairs(spells) do
+            if type(cfg) == "table" and (cfg.voice1Label == "激怒" or tostring(cfg.customName or ""):find("激怒", 1, true))
+                and tonumber(sid) and not ENRAGE[tonumber(sid)] then
+              ENRAGE[tonumber(sid)] = { name = tostring(sid), where = "EXBoss" }
+              n = n + 1
+            end
+          end
+        end
+      end
+    end
+  end
+  return n
+end
 
 -- 격노 해제: 도적 독칼 · 드루이드 달래기 · 사냥꾼 평정의 사격
 local DISPELS = {
@@ -129,7 +153,7 @@ watch:SetScript("OnEvent", function(_, event, unit)
   pending[unit] = nil
   syncWatch()
   if event == "UNIT_SPELLCAST_SUCCEEDED" then
-    if GetTime() - p.at <= CAST_WINDOW then
+    if GetTime() - p.at <= (p.win or CAST_WINDOW) then
       local act = p.act or "독칼"
       show(act .. "! " .. spellName(p.sid), 1, 0.25, 0.2, SHOW_GO)
       speak(act)
@@ -152,12 +176,14 @@ local function onObserved(info)
   if not act then return end   -- 격노를 못 지우는 직업
   local unit = tostring(info.unit or "")
   local e = ENRAGE[sid]
+  local win = tonumber(info.totalDuration)
+  win = (win and win > 0) and (win + 1.5) or CAST_WINDOW
   local msg = e.kick and ("차단 → 못 끊으면 " .. act .. " · " .. spellName(sid)) or ("곧 격노 · " .. act .. " 준비 · " .. spellName(sid))
   local tok = show(msg, 1, 0.82, 0.2, SHOW_READY + CAST_WINDOW)
   if unit:match("^nameplate%d+$") then
-    pending[unit] = { sid = sid, at = GetTime(), token = tok, act = act }
+    pending[unit] = { sid = sid, at = GetTime(), token = tok, act = act, win = win }
     syncWatch()
-    C_Timer.After(CAST_WINDOW + 0.5, function()
+    C_Timer.After(win + 0.5, function()
       local p = pending[unit]
       if p and p.token == tok then pending[unit] = nil; syncWatch(); hideIf(tok) end
     end)
@@ -169,6 +195,7 @@ function M:Register()
   local ET = _G.ExwindTools
   if not (type(ET) == "table" and type(ET.RegisterEvent) == "function") then return false end
   if type(ET.UnregisterEvent) == "function" then pcall(ET.UnregisterEvent, ET, EVENT, OWNER) end
+  loadFromEXBoss()
   local ok = pcall(ET.RegisterEvent, ET, EVENT, OWNER, function(_, info) onObserved(info) end)
   registered = ok and true or false
   return registered
