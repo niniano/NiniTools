@@ -5,7 +5,8 @@
 ## 2.8.25 명령어 탭 · TTS 목소리 (11/30)
 - 사용자 「tts 선희로 못 바꾸나 · tts 고를 수 있는 칸」 · 「디버그 같은 명령어 탭 하나에 다 넣는 것 · 다 못 외워」
 - TTS: Core.lua NT:GetTTSVoices · TTSVoiceID · SpeakTTS · db.ttsVoiceName(이름 저장) · Kick speakDefensive · EnrageShiv speak 가 씀
-  · 목록은 C_VoiceChat.GetTtsVoices (NSRT 가 같은 목록을 보여 줌 → SunHi Online (Natural) 있음) · 한국어만 보임
+  · 목록은 C_VoiceChat.GetTtsVoices · 한국어만 보임 · 「Online」 이 든 이름은 뺌 (사용자 게임 확인: 현수 · 인준 · 선희 Online 은 소리 안 남)
+  · 남는 것: Heami (Desktop) · InJoon (Natural) · SunHi (Natural) — 로컬 설치 목소리
   · 게임 확인: 선희 Online 목소리로 소리가 나는지 · 미리 듣기 · 목록 칸 위치
 - 명령어 탭: CommandsUI.lua (UI.COMMAND_GROUPS) · SlashCmdList 에 없는 줄은 숨김 · 탭 폭 줄임(합 830 < 검색칸 848)
 

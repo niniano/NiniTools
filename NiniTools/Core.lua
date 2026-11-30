@@ -347,7 +347,9 @@ function NT:GetTTSVoices()
   local ok, voices = pcall(fn)
   if ok and type(voices) == "table" then
     for _, v in ipairs(voices) do
-      if type(v) == "table" and tonumber(v.voiceID) and type(v.name) == "string" then
+      -- 「… Online (Natural)」 목소리는 게임에서 소리가 안 남 (사용자 11/30 확인: 현수 · 인준 · 선희 Online) → 빼고,
+      -- 예전에 골라 둔 것도 못 찾은 것으로 쳐서 기본 목소리로
+      if type(v) == "table" and tonumber(v.voiceID) and type(v.name) == "string" and not v.name:find("Online", 1, true) then
         out[#out + 1] = { id = tonumber(v.voiceID), name = v.name }
       end
     end
@@ -357,7 +359,7 @@ end
 
 function NT:ShortVoiceName(name)
   local s = tostring(name or "")
-  s = s:gsub("^Microsoft%s+", ""):gsub("%s+Online%s*%(Natural%)", ""):gsub("%s+Desktop", "")
+  s = s:gsub("^Microsoft%s+", ""):gsub("%s+Desktop", "")
   return s
 end
 
