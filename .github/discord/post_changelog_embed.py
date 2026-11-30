@@ -20,7 +20,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path.cwd()   # 저장소 맨 위에서 실행
 KST = timezone(timedelta(hours=9))
 UA = "NiniChangelogEmbed"
 REPO = os.environ.get("GITHUB_REPOSITORY") or "niniano/NiniTools"
