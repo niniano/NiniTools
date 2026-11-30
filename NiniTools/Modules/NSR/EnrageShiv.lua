@@ -61,6 +61,10 @@ local DISPELS = {
   { id = 2908,  ko = "달래기" },
   { id = 19801, ko = "평정의 사격" },
 }
+local DISPEL_IDS = { [5938] = true, [2908] = true, [19801] = true }
+local ICON_SIZE = 40
+local ICON_HOLD = 10.0      -- 격노가 걸린 뒤 아이콘을 띄워 두는 시간 (남이 지운 건 알 수 없음)
+local RING = "Interface\\AddOns\\NiniTools\\Media\\NaviRing.tga"
 
 local registered = false
 local debugOn = false
@@ -75,14 +79,144 @@ function M:IsEnabled()
   return not (type(db) == "table" and db.enrageShiv == false)
 end
 
-local function dispelName()
+local function dispelSpell()
   if type(IsPlayerSpell) ~= "function" then return nil end
   for _, d in ipairs(DISPELS) do
     local ok, known = pcall(IsPlayerSpell, d.id)
-    if ok and known then return d.ko end
+    if ok and known then return d end
   end
   return nil
 end
+local function dispelName() local d = dispelSpell(); return d and d.ko or nil end
+
+---------------------------------------------------------------------------
+-- 2.8.24 (사용자 「몹 이름표 위에 중요몹 느낌표처럼 아이콘」): 이름표 체력바 위, 「!」 오른쪽에 독칼 아이콘
+--   시전 중 = 노란 고리 · 천천히 깜빡 / 걸림 = 빨간 고리 · 빠르게 깜빡 + 「독칼」 글자
+--   내가 독칼(달래기 · 평정의 사격)을 쓰면 그 이름표 아이콘을 끔 · 아니면 10초 뒤 · 이름표가 사라지면 끔
+---------------------------------------------------------------------------
+local icons = {}            -- unit -> icon frame
+local iconPool = {}
+
+local function plateFor(unit)
+  if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
+  local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+  if ok and type(plate) == "table" then return plate end
+  return nil
+end
+
+local function makeIcon()
+  local f = table.remove(iconPool)
+  if f then return f end
+  f = CreateFrame("Frame", nil, UIParent)
+  f:SetSize(ICON_SIZE, ICON_SIZE)
+  f:SetFrameStrata("TOOLTIP")
+  f.ring = f:CreateTexture(nil, "BACKGROUND")
+  f.ring:SetTexture(RING)
+  f.ring:SetBlendMode("ADD")
+  f.ring:SetPoint("CENTER")
+  f.ring:SetSize(ICON_SIZE * 1.9, ICON_SIZE * 1.9)
+  f.icon = f:CreateTexture(nil, "ARTWORK")
+  f.icon:SetAllPoints()
+  if f.CreateMaskTexture then
+    local m = f:CreateMaskTexture()
+    m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    m:SetAllPoints(f.icon)
+    f.icon:AddMaskTexture(m)
+  end
+  f.label = f:CreateFontString(nil, "OVERLAY")
+  local font = (NT.BodyFont and NT:BodyFont()) or STANDARD_TEXT_FONT
+  if not f.label:SetFont(font, 14, "OUTLINE") then f.label:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE") end
+  f.label:SetPoint("TOP", f, "BOTTOM", 0, -1)
+  f:SetScript("OnUpdate", function(self, el)
+    self.t = (self.t or 0) + el
+    local speed = self.hot and 7 or 3
+    local a = 0.55 + 0.45 * math.abs(math.sin(self.t * speed))
+    self.ring:SetAlpha(a)
+    if self.until_ and GetTime() > self.until_ then M:HideIcon(self.unit) end
+  end)
+  return f
+end
+
+local function anchorIcon(f, unit, plate)
+  f:ClearAllPoints()
+  f:SetParent(plate)
+  f:SetFrameStrata("TOOLTIP")
+  f:SetFrameLevel(math.max((plate.GetFrameLevel and plate:GetFrameLevel() or 0) + 25, 110))
+  local KICK = _G.NiniKick
+  local ox, oy = 0, 0
+  if KICK and type(KICK.ImportantCastOffsets) == "function" then
+    local ok, x, y = pcall(KICK.ImportantCastOffsets); if ok then ox, oy = tonumber(x) or 0, tonumber(y) or 0 end
+  end
+  local bar = KICK and type(KICK.ImportantCastHealthBar) == "function" and select(2, pcall(KICK.ImportantCastHealthBar, unit, plate))
+  if type(bar) == "table" and pcall(f.SetPoint, f, "BOTTOM", bar, "TOP", ox + 46, oy + 6) then return end
+  f:ClearAllPoints()
+  f:SetPoint("BOTTOM", plate, "TOP", ox + 46, oy - 20)
+end
+
+function M:ShowIcon(unit, hot, act, spellID)
+  local plate = plateFor(unit)
+  if not plate then return false end
+  local f = icons[unit] or makeIcon()
+  icons[unit] = f
+  f.unit = unit
+  local d = dispelSpell()
+  local tex = d and C_Spell and C_Spell.GetSpellTexture and select(2, pcall(C_Spell.GetSpellTexture, d.id))
+  f.icon:SetTexture(tex or 132273)   -- 132273 = 독칼 아이콘
+  f.hot = hot and true or false
+  if hot then
+    f.ring:SetVertexColor(1, 0.2, 0.15)
+    f.icon:SetDesaturated(false)
+    f.label:SetText(act or "독칼")
+    f.label:SetTextColor(1, 0.3, 0.25)
+    f.until_ = GetTime() + ICON_HOLD
+  else
+    f.ring:SetVertexColor(1, 0.82, 0.2)
+    f.icon:SetDesaturated(true)
+    f.label:SetText("곧 격노")
+    f.label:SetTextColor(1, 0.85, 0.3)
+    f.until_ = nil
+  end
+  anchorIcon(f, unit, plate)
+  f:SetAlpha(1)
+  f:Show()
+  return true
+end
+
+function M:HideIcon(unit)
+  local f = unit and icons[unit]
+  if not f then return end
+  icons[unit] = nil
+  f:Hide(); f:ClearAllPoints(); f:SetParent(UIParent)
+  f.until_, f.unit = nil, nil
+  table.insert(iconPool, f)
+end
+
+local function hideAllIcons()
+  for unit in pairs(icons) do M:HideIcon(unit) end
+end
+
+-- 이름표가 사라지면 아이콘도 끔 (걸린 뒤 10초 띄우는 동안에도)
+local plates = CreateFrame("Frame")
+plates:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+plates:SetScript("OnEvent", function(_, _, unit) if unit and icons[unit] then M:HideIcon(unit) end end)
+
+-- 내가 해제 기술을 쓰면: 지금 대상인 이름표 아이콘을 끔 (대상 비교가 비밀값이면 가장 최근 것 하나)
+local mine = CreateFrame("Frame")
+mine:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+mine:SetScript("OnEvent", function(_, _, _, _, spellID)
+  if not DISPEL_IDS[tonumber(spellID) or 0] or next(icons) == nil then return end
+  local hit
+  for unit in pairs(icons) do
+    local ok, same = pcall(UnitIsUnit, "target", unit)
+    if ok and not (type(issecretvalue) == "function" and issecretvalue(same)) and same == true then hit = unit end
+  end
+  if not hit then
+    local best
+    for unit, f in pairs(icons) do if f.hot and (not best or (f.until_ or 0) > (icons[best].until_ or 0)) then best = unit end end
+    hit = best
+  end
+  if hit then M:HideIcon(hit) end
+end)
 
 local function spellName(sid)
   local info = ENRAGE[sid]
@@ -155,13 +289,15 @@ watch:SetScript("OnEvent", function(_, event, unit)
   if event == "UNIT_SPELLCAST_SUCCEEDED" then
     if GetTime() - p.at <= (p.win or CAST_WINDOW) then
       local act = p.act or "독칼"
-      show(act .. "! " .. spellName(p.sid), 1, 0.25, 0.2, SHOW_GO)
+      if not M:ShowIcon(unit, true, act, p.sid) then
+        show(act .. "! " .. spellName(p.sid), 1, 0.25, 0.2, SHOW_GO)   -- 이름표를 못 찾으면 화면 가운데
+      end
       speak(act)
     else
-      hideIf(p.token)
+      hideIf(p.token); M:HideIcon(unit)
     end
   else
-    hideIf(p.token)   -- 끊김 · 이름표 사라짐
+    hideIf(p.token); M:HideIcon(unit)   -- 끊김 · 이름표 사라짐
   end
 end)
 
@@ -179,13 +315,16 @@ local function onObserved(info)
   local win = tonumber(info.totalDuration)
   win = (win and win > 0) and (win + 1.5) or CAST_WINDOW
   local msg = e.kick and ("차단 → 못 끊으면 " .. act .. " · " .. spellName(sid)) or ("곧 격노 · " .. act .. " 준비 · " .. spellName(sid))
-  local tok = show(msg, 1, 0.82, 0.2, SHOW_READY + CAST_WINDOW)
+  local tok = 0
+  if not (unit:match("^nameplate%d+$") and M:ShowIcon(unit, false, act, sid)) then
+    tok = show(msg, 1, 0.82, 0.2, SHOW_READY + CAST_WINDOW)   -- 이름표가 없을 때만 화면 가운데
+  end
   if unit:match("^nameplate%d+$") then
     pending[unit] = { sid = sid, at = GetTime(), token = tok, act = act, win = win }
     syncWatch()
     C_Timer.After(win + 0.5, function()
       local p = pending[unit]
-      if p and p.token == tok then pending[unit] = nil; syncWatch(); hideIf(tok) end
+      if p and p.token == tok then pending[unit] = nil; syncWatch(); hideIf(tok); M:HideIcon(unit) end
     end)
   end
 end
@@ -209,7 +348,15 @@ function M:Status()
 end
 
 function M:Test()
+  -- 대상 이름표가 있으면 거기에 아이콘 (곧 격노 1.5초 → 독칼), 없으면 화면 가운데 글자
   local act = dispelName() or "독칼"
+  if M:ShowIcon("target", false, act, 1294770) then
+    C_Timer.After(1.5, function()
+      if not M:ShowIcon("target", true, act, 1294770) then return end
+      speak(act)
+    end)
+    return
+  end
   show("곧 격노 · " .. act .. " 준비 · " .. spellName(1294770), 1, 0.82, 0.2, 1.5)
   C_Timer.After(1.5, function()
     show(act .. "! " .. spellName(1294770), 1, 0.25, 0.2, SHOW_GO)
@@ -241,5 +388,5 @@ boot:RegisterEvent("ADDON_LOADED")
 boot:SetScript("OnEvent", function(_, event, name)
   if event == "ADDON_LOADED" and name ~= "EXBoss" and name ~= ADDON_NAME then return end
   M:Register()
-  if event == "PLAYER_ENTERING_WORLD" then wipe(pending); syncWatch() end
+  if event == "PLAYER_ENTERING_WORLD" then wipe(pending); syncWatch(); hideAllIcons() end
 end)

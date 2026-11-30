@@ -272,6 +272,12 @@ local function euiHealthBar(unit)
   return nil
 end
 
+-- 2.8.24: 격노 아이콘(EnrageShiv)이 「!」와 같은 체력바 · 같은 X · Y 기준을 쓰게 내보냄
+RDE.ImportantCastHealthBar=function(unit,plate)
+  return euiHealthBar(unit) or findHealthBar(plate)
+end
+RDE.ImportantCastOffsets=function() return markerOffsets() end
+
 local function anchorVisual(ind)
   if not ind or not ind.visual then return end
   local iconSize=ind.iconBase or 68

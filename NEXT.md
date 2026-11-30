@@ -10,7 +10,8 @@
   · Fel Rage 1214922 · Bestial Wrath 1246865 · Ravenous Claws 1306338 · Mother's Wrath 1238053 은 EXBoss 데이터에 없음 → 못 잡음
   · 실행 중 _G.EXBOSS_TRASH_CD_PRESET 에서 「激怒」 항목을 더 읽음
 - NSR 1.4.31 에는 격노 관련 기능 없음
-- 인게임 확인: 알림 위치(가운데 위 230) · 시전 끝 이벤트가 같은 이름표의 다른 즉시 시전에 잘못 걸리는지
+- 사용자 「이름표 위에 중요몹 느낌표처럼 아이콘」 → 이름표 체력바 위 「!」 오른쪽 46px · ImportantCast 의 체력바 찾기 · X · Y 를 NiniKick.ImportantCastHealthBar/Offsets 로 내보내 같이 씀
+- 인게임 확인: 아이콘 위치 · 크기(40) · 시전 끝 이벤트가 같은 이름표의 다른 즉시 시전에 잘못 걸리는지 · 내 독칼 뒤 대상 비교(비밀값이면 최근 것 끔)
 
 ## 2.8.23 Navi 가운데 맞춤 (11/29 · 사용자 패치 NaviFix_Patcher 를 소스에 반영)
 - 사용자가 만든 2.8.22 패처(Apply-NiniNaviFix.ps1)와 같은 바꿈 · 시전 링 직업색은 처음 쓸 때 읽음(접속 직후 직업을 못 읽어도 다음 시전에 반영) · CUSTOM_CLASS_COLORS 먼저
