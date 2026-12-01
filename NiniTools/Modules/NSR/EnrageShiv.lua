@@ -21,15 +21,20 @@ local CAST_WINDOW = 6.0     -- 시전 시작 뒤 이 안에 끝나야 「격노 
 local SHOW_READY = 2.5
 local SHOW_GO = 3.0
 
--- 시즌 2 쐐기 격노 (해제 가능) · 이름은 게임 안에서 주문 이름으로 바꿔 보여 줌
--- EXBoss v26.11.28 데이터(EXBossData/TrashCDPreset · TrashCDData)에서 「激怒」로 표시된 잡몹 시전만 EXBoss 가 알려 줌:
---   密谋小径(죽음의 골목) 破坏魔惩罚者 1294770 · 诸王之眠(왕들의 안식처) 影裔勇士 269976 · 塞塔里斯神庙(세스랄리스 사원) 暴怒云气 1293464
--- Fel Rage 1214922 · Bestial Wrath 1246865 · Ravenous Claws · Mother's Wrath 는 EXBoss 데이터에 없음 → 못 잡음
--- 게임 안에서는 EXBoss 프리셋을 읽어 「激怒」 항목을 더 찾음 (EXBoss 가 데이터를 늘리면 따라감)
+-- 시즌 2 쐐기 격노 (해제 가능) · 2.8.26 사용자 격노몹 표 (12/01) + EXBoss Factory 「驱散 · 激怒」 버프로 맞춘 번호
+--   (예전 1294770 魔化狂乱 은 「지속 광역」, 1293464 积攒电荷 은 「마법 해제(进攻驱散)」 라서 뺌 · 독칼로 못 지움)
+-- 이름표 단검은 EXBoss 가 시전을 알려 주는 것만 뜸 (지금은 선조의 분노 269976 하나) · 나머지는 시전이 아니라 버프라 못 봄
 local ENRAGE = {
-  [1294770] = { name = "Demonic Frenzy", where = "죽음의 골목 · Shivan Punisher" },
-  [269976]  = { name = "Ancestral Fury", where = "왕들의 안식처 · Shadow-Borne Champion" },
-  [1293464] = { name = "1293464", where = "세스랄리스 사원" },
+  [1216970] = { name = "다시 일할 시간!", where = "죽음의 골목 · 예리한 작업반장 (광역)" },
+  [1214922] = { name = "지옥 분노", where = "죽음의 골목 · 격노수호병 약탈자" },
+  [1310319] = { name = "강화", where = "공허흉터 투기장 · 긴이빨 투스카르" },
+  [1249661] = { name = "야생의 분노", where = "공허흉터 투기장 · 거센 랩터" },
+  [1254826] = { name = "피의 쇄도", where = "공허흉터 투기장 · 지배당한 싸움꾼 (중첩)" },
+  [1238053] = { name = "어미의 분노", where = "날로라크의 소굴 · 텃세하는 어미" },
+  [1246865] = { name = "야수의 격노", where = "날로라크의 소굴 · 결속된 야수조련사" },
+  [1306338] = { name = "굶주림", where = "송곳니의 제단 · 게걸스러운 후손 (중첩)" },
+  [269976]  = { name = "선조의 분노", where = "왕들의 안식처 · 어둠태생 용사" },
+  [1297763] = { name = "야수의 광폭화", where = "왕들의 안식처 · 여왕 파틀라아" },
 }
 M.ENRAGE = ENRAGE
 
@@ -42,7 +47,8 @@ local function loadFromEXBoss()
       for _, spells in pairs(npcs) do
         if type(spells) == "table" then
           for sid, cfg in pairs(spells) do
-            if type(cfg) == "table" and (cfg.voice1Label == "激怒" or tostring(cfg.customName or ""):find("激怒", 1, true))
+            -- 「驱散激怒」(격노 해제) 이름만 · voice1Label 激怒 는 마법 해제(进攻驱散)에도 붙어 있어서 안 봄
+            if type(cfg) == "table" and tostring(cfg.customName or cfg.countdownText or ""):find("激怒", 1, true)
                 and tonumber(sid) and not ENRAGE[tonumber(sid)] then
               ENRAGE[tonumber(sid)] = { name = tostring(sid), where = "EXBoss" }
               n = n + 1
@@ -55,13 +61,14 @@ local function loadFromEXBoss()
   return n
 end
 
--- 격노 해제: 도적 독칼 · 드루이드 달래기 · 사냥꾼 평정의 사격
+-- 격노 해제: 도적 독칼 · 드루이드 달래기 · 사냥꾼 평정의 사격 · 기원사 탄압의 포효 (2.8.26 사용자 표)
 local DISPELS = {
   { id = 5938,  ko = "독칼" },
   { id = 2908,  ko = "달래기" },
   { id = 19801, ko = "평정의 사격" },
+  { id = 372048, ko = "탄압의 포효" },
 }
-local DISPEL_IDS = { [5938] = true, [2908] = true, [19801] = true }
+local DISPEL_IDS = { [5938] = true, [2908] = true, [19801] = true, [372048] = true }
 local ICON_SIZE = 44
 local ICON_HOLD = 10.0      -- 격노가 걸린 뒤 아이콘을 띄워 두는 시간 (남이 지운 건 알 수 없음)
 -- 배경 없는 단검 그림 (사용자 11/30 「아이콘은 배경 없앤 버전으로」) · 흰 그림을 상태 색으로 물들임
@@ -331,16 +338,16 @@ end
 function M:Test()
   -- 대상 이름표가 있으면 거기에 아이콘 (곧 격노 1.5초 → 독칼), 없으면 화면 가운데 글자
   local act = dispelName() or "독칼"
-  if M:ShowIcon("target", false, act, 1294770) then
+  if M:ShowIcon("target", false, act, 269976) then
     C_Timer.After(1.5, function()
-      if not M:ShowIcon("target", true, act, 1294770) then return end
+      if not M:ShowIcon("target", true, act, 269976) then return end
       speak(act)
     end)
     return
   end
-  show("곧 격노 · " .. act .. " 준비 · " .. spellName(1294770), 1, 0.82, 0.2, 1.5)
+  show("곧 격노 · " .. act .. " 준비 · " .. spellName(269976), 1, 0.82, 0.2, 1.5)
   C_Timer.After(1.5, function()
-    show(act .. "! " .. spellName(1294770), 1, 0.25, 0.2, SHOW_GO)
+    show(act .. "! " .. spellName(269976), 1, 0.25, 0.2, SHOW_GO)
     speak(act)
   end)
 end
