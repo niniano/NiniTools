@@ -2,13 +2,18 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
-## 2.8.26 격노 예측 → NSR 니니 프로필 Trash 규칙 (12/01)
-- 사용자 「격노 해제 나오 스마트리마인더에서 프로필로 넣을 수 있을 것 같은데」 → 선택: 둘 다 · 소리는 NiniTools 만
-- SmartRemindersProfile.lua AddEnrageRules: integrationRules[spec]["nini_enrage_<map>_<spell>"] (trigger exboss · timeleft 1.5 · tts false · sound none)
-  · NSR 화면은 mapID:spellID 로 몹 칸에 붙임 · 카탈로그는 EXBoss TrashCDData (mapID 1762 · 1877 · 2813)
-  · 도적 = 프리셋 nini_enrage {5938} → 아이콘 / 드루이드 · 사냥꾼 = 글자 (공용 프로필 ActivePresetKey 가 프리셋 첫 칸을 잡아서 프리셋 안 만듦)
-  · SnapshotEnrageRules: enabled · healerReminder · timeleft · dur · sound · tts 유지 (ManagedReplace 가 통째로 갈아서)
-  · 게임 확인: Trash 탭 몹 칸에 켜짐으로 보이는지 · 1294770 은 EXBoss 첫 시전(27.1초)만 있고 cd 없음 → 한 번만 뜰 수 있음
+## 2.8.26 쐐기 격노 → 걸린 순간 소리 (12/01)
+- 사용자 「표 10개를 다 잡자 · exboss 인레이지 음성 가져와서 · 격노 걸린 순간 소리나는 거로 정리」
+- EnrageShiv.lua 새로: C_UnitAuras.AddAuraSound(Added, {unitToken, spellID, soundFileName, outputChannel}) · RemoveAuraSound
+  · 유닛 = target · boss1~5 · nameplate1~40 (EXBoss AuraSound/Runtime.lua 와 같음) · instanceID 로 그 던전 격노만 (최대 2×46)
+  · 등록/해제는 던전 안 · 전투 밖 (InCombatLockdown · C_RestrictedActions) · 던전 밖이면 바로 지움 · REGEN 때 다시
+  · 해제 기술 IsPlayerSpell 5938 · 2908 · 19801 · 372048 · 끄면(enrageShiv=false) 지움
+  · 소리 Media/Sounds/Enrage.ogg = EXBOSS-ENG/Sounds/enrage.ogg
+  · instanceID: 죽음의 골목 2813 · 공허흉터 2923 · 날로라크 2825 · 송곳니 2993 · 왕들의 안식처 1762
+  · 굶주림 1306338 은 EXBoss 에 해제 버프로 없음(1306333 贪婪爪击 은 패시브 같음) → 게임 확인
+- 뺀 것: EXBoss 시전 → 이름표 단검(Media/EnrageDagger.tga) · TTS 「독칼」 · NSR Trash 예측 규칙(SmartRemindersProfile 2.8.25 로 되돌림)
+- 게임 확인: 던전 들어가서 /nini shiv → 「등록 n」 · 실제 격노 때 소리 · 이름표 토큰 등록이 거절되는지
+- 디스코드 체인지로그: .github/discord/post_changelog_embed.py (News.lua) · BLUE 는 post_blue_changelog_embed.py (WHATS_NEW)
 
 ## 2.8.25 명령어 탭 · TTS 목소리 (11/30)
 - 사용자 「tts 선희로 못 바꾸나 · tts 고를 수 있는 칸」 · 「디버그 같은 명령어 탭 하나에 다 넣는 것 · 다 못 외워」

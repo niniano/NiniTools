@@ -5,7 +5,7 @@ GitHub Actions (.github/workflows/discord-changelog.yml) 가 릴리스 ZIP 이 �
 - 내용: 그 태그의 NiniTools/News.lua 에서 같은 버전 카드 (게임 「새 소식」 카드와 같은 글)
   카드 제목 → 굵은 소제목 · 카드 줄 → 점 목록 · 포에버 전용 카드는 소제목 뒤 「(포에버)」 · 본섭 전용은 「(본섭)」
 - 제목: 「NiniTools <버전>」 → 그 릴리스의 ZIP 바로 받기
-- 웹훅: 저장소 Secret DISCORD_CHANGELOG_WEBHOOK (없으면 아무것도 안 하고 끝)
+- 웹훅: 저장소 Secret DISCORD_CHANGELOG_WEBHOOK · 없으면 DISCORD_DOWNLOAD_WEBHOOK (다운로드 임베드와 같은 채널)
 - 역할 알림: 저장소 Variable DISCORD_CHANGELOG_ROLE_ID (역할 번호 · 비우면 알림 없음)
 DRY_RUN=1 이면 보내지 않고 임베드만 출력. 로컬: python post_changelog_embed.py <태그> [News.lua 경로]
 """
@@ -130,9 +130,10 @@ def main(argv) -> int:
     if pre:
         print("시험판(prerelease) 이라 체인지로그를 안 올림")
         return 0
-    hook = (os.environ.get("DISCORD_CHANGELOG_WEBHOOK") or "").strip()
+    # 체인지로그 전용 웹훅이 없으면 고정 「다운로드」 임베드 웹훅(같은 채널)을 씀 (사용자 12/01 「기존꺼 이미 있는디」)
+    hook = (os.environ.get("DISCORD_CHANGELOG_WEBHOOK") or os.environ.get("DISCORD_DOWNLOAD_WEBHOOK") or "").strip()
     if not hook:
-        print("::notice::Secret DISCORD_CHANGELOG_WEBHOOK 이 없어 체인지로그를 안 올림")
+        print("::notice::Secret DISCORD_CHANGELOG_WEBHOOK · DISCORD_DOWNLOAD_WEBHOOK 이 없어 체인지로그를 안 올림")
         return 0
     if not hook.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
         print("::error::DISCORD_CHANGELOG_WEBHOOK 이 디스코드 웹훅 주소가 아닙니다.")

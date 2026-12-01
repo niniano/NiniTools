@@ -1,84 +1,53 @@
 local ADDON_NAME, NT = ...
 if not NT then return end
 
--- 2.8.24 쐐기 격노 → 독칼 알림 (사용자 11/30 「니니툴에 알림 해보자 · exboss나 나오리마인더 연동」)
+-- 2.8.26 쐐기 격노 알림 = 격노가 걸린 순간 소리 (사용자 12/01 「표 10개를 다 잡자 · exboss 인레이지 음성 · 격노 걸린 순간 소리나는 거로 정리」)
 --
--- 한밤(12.x)에서는 적 이름표의 시전 주문 · 버프 값이 비밀값이라 애드온이 직접 "격노"를 못 읽는다.
--- EXBoss 는 쐐기 잡몹 시전을 자기 데이터로 알아보고 EXBOSS_TRASH_OBSERVED_CAST_START 에
--- spellID 를 실어 보낸다 (NiniTools 생존기 알림이 이미 같은 이벤트를 씀).
---   1) 그 spellID 가 격노 시전이면 → 「곧 격노 · 독칼 준비」
---   2) 같은 이름표(unit)의 시전이 끝나면(UNIT_SPELLCAST_SUCCEEDED · unit 만 씀, 주문 값은 안 봄) → 「독칼!」 + 음성
---   3) 끊기면(INTERRUPTED) 알림 지움
--- 그래서 EXBoss 가 알아보는 시전만 된다. 쌓이는 버프(게걸스러운 후손 굶주림 · 새끼 곰이 죽어서 걸리는 어미 곰)는
--- 시전이 없어서 못 잡는다. /nini shiv debug 로 EXBoss 가 알려 주는 잡몹 시전 번호를 볼 수 있다.
+-- 한밤(12.x)에서는 적 버프 값이 비밀값이라 애드온이 직접 "격노가 걸렸다"를 못 읽는다.
+-- 대신 블리자드 C_UnitAuras.AddAuraSound 에 「이 유닛에 이 주문 버프가 붙으면 이 소리」를 맡기면 게임이 직접 소리를 낸다
+-- (EXBoss · Naowh Smart Reminders 도 같은 방법). 애드온은 언제 울렸는지 모르므로 화면 표시는 없다.
+--   · 대상 · 보스 · 이름표 1~40 에 등록 (EXBoss 와 같은 유닛) · 지금 던전에 있는 격노만
+--   · 던전 안 · 전투 밖에서만 등록/해제 (블리자드 제한) · 던전을 나가면 바로 지움
+--   · 격노 해제 기술(독칼 · 달래기 · 평정의 사격 · 탄압의 포효)이 있을 때만
+-- 소리: EXBoss 영어 음성 팩(EXBOSS-ENG)의 enrage.ogg 를 NiniTools 에 넣음 (Media/Sounds/Enrage.ogg · ExwindStudio 제작)
+-- (2.8.24 의 EXBoss 시전 → 이름표 단검 · 「독칼」 음성은 표 10개 중 1개만 잡혀서 이 방식으로 바꿈)
 
 local M = {}
 NT.EnrageShiv = M
 
-local EVENT = "EXBOSS_TRASH_OBSERVED_CAST_START"
-local OWNER = "NiniTools.EnrageShiv"
-local CAST_WINDOW = 6.0     -- 시전 시작 뒤 이 안에 끝나야 「격노 걸림」
-local SHOW_READY = 2.5
-local SHOW_GO = 3.0
+local SOUND = "Interface\\AddOns\\NiniTools\\Media\\Sounds\\Enrage.ogg"
+local CHANNEL = "Master"
 
--- 시즌 2 쐐기 격노 (해제 가능) · 2.8.26 사용자 격노몹 표 (12/01) + EXBoss Factory 「驱散 · 激怒」 버프로 맞춘 번호
---   (예전 1294770 魔化狂乱 은 「지속 광역」, 1293464 积攒电荷 은 「마법 해제(进攻驱散)」 라서 뺌 · 독칼로 못 지움)
--- 이름표 단검은 EXBoss 가 시전을 알려 주는 것만 뜸 (지금은 선조의 분노 269976 하나) · 나머지는 시전이 아니라 버프라 못 봄
+-- 사용자 격노몹 표 (12/01) · 번호는 EXBoss Factory 「驱散 · 激怒」 버프와 맞춤 · instanceID 별
+--   (2.8.24 의 1294770 「지속 광역」 · 1293464 「마법 해제」는 격노가 아니라서 뺌)
 local ENRAGE = {
-  [1216970] = { name = "다시 일할 시간!", where = "죽음의 골목 · 예리한 작업반장 (광역)" },
-  [1214922] = { name = "지옥 분노", where = "죽음의 골목 · 격노수호병 약탈자" },
-  [1310319] = { name = "강화", where = "공허흉터 투기장 · 긴이빨 투스카르" },
-  [1249661] = { name = "야생의 분노", where = "공허흉터 투기장 · 거센 랩터" },
-  [1254826] = { name = "피의 쇄도", where = "공허흉터 투기장 · 지배당한 싸움꾼 (중첩)" },
-  [1238053] = { name = "어미의 분노", where = "날로라크의 소굴 · 텃세하는 어미" },
-  [1246865] = { name = "야수의 격노", where = "날로라크의 소굴 · 결속된 야수조련사" },
-  [1306338] = { name = "굶주림", where = "송곳니의 제단 · 게걸스러운 후손 (중첩)" },
-  [269976]  = { name = "선조의 분노", where = "왕들의 안식처 · 어둠태생 용사" },
-  [1297763] = { name = "야수의 광폭화", where = "왕들의 안식처 · 여왕 파틀라아" },
+  [1216970] = { map = 2813, name = "다시 일할 시간!", where = "죽음의 골목 · 예리한 작업반장 (광역)" },
+  [1214922] = { map = 2813, name = "지옥 분노", where = "죽음의 골목 · 격노수호병 약탈자" },
+  [1310319] = { map = 2923, name = "강화", where = "공허흉터 투기장 · 긴이빨 투스카르" },
+  [1249661] = { map = 2923, name = "야생의 분노", where = "공허흉터 투기장 · 거센 랩터" },
+  [1254826] = { map = 2923, name = "피의 쇄도", where = "공허흉터 투기장 · 지배당한 싸움꾼 (중첩)" },
+  [1238053] = { map = 2825, name = "어미의 분노", where = "날로라크의 소굴 · 텃세하는 어미" },
+  [1246865] = { map = 2825, name = "야수의 격노", where = "날로라크의 소굴 · 결속된 야수조련사" },
+  [1306338] = { map = 2993, name = "굶주림", where = "송곳니의 제단 · 게걸스러운 후손 (중첩)" },
+  [269976]  = { map = 1762, name = "선조의 분노", where = "왕들의 안식처 · 어둠태생 용사" },
+  [1297763] = { map = 1762, name = "야수의 광폭화", where = "왕들의 안식처 · 여왕 파틀라아" },
 }
 M.ENRAGE = ENRAGE
 
-local function loadFromEXBoss()
-  local P = _G.EXBOSS_TRASH_CD_PRESET
-  if type(P) ~= "table" then return 0 end
-  local n = 0
-  for _, npcs in pairs(P) do
-    if type(npcs) == "table" then
-      for _, spells in pairs(npcs) do
-        if type(spells) == "table" then
-          for sid, cfg in pairs(spells) do
-            -- 「驱散激怒」(격노 해제) 이름만 · voice1Label 激怒 는 마법 해제(进攻驱散)에도 붙어 있어서 안 봄
-            if type(cfg) == "table" and tostring(cfg.customName or cfg.countdownText or ""):find("激怒", 1, true)
-                and tonumber(sid) and not ENRAGE[tonumber(sid)] then
-              ENRAGE[tonumber(sid)] = { name = tostring(sid), where = "EXBoss" }
-              n = n + 1
-            end
-          end
-        end
-      end
-    end
-  end
-  return n
-end
-
--- 격노 해제: 도적 독칼 · 드루이드 달래기 · 사냥꾼 평정의 사격 · 기원사 탄압의 포효 (2.8.26 사용자 표)
+-- 격노 해제: 도적 독칼 · 드루이드 달래기 · 사냥꾼 평정의 사격 · 기원사 탄압의 포효
 local DISPELS = {
-  { id = 5938,  ko = "독칼" },
-  { id = 2908,  ko = "달래기" },
-  { id = 19801, ko = "평정의 사격" },
+  { id = 5938,   ko = "독칼" },
+  { id = 2908,   ko = "달래기" },
+  { id = 19801,  ko = "평정의 사격" },
   { id = 372048, ko = "탄압의 포효" },
 }
-local DISPEL_IDS = { [5938] = true, [2908] = true, [19801] = true, [372048] = true }
-local ICON_SIZE = 44
-local ICON_HOLD = 10.0      -- 격노가 걸린 뒤 아이콘을 띄워 두는 시간 (남이 지운 건 알 수 없음)
--- 배경 없는 단검 그림 (사용자 11/30 「아이콘은 배경 없앤 버전으로」) · 흰 그림을 상태 색으로 물들임
-local DAGGER = "Interface\\AddOns\\NiniTools\\Media\\EnrageDagger.tga"
 
-local registered = false
-local debugOn = false
-local pending = {}          -- unit -> { sid, at, token }
-local tokenSeq = 0
-local frame, text
+local UNITS = { "target", "boss1", "boss2", "boss3", "boss4", "boss5" }
+for i = 1, 40 do UNITS[#UNITS + 1] = "nameplate" .. i end
+
+local active = {}        -- key "spell:unit" -> auraSoundID
+local pendingRefresh = false
+local lastError, lastMap = nil, nil
 
 local function kickDB() return NT.GetKickDB and NT:GetKickDB() or nil end
 
@@ -95,286 +64,137 @@ local function dispelSpell()
   end
   return nil
 end
-local function dispelName() local d = dispelSpell(); return d and d.ko or nil end
 
----------------------------------------------------------------------------
--- 2.8.24 (사용자 「몹 이름표 위에 중요몹 느낌표처럼 아이콘」): 이름표 체력바 위, 「!」 오른쪽에 독칼 아이콘
---   시전 중 = 노란 단검 · 천천히 깜빡 / 걸림 = 빨간 단검 · 빠르게 깜빡 + 살짝 커졌다 작아짐 (글자 없음)
---   내가 독칼(달래기 · 평정의 사격)을 쓰면 그 이름표 아이콘을 끔 · 아니면 10초 뒤 · 이름표가 사라지면 끔
----------------------------------------------------------------------------
-local icons = {}            -- unit -> icon frame
-local iconPool = {}
-
-local function plateFor(unit)
-  if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
-  local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
-  if ok and type(plate) == "table" then return plate end
-  return nil
+local function instance()
+  local _, kind, _, _, _, _, _, id = GetInstanceInfo()
+  return kind, tonumber(id)
 end
 
-local function makeIcon()
-  local f = table.remove(iconPool)
-  if f then return f end
-  f = CreateFrame("Frame", nil, UIParent)
-  f:SetSize(ICON_SIZE, ICON_SIZE)
-  f:SetFrameStrata("TOOLTIP")
-  f.icon = f:CreateTexture(nil, "ARTWORK")
-  f.icon:SetTexture(DAGGER)
-  f.icon:SetPoint("BOTTOM")
-  f.icon:SetSize(ICON_SIZE, ICON_SIZE)
-  f:SetScript("OnUpdate", function(self, el)
-    self.t = (self.t or 0) + el
-    local w = math.abs(math.sin(self.t * (self.hot and 7 or 3)))
-    self.icon:SetAlpha(self.hot and (0.75 + 0.25 * w) or (0.55 + 0.45 * w))
-    local sz = ICON_SIZE * (self.hot and (1 + 0.12 * w) or 1)   -- 걸리면 밑변 기준으로 살짝 부풀었다 줄어듦
-    self.icon:SetSize(sz, sz)
-    if self.until_ and GetTime() > self.until_ then M:HideIcon(self.unit) end
-  end)
-  return f
-end
-
-local function anchorIcon(f, unit, plate)
-  f:ClearAllPoints()
-  f:SetParent(plate)
-  f:SetFrameStrata("TOOLTIP")
-  f:SetFrameLevel(math.max((plate.GetFrameLevel and plate:GetFrameLevel() or 0) + 25, 110))
-  local KICK = _G.NiniKick
-  local ox, oy = 0, 0
-  if KICK and type(KICK.ImportantCastOffsets) == "function" then
-    local ok, x, y = pcall(KICK.ImportantCastOffsets); if ok then ox, oy = tonumber(x) or 0, tonumber(y) or 0 end
+local function busy()
+  if InCombatLockdown() then return true end
+  local api, types = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
+  if api and api.GetAddOnRestrictionState and types and Enum.AddOnRestrictionState then
+    local ok1, c = pcall(api.GetAddOnRestrictionState, types.Combat)
+    local ok2, e = pcall(api.GetAddOnRestrictionState, types.Encounter)
+    if (ok1 and c ~= Enum.AddOnRestrictionState.Inactive) or (ok2 and e ~= Enum.AddOnRestrictionState.Inactive) then return true end
   end
-  local bar = KICK and type(KICK.ImportantCastHealthBar) == "function" and select(2, pcall(KICK.ImportantCastHealthBar, unit, plate))
-  if type(bar) == "table" and pcall(f.SetPoint, f, "BOTTOM", bar, "TOP", ox + 46, oy + 6) then return end
-  f:ClearAllPoints()
-  f:SetPoint("BOTTOM", plate, "TOP", ox + 46, oy - 20)
+  return false
 end
 
-function M:ShowIcon(unit, hot, act, spellID)
-  local plate = plateFor(unit)
-  if not plate then return false end
-  local f = icons[unit] or makeIcon()
-  icons[unit] = f
-  f.unit = unit
-  f.hot = hot and true or false
-  if hot then
-    f.icon:SetVertexColor(1, 0.25, 0.18)
-    f.until_ = GetTime() + ICON_HOLD
-  else
-    f.icon:SetVertexColor(1, 0.82, 0.2)
-    f.until_ = nil
+local function apiReady()
+  return C_UnitAuras and type(C_UnitAuras.AddAuraSound) == "function" and type(C_UnitAuras.RemoveAuraSound) == "function"
+    and Enum and Enum.UnitAuraSoundTrigger and Enum.UnitAuraSoundTrigger.Added ~= nil
+end
+
+local function count()
+  local n = 0
+  for _ in pairs(active) do n = n + 1 end
+  return n
+end
+
+local function clearAll()
+  if not apiReady() then return true end
+  for key, id in pairs(active) do
+    local ok = pcall(C_UnitAuras.RemoveAuraSound, id)
+    if not ok then lastError = "지우기 실패"; return false end
+    active[key] = nil
   end
-  anchorIcon(f, unit, plate)
-  f:SetAlpha(1)
-  f:Show()
   return true
 end
 
-function M:HideIcon(unit)
-  local f = unit and icons[unit]
-  if not f then return end
-  icons[unit] = nil
-  f:Hide(); f:ClearAllPoints(); f:SetParent(UIParent)
-  f.until_, f.unit = nil, nil
-  table.insert(iconPool, f)
-end
-
-local function hideAllIcons()
-  for unit in pairs(icons) do M:HideIcon(unit) end
-end
-
--- 이름표가 사라지면 아이콘도 끔 (걸린 뒤 10초 띄우는 동안에도)
-local plates = CreateFrame("Frame")
-plates:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
-plates:SetScript("OnEvent", function(_, _, unit) if unit and icons[unit] then M:HideIcon(unit) end end)
-
--- 내가 해제 기술을 쓰면: 지금 대상인 이름표 아이콘을 끔 (대상 비교가 비밀값이면 가장 최근 것 하나)
-local mine = CreateFrame("Frame")
-mine:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-mine:SetScript("OnEvent", function(_, _, _, _, spellID)
-  if not DISPEL_IDS[tonumber(spellID) or 0] or next(icons) == nil then return end
-  local hit
-  for unit in pairs(icons) do
-    local ok, same = pcall(UnitIsUnit, "target", unit)
-    if ok and not (type(issecretvalue) == "function" and issecretvalue(same)) and same == true then hit = unit end
-  end
-  if not hit then
-    local best
-    for unit, f in pairs(icons) do if f.hot and (not best or (f.until_ or 0) > (icons[best].until_ or 0)) then best = unit end end
-    hit = best
-  end
-  if hit then M:HideIcon(hit) end
-end)
-
-local function spellName(sid)
-  local info = ENRAGE[sid]
-  if C_Spell and type(C_Spell.GetSpellName) == "function" then
-    local ok, n = pcall(C_Spell.GetSpellName, sid)
-    if ok and type(n) == "string" and n ~= "" then return n end
-  end
-  return info and info.name or tostring(sid)
-end
-
-local function speak(msg)
-  if NT.SpeakTTS then NT:SpeakTTS(msg, true); return end   -- 2.8.25: 「TTS 목소리」 설정을 따름
-  if not (C_VoiceChat and C_VoiceChat.SpeakText) then return end
-  local rate = 0
-  if C_TTSSettings and C_TTSSettings.GetSpeechRate then
-    local ok, v = pcall(C_TTSSettings.GetSpeechRate); if ok and tonumber(v) then rate = tonumber(v) end
-  end
-  pcall(C_VoiceChat.SpeakText, 0, tostring(msg), rate, 100, true)
-end
-
-local function ensureFrame()
-  if frame then return end
-  frame = CreateFrame("Frame", "NiniToolsEnrageShivFrame", UIParent)
-  frame:SetSize(600, 60)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 230)
-  frame:SetFrameStrata("HIGH")
-  text = frame:CreateFontString(nil, "OVERLAY")
-  local font = (NT.BodyFont and NT:BodyFont()) or STANDARD_TEXT_FONT
-  if not text:SetFont(font, 30, "OUTLINE") then text:SetFont(STANDARD_TEXT_FONT, 30, "OUTLINE") end
-  text:SetPoint("CENTER")
-  frame:Hide()
-end
-
-local function show(msg, r, g, b, dur)
-  ensureFrame()
-  tokenSeq = tokenSeq + 1
-  local my = tokenSeq
-  text:SetText(msg)
-  text:SetTextColor(r, g, b)
-  frame:SetAlpha(1)
-  frame:Show()
-  C_Timer.After(dur, function()
-    if my == tokenSeq and frame then frame:Hide() end
-  end)
-  return my
-end
-
-local function hideIf(tok)
-  if frame and tok == tokenSeq then frame:Hide() end
-end
-
--- 시전 끝 · 끊김을 보는 프레임 (기다리는 시전이 있을 때만 이벤트를 받음)
-local watch = CreateFrame("Frame")
-local function syncWatch()
-  local any = next(pending) ~= nil
-  if any then
-    watch:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-    watch:RegisterEvent("UNIT_SPELLCAST_INTERRUPTED")
-    watch:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
-  else
-    watch:UnregisterAllEvents()
-  end
-end
-
-watch:SetScript("OnEvent", function(_, event, unit)
-  if type(unit) ~= "string" then return end
-  local p = pending[unit]
-  if not p then return end
-  pending[unit] = nil
-  syncWatch()
-  if event == "UNIT_SPELLCAST_SUCCEEDED" then
-    if GetTime() - p.at <= (p.win or CAST_WINDOW) then
-      local act = p.act or "독칼"
-      if not M:ShowIcon(unit, true, act, p.sid) then
-        show(act .. "! " .. spellName(p.sid), 1, 0.25, 0.2, SHOW_GO)   -- 이름표를 못 찾으면 화면 가운데
-      end
-      speak(act)
-    else
-      hideIf(p.token); M:HideIcon(unit)
+-- 지금 있어야 할 등록 (던전 · 해제 기술 · 켬)
+local function desired()
+  local want = {}
+  if not M:IsEnabled() or not dispelSpell() then return want end
+  local kind, map = instance()
+  if kind ~= "party" or not map then return want end
+  for sid, e in pairs(ENRAGE) do
+    if e.map == map then
+      for _, unit in ipairs(UNITS) do want[sid .. ":" .. unit] = { sid = sid, unit = unit } end
     end
-  else
-    hideIf(p.token); M:HideIcon(unit)   -- 끊김 · 이름표 사라짐
   end
-end)
-
-local function onObserved(info)
-  if type(info) ~= "table" then return end
-  local sid = tonumber(info.spellID)
-  if debugOn and sid then
-    NT:Print(string.format("[격노 디버그] EXBoss 잡몹 시전 %d %s · %s", sid, spellName(sid), tostring(info.unit or "")))
-  end
-  if not sid or not ENRAGE[sid] or not M:IsEnabled() then return end
-  local act = dispelName()
-  if not act then return end   -- 격노를 못 지우는 직업
-  local unit = tostring(info.unit or "")
-  local e = ENRAGE[sid]
-  local win = tonumber(info.totalDuration)
-  win = (win and win > 0) and (win + 1.5) or CAST_WINDOW
-  local msg = e.kick and ("차단 → 못 끊으면 " .. act .. " · " .. spellName(sid)) or ("곧 격노 · " .. act .. " 준비 · " .. spellName(sid))
-  local tok = 0
-  if not (unit:match("^nameplate%d+$") and M:ShowIcon(unit, false, act, sid)) then
-    tok = show(msg, 1, 0.82, 0.2, SHOW_READY + CAST_WINDOW)   -- 이름표가 없을 때만 화면 가운데
-  end
-  if unit:match("^nameplate%d+$") then
-    pending[unit] = { sid = sid, at = GetTime(), token = tok, act = act, win = win }
-    syncWatch()
-    C_Timer.After(win + 0.5, function()
-      local p = pending[unit]
-      if p and p.token == tok then pending[unit] = nil; syncWatch(); hideIf(tok); M:HideIcon(unit) end
-    end)
-  end
+  return want
 end
 
-function M:Register()
-  if registered then return true end
-  local ET = _G.ExwindTools
-  if not (type(ET) == "table" and type(ET.RegisterEvent) == "function") then return false end
-  if type(ET.UnregisterEvent) == "function" then pcall(ET.UnregisterEvent, ET, EVENT, OWNER) end
-  loadFromEXBoss()
-  local ok = pcall(ET.RegisterEvent, ET, EVENT, OWNER, function(_, info) onObserved(info) end)
-  registered = ok and true or false
-  return registered
+function M:Refresh()
+  local kind = instance()
+  if kind ~= "party" then   -- 던전 밖이면 바로 지움 (전투 중이라도 시도)
+    pendingRefresh = not clearAll()
+    lastMap = nil
+    return
+  end
+  if not apiReady() then lastError = "C_UnitAuras.AddAuraSound 없음"; return end
+  if busy() then pendingRefresh = true; return end
+  local want = desired()
+  for key, id in pairs(active) do
+    if not want[key] then
+      if pcall(C_UnitAuras.RemoveAuraSound, id) then active[key] = nil else pendingRefresh = true end
+    end
+  end
+  local failed = 0
+  for key, w in pairs(want) do
+    if not active[key] then
+      local ok, id = pcall(C_UnitAuras.AddAuraSound, Enum.UnitAuraSoundTrigger.Added,
+        { unitToken = w.unit, spellID = w.sid, soundFileName = SOUND, outputChannel = CHANNEL })
+      if ok and id then active[key] = id else failed = failed + 1 end
+    end
+  end
+  lastError = failed > 0 and (failed .. "개 등록 거절") or nil
+  pendingRefresh = failed > 0
+  lastMap = select(2, instance())
 end
 
 function M:Status()
-  local ex = type(_G.ExwindTools) == "table"
-  return string.format("쐐기 격노 알림 %s · EXBoss %s · 해제 기술 %s · 아는 격노 %d개",
-    self:IsEnabled() and "켬" or "끔", ex and (registered and "연결됨" or "연결 대기") or "없음",
-    dispelName() or "없음", (function() local n = 0 for _ in pairs(ENRAGE) do n = n + 1 end return n end)())
+  local d = dispelSpell()
+  local kind, map = instance()
+  local here = 0
+  for _, e in pairs(ENRAGE) do if e.map == map then here = here + 1 end end
+  return string.format("쐐기 격노 알림 %s · 해제 기술 %s · 이 던전 격노 %d개 · 등록 %d%s%s",
+    self:IsEnabled() and "켬" or "끔", d and d.ko or "없음 (소리 안 남)",
+    kind == "party" and here or 0, count(),
+    pendingRefresh and " · 전투 끝나면 다시 등록" or "", lastError and (" · " .. lastError) or "")
 end
 
 function M:Test()
-  -- 대상 이름표가 있으면 거기에 아이콘 (곧 격노 1.5초 → 독칼), 없으면 화면 가운데 글자
-  local act = dispelName() or "독칼"
-  if M:ShowIcon("target", false, act, 269976) then
-    C_Timer.After(1.5, function()
-      if not M:ShowIcon("target", true, act, 269976) then return end
-      speak(act)
-    end)
-    return
-  end
-  show("곧 격노 · " .. act .. " 준비 · " .. spellName(269976), 1, 0.82, 0.2, 1.5)
-  C_Timer.After(1.5, function()
-    show(act .. "! " .. spellName(269976), 1, 0.25, 0.2, SHOW_GO)
-    speak(act)
-  end)
+  if type(PlaySoundFile) == "function" then PlaySoundFile(SOUND, CHANNEL) end
+  local d = dispelSpell()
+  NT:Print("격노 소리 (격노가 걸린 순간 이 소리 · " .. (d and d.ko or "해제 기술이 없는 직업은 안 남") .. ")")
+end
+
+function M:List()
+  local byMap = {}
+  for sid, e in pairs(ENRAGE) do byMap[#byMap + 1] = { sid = sid, e = e } end
+  table.sort(byMap, function(a, b) return a.e.where < b.e.where end)
+  for _, x in ipairs(byMap) do NT:Print(string.format("%s · %s (%d)", x.e.where, x.e.name, x.sid)) end
 end
 
 function M:Slash(arg)
   arg = (arg or ""):lower()
   if arg == "test" or arg == "테스트" then
     self:Test()
-  elseif arg == "debug" then
-    debugOn = not debugOn
-    NT:Print("격노 디버그 " .. (debugOn and "켬: EXBoss 가 알아본 잡몹 시전 번호를 채팅에 적습니다" or "끔"))
+  elseif arg == "list" or arg == "목록" then
+    self:List()
   elseif arg == "on" or arg == "off" then
     local db = kickDB()
     if type(db) == "table" then db.enrageShiv = (arg == "on") end
+    self:Refresh()
     NT:Print(self:Status())
   else
-    self:Register()
+    self:Refresh()
     NT:Print(self:Status())
-    NT:Print("/nini shiv test · /nini shiv debug · /nini shiv on|off")
+    NT:Print("/nini shiv test (소리 듣기) · /nini shiv list (격노 목록) · /nini shiv on|off")
   end
 end
 
-local boot = CreateFrame("Frame")
-boot:RegisterEvent("PLAYER_ENTERING_WORLD")
-boot:RegisterEvent("ADDON_LOADED")
-boot:SetScript("OnEvent", function(_, event, name)
-  if event == "ADDON_LOADED" and name ~= "EXBoss" and name ~= ADDON_NAME then return end
-  M:Register()
-  if event == "PLAYER_ENTERING_WORLD" then wipe(pending); syncWatch(); hideAllIcons() end
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:RegisterEvent("SPELLS_CHANGED")
+pcall(ev.RegisterEvent, ev, "ADDON_RESTRICTION_STATE_CHANGED")
+ev:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_REGEN_ENABLED" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
+    if not pendingRefresh then return end
+  end
+  C_Timer.After(0.3, function() M:Refresh() end)
 end)

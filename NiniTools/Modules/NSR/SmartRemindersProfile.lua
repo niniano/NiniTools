@@ -7222,87 +7222,9 @@ local function SeedRaidProfileOnce(root)
     root.niniRaidProfileSeedVersion = ROGUE_RAID_PROFILE_SEED_VERSION
 end
 
--- 2.8.26: 쐐기 격노 예측 알림 (사용자 12/01 「격노 해제 나오 스마트리마인더에서 프로필로」)
---   EXBoss 잡몹 타이머가 아는 격노를 해제 기술이 있는 전문화의 니니 프로필 Trash 규칙으로 넣는다.
---   사용자 격노몹 표 10개 중 EXBoss 타이머에 있는 건 선조의 분노(269976) 하나뿐 (나머지는 버프 · 타이머 없음)
---   NSR 은 「곧 쓸 것 같다」 예측이라 소리는 끔 (사용자 선택: 소리는 NiniTools 만)
---   → 실제로 시전하면 NiniTools EnrageShiv 가 이름표 단검 + 「독칼」 음성.
---   도적: 「격노 해제: 독칼」 프리셋으로 독칼 아이콘 · 드루이드/사냥꾼: 글자만 (공용 프로필에 방어 프리셋을 만들지 않으려고)
---   사용자가 NSR 에서 켜고 끈 것 · 미리 알림 초 · 소리는 다시 설치해도 유지
-local ENRAGE_TRASH = {
-    { spellID = 269976, mapID = 1762 },    -- 왕들의 안식처 · 어둠태생 용사 「선조의 분노」
-}
-local ENRAGE_LEAD = 1.5
-local ENRAGE_DISPEL = { [259] = 5938, [260] = 5938, [261] = 5938,
-    [102] = 2908, [103] = 2908, [104] = 2908, [105] = 2908,
-    [253] = 19801, [254] = 19801, [255] = 19801,
-    [1467] = 372048, [1468] = 372048, [1473] = 372048 }
-local ENRAGE_WORD = { [5938] = "독칼", [2908] = "달래기", [19801] = "평정의 사격", [372048] = "탄압의 포효" }
-local ENRAGE_PRESET = "nini_enrage"
-local ENRAGE_KEEP = { "enabled", "healerReminder" }
-local ENRAGE_KEEP_DISPLAY = { "dur", "sound", "tts" }
-
-local function EnrageRuleKey(e) return "nini_enrage_" .. e.mapID .. "_" .. e.spellID end
-
-local function SnapshotEnrageRules(root)
-    local keep = {}
-    for specKey, rules in pairs(type(root) == "table" and type(root.integrationRules) == "table" and root.integrationRules or {}) do
-        if type(rules) == "table" then
-            for uid, rule in pairs(rules) do
-                if type(uid) == "string" and uid:find("^nini_enrage_") and type(rule) == "table" then
-                    keep[specKey .. ":" .. uid] = rule
-                end
-            end
-        end
-    end
-    return keep
-end
-
-local function AddEnrageRules(root, specID, withPreset, keep)
-    local dispel = ENRAGE_DISPEL[tonumber(specID) or 0]
-    if not dispel or type(root) ~= "table" then return 0 end
-    local specKey = tostring(specID)
-    root.integrationRules = type(root.integrationRules) == "table" and root.integrationRules or {}
-    local rules = type(root.integrationRules[specKey]) == "table" and root.integrationRules[specKey] or {}
-    root.integrationRules[specKey] = rules
-    local word = ENRAGE_WORD[dispel] or "격노 해제"
-    if withPreset then
-        root.presets = type(root.presets) == "table" and root.presets or {}
-        root.presets[specKey] = type(root.presets[specKey]) == "table" and root.presets[specKey] or {}
-        root.presets[specKey][ENRAGE_PRESET] = { name = "격노 해제: " .. word, list = { dispel } }
-    end
-    local n = 0
-    for _, e in ipairs(ENRAGE_TRASH) do
-        local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(e.spellID)
-        if type(name) ~= "string" or name == "" or (issecretvalue and issecretvalue(name)) then name = tostring(e.spellID) end
-        local uid = EnrageRuleKey(e)
-        local rule = {
-            name = "격노 → " .. word .. ": " .. name,
-            enabled = true,
-            preset = withPreset and ENRAGE_PRESET or nil,
-            trigger = { type = "exboss", spellID = e.spellID, mapID = e.mapID, timeleft = ENRAGE_LEAD },
-            display = { type = withPreset and "icon" or "text", text = withPreset and "" or word,
-                dur = 3, sound = "none", tts = false, spellID = e.spellID },
-            niniTrashClass = "enrage",
-        }
-        local old = keep and keep[specKey .. ":" .. uid]
-        if type(old) == "table" then
-            for _, k in ipairs(ENRAGE_KEEP) do if old[k] ~= nil then rule[k] = old[k] end end
-            if type(old.trigger) == "table" and tonumber(old.trigger.timeleft) then rule.trigger.timeleft = tonumber(old.trigger.timeleft) end
-            if type(old.display) == "table" then
-                for _, k in ipairs(ENRAGE_KEEP_DISPLAY) do if old.display[k] ~= nil then rule.display[k] = old.display[k] end end
-            end
-        end
-        rules[uid] = rule
-        n = n + 1
-    end
-    return n
-end
-
 local function InstallRogueProfile()
     local ns = NSR(); if not ns then return false end
     local root = ns.EnsureProfile(ROGUE_PROFILE_NAME)
-    local enrageKeep = SnapshotEnrageRules(root)
     SeedSettings(root, ROGUE_DATA)
     ManagedReplace(root, ROGUE_DATA, ROGUE_MANAGED)
     MergeAbilityBindingsPreservingExtras(root, ROGUE_DATA)
@@ -7318,7 +7240,6 @@ local function InstallRogueProfile()
             end
         end
     end
-    for _, specID in ipairs({ 259, 260, 261 }) do AddEnrageRules(root, specID, true, enrageKeep) end
     root.niniProfileVersion = PROFILE_VERSION
     root.niniProfileMode = "rogue"
     root.niniProfileNote = "NiniTools managed Rogue M+ S2 + Raid S2 Safe Alpha profile. Raid defaults are seeded once; later manual Raid Bosses selections are preserved. Nek'zali Invoke is seeded to Cloak of Shadows; no automatic Evasion raid bindings are seeded."
@@ -7371,7 +7292,6 @@ local function EnsureGenericSpec(specID)
     SeedSettings(root, genericDefaults)
 
     local specKey = tostring(specID)
-    local enrageKeep = SnapshotEnrageRules(root)
     root.integrationRules = type(root.integrationRules) == "table" and root.integrationRules or {}
     root.niniTargetRules = type(root.niniTargetRules) == "table" and root.niniTargetRules or {}
     root.niniDeferredTrashRules = type(root.niniDeferredTrashRules) == "table" and root.niniDeferredTrashRules or {}
@@ -7388,7 +7308,6 @@ local function EnsureGenericSpec(specID)
     if type(root.presets) == "table" then root.presets[specKey] = nil end
     if type(root.activePreset) == "table" then root.activePreset[specKey] = nil end
     if type(root.abilityBindings) == "table" then root.abilityBindings[specKey] = nil end
-    AddEnrageRules(root, specID, false, enrageKeep)   -- 2.8.26 드루이드 달래기 · 사냥꾼 평정의 사격 (글자만)
 
     root.raidReminders = BuildGenericBossReminders()
     root.niniProfileVersion = PROFILE_VERSION

@@ -2490,14 +2490,15 @@ function UI:BuildKick()
   p.importantPreview=preview
 
   -- 4) Naowh Smart Reminders -----------------------------------------------------------
-  local defensive=self:AccordionSection(p,"defensive","생존기 알림","Naowh Smart Reminders 연동 · 담당 자동 판정 / 필요 시 NiniTools 강제 유지 · 쐐기 격노 → 독칼 · TTS 목소리",262,false)
+  local defensive=self:AccordionSection(p,"defensive","생존기 알림","Naowh Smart Reminders 연동 · 담당 자동 판정 / 필요 시 NiniTools 강제 유지 · 쐐기 격노 소리 · TTS 목소리",262,false)
   local modeTitle=self:Font(defensive.body,11,"EXBoss 있음: AOE → 도적 생존기   ·   EXBoss 없음: AoE18 → Sonar",C.text)
   modeTitle:SetPoint("TOPLEFT",22,-18)
   p.smartStatus=self:Font(defensive.body,9,"",C.muted); p.smartStatus:SetPoint("TOPLEFT",22,-48); p.smartStatus:SetPoint("RIGHT",-22,0); p.smartStatus:SetJustifyH("LEFT"); p.smartStatus:SetWordWrap(true)
   p.keepNiniDefensiveRow=self:Toggle(defensive.body,"Naowh가 켜져 있어도 NiniTools 생존기 알림 유지","keepDefensiveWithNaowh",get,nil,-78)
   p.kickRows[#p.kickRows+1]=p.keepNiniDefensiveRow
-  -- 2.8.24: 쐐기 격노 → 독칼 (EXBoss 가 알아본 격노 시전 · 시전이 끝나면 「독칼!」)
-  p.enrageShivRow=self:Toggle(defensive.body,"쐐기 격노 알림 (독칼 · 달래기 · 평정의 사격 · EXBoss 필요)","enrageShiv",get,nil,-112)
+  -- 2.8.26: 쐐기 격노가 걸린 순간 소리 (게임 AddAuraSound · 표 10개 · 해제 기술이 있는 직업만)
+  p.enrageShivRow=self:Toggle(defensive.body,"쐐기 격노 걸리면 소리 (독칼 · 달래기 · 평정의 사격 · 탄압의 포효)","enrageShiv",get,
+    function() if NT.EnrageShiv and NT.EnrageShiv.Refresh then NT.EnrageShiv:Refresh() end end,-112)
   p.kickRows[#p.kickRows+1]=p.enrageShivRow
   -- 2.8.25: NiniTools 음성(생존기 · 독칼) 목소리 고르기 (사용자 「tts 선희로 못 바꾸나 · 고를 수 있는 칸」)
   do
@@ -2512,10 +2513,10 @@ function UI:BuildKick()
       local ko=v.name:find("Korean",1,true) or v.name:find("한국어",1,true)
       if not anyKo or ko or v.name==cur then items[#items+1]={value=v.name,text=NT:ShortVoiceName(v.name)} end
     end
-    p.ttsVoiceRow=self:DropdownRow(defensive.body,"TTS 목소리 (생존기 · 독칼 음성)",-148,items,
+    p.ttsVoiceRow=self:DropdownRow(defensive.body,"TTS 목소리 (생존기 음성)",-148,items,
       function() return NT:GetDB().ttsVoiceName or "" end,
-      function(v) NT:GetDB().ttsVoiceName=v; if NT.SpeakTTS then NT:SpeakTTS("독칼",true) end end,300)
-    local listen=self:Button(p.ttsVoiceRow,"미리 듣기",86,28,function() if NT.SpeakTTS then NT:SpeakTTS("독칼. 교란",true) end end)
+      function(v) NT:GetDB().ttsVoiceName=v; if NT.SpeakTTS then NT:SpeakTTS("교란",true) end end,300)
+    local listen=self:Button(p.ttsVoiceRow,"미리 듣기",86,28,function() if NT.SpeakTTS then NT:SpeakTTS("교란. 회피",true) end end)
     listen:SetPoint("RIGHT",p.ttsVoiceRow.button,"LEFT",-8,0)
   end
   local openNSR=self:Button(defensive.body,"Naowh 리마인더 열기",160,26,function()
@@ -2533,7 +2534,7 @@ function UI:BuildKick()
     if NT.NSRBridge and NT.NSRBridge.StopManaging then NT.NSRBridge:StopManaging() end
     UI:RefreshVisiblePage()
   end); stopNSR:SetPoint("LEFT",sonarTest,"RIGHT",8,0)
-  local shivTest=self:Button(defensive.body,"격노 알림 테스트",128,26,function()
+  local shivTest=self:Button(defensive.body,"격노 소리 듣기",118,26,function()
     if NT.EnrageShiv then NT.EnrageShiv:Test() end
   end); shivTest:SetPoint("LEFT",stopNSR,"RIGHT",8,0)
   p.smartOpenButton=openNSR; p.smartReinstallButton=reinstallNSR; p.smartSonarButton=sonarTest; p.smartStopButton=stopNSR; p.shivTestButton=shivTest
@@ -4060,7 +4061,7 @@ SlashCmdList.NINITOOLS=function(msg)
     return
   end
   if msg=="shiv" or msg:match("^shiv%s+") or msg=="독칼" or msg:match("^독칼%s+") or msg=="격노" then
-    -- 2.8.24: 쐐기 격노 → 독칼 알림 (EXBoss 연동)
+    -- 2.8.26: 쐐기 격노가 걸린 순간 소리
     if NT.EnrageShiv and type(NT.EnrageShiv.Slash)=="function" then
       NT.EnrageShiv:Slash(msg:match("^%S+%s*(.-)%s*$") or "")
     else

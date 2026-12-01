@@ -12,7 +12,7 @@ local C = UI.C
 -- need = 있어야 하는 NT 모듈 (NT[need]) · also = 같이 있어야 하는 SlashCmdList (예: /nini bang → /nk)
 local GROUPS = {
   { col = 1, title = "테스트 · 미리보기", sub = "모양 · 소리를 바로 확인", rows = {
-    { "격노 알림 테스트 (대상 이름표)", "NINITOOLS", "shiv test", "/nini shiv test", need = "EnrageShiv" },
+    { "격노 소리 듣기", "NINITOOLS", "shiv test", "/nini shiv test", need = "EnrageShiv" },
     { "중요몹 「!」 모양 보기", "NINITOOLS", "bang test", "/nini bang test", also = "NINIKICK" },
     { "중요몹 「!」 테스트 끄기", "NINITOOLS", "bang stop", "/nini bang stop", also = "NINIKICK" },
     { "차단 알림 미리보기", "NINIKICK", "test", "/nk test" },
@@ -28,7 +28,7 @@ local GROUPS = {
     { "자가진단", "NINITOOLS", "check", "/nini check" },
     { "버그 리포트 복사창", "NINITOOLS", "check copy", "/nini check copy" },
     { "격노 알림 상태", "NINITOOLS", "shiv", "/nini shiv", need = "EnrageShiv" },
-    { "격노 디버그 (EXBoss 시전 번호)", "NINITOOLS", "shiv debug", "/nini shiv debug", need = "EnrageShiv" },
+    { "격노 목록 (던전 · 몹 · 번호)", "NINITOOLS", "shiv list", "/nini shiv list", need = "EnrageShiv" },
     { "중요몹 「!」 상태", "NINITOOLS", "bang", "/nini bang", also = "NINIKICK" },
     { "차단 상태", "NINIKICK", "status", "/nk status" },
     { "차단 순번 상태", "NINIKICK", "kickstate", "/nk kickstate" },

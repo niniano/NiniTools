@@ -5,7 +5,7 @@ NiniTools 판(post_changelog_embed.py)과 같은 모양: 파란 제목 「NiniAn
 - 내용: BLUE 저장소 그 태그의 live/public_onboarding.py WHATS_NEW (프로그램 「새 소식」 카드와 같은 글)
   (제목, 설명) 하나 → 「- **제목** 설명」 한 줄
 - BLUE 저장소 .github/workflows/discord-changelog.yml 이 BLUE 를 그 태그로, 이 스크립트를 NiniTools 에서 받아 돌림
-- 웹훅: BLUE 저장소 Secret DISCORD_CHANGELOG_WEBHOOK (없으면 아무것도 안 하고 끝) · 역할 알림 Variable DISCORD_CHANGELOG_ROLE_ID (선택)
+- 웹훅: BLUE 저장소 Secret DISCORD_CHANGELOG_WEBHOOK · 없으면 DISCORD_DOWNLOAD_WEBHOOK · 역할 알림 Variable DISCORD_CHANGELOG_ROLE_ID (선택)
 DRY_RUN=1 이면 보내지 않고 출력. 사용: python post_blue_changelog_embed.py <태그> <BLUE 폴더>
 """
 from __future__ import annotations
@@ -103,9 +103,10 @@ def main(argv) -> int:
     if pre:
         print("시험판(prerelease) 이라 체인지로그를 안 올림")
         return 0
-    hook = (os.environ.get("DISCORD_CHANGELOG_WEBHOOK") or "").strip()
+    # 체인지로그 전용 웹훅이 없으면 고정 「다운로드」 임베드 웹훅(같은 채널)을 씀 (사용자 12/01 「기존꺼 이미 있는디」)
+    hook = (os.environ.get("DISCORD_CHANGELOG_WEBHOOK") or os.environ.get("DISCORD_DOWNLOAD_WEBHOOK") or "").strip()
     if not hook:
-        print("::notice::Secret DISCORD_CHANGELOG_WEBHOOK 이 없어 체인지로그를 안 올림")
+        print("::notice::Secret DISCORD_CHANGELOG_WEBHOOK · DISCORD_DOWNLOAD_WEBHOOK 이 없어 체인지로그를 안 올림")
         return 0
     if not hook.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
         print("::error::DISCORD_CHANGELOG_WEBHOOK 이 디스코드 웹훅 주소가 아닙니다.")
