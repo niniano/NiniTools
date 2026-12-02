@@ -3202,7 +3202,7 @@ function UI:BuildMedia()
   callNote3:SetPoint("TOPLEFT",22,-197); callNote3:SetPoint("RIGHT",-18,0)
 
   -- 4) Navi · 마우스 커서 -------------------------------------------------------------
-  local ND=112   -- 2.8.16: 「가운데 반짝임 효과」 · 2.8.21: 「가운데 요정」 · 2.8.23: 「요정 둘레 구슬」 줄만큼 아래로 (본섭 · 포에버)
+  local ND=186   -- 2.8.16: 「가운데 반짝임 효과」 · 2.8.21: 「가운데 요정」 · 2.8.23: 「요정 둘레 구슬」 · 2.8.27: 「감정표현 색」 · 「어두운 받침」 줄만큼 아래로
   local navi=self:AccordionSection(p,"navi","Navi · 마우스 커서","커서 강조 효과 · 실시간 미리보기 · Navi 채팅",320+ND,false)
   p.naviCursorRow=self:Toggle(navi.body,"마우스 Navi 사용","naviCursorEnabled",mediaDB,function(v) NT:SetNaviCursorEnabled(v) end,-10)
   p.naviCursorRow:ClearAllPoints(); p.naviCursorRow:SetPoint("TOPLEFT",18,-8); p.naviCursorRow:SetSize(420,36)
@@ -3219,6 +3219,7 @@ function UI:BuildMedia()
     {"naviDeadForm","죽으면 Navi 모습 바뀜 (분홍)"},
     {"naviCastRing",NT.FOREVER and "Navi 시전 링 (직업색) · 원거리 자동 사격" or "Navi 시전 링 (직업색)"},
     {"naviFairyOrb","요정 둘레 구슬 (얇은 동그란 막)"},   -- 2.8.23 · 기본 켬
+    {"naviEmoteColor","감정표현에 따라 빛 색 (웃기 · 울기 · 화내기 · 박수 · 잠)"},   -- 2.8.27 · 기본 켬
   }) do
     local row=self:Toggle(navi.body,opt[2],opt[1],mediaDB,function(v) if NT.SetNaviCursorOption then NT:SetNaviCursorOption(opt[1],v) end end,-84-(i-1)*36)
     row:ClearAllPoints(); row:SetPoint("TOPLEFT",18,-84-(i-1)*36); row:SetSize(420,34)
@@ -3227,17 +3228,23 @@ function UI:BuildMedia()
   if NT.NAVI_SPARK_CHOICES then
     local sitems={}
     for _,c in ipairs(NT.NAVI_SPARK_CHOICES) do sitems[#sitems+1]={value=c.id,text=c.name} end
-    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-228,sitems,
+    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-264,sitems,
       function() return NT.NaviSparkModelID and NT.NaviSparkModelID() or (NT.FOREVER and 165816 or 0) end,
       function(v) if NT.SetNaviSparkModel then NT:SetNaviSparkModel(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-228); p.naviSparkRow:SetSize(420,34)
+    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-264); p.naviSparkRow:SetSize(420,34)
   end
   if NT.NAVI_FAIRY_CHOICES then   -- 2.8.21: 가운데 요정 = 요정 / 내 직업 요정
-    p.naviFairyRow=self:DropdownRow(navi.body,"가운데 요정",-266,NT.NAVI_FAIRY_CHOICES,
+    p.naviFairyRow=self:DropdownRow(navi.body,"가운데 요정",-302,NT.NAVI_FAIRY_CHOICES,
       function() local d=mediaDB(); return (d and d.naviFairyStyle) or "fairy" end,
       function(v) if NT.SetNaviFairyStyle then NT:SetNaviFairyStyle(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-266); p.naviFairyRow:SetSize(420,34)
+    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-302); p.naviFairyRow:SetSize(420,34)
   end
+  -- 2.8.27: 어두운 받침 원 진하기 (포에버 위크오라 v1.0.11 · 0 = 끔)
+  p.naviBackdropRow=self:SliderRow(navi.body,"어두운 받침",-340,0,100,5,
+    function() return NT.GetNaviBackdrop and NT:GetNaviBackdrop() or 100 end,
+    function(v) if NT.SetNaviBackdrop then NT:SetNaviBackdrop(v) end end,
+    function(v) v=math.floor(v+.5); return v==0 and "끔" or (v.."%") end)
+  p.naviBackdropRow:ClearAllPoints(); p.naviBackdropRow:SetPoint("TOPLEFT",18,-340); p.naviBackdropRow:SetSize(420,34)
 
   -- Animated preview using the same geometry/offsets as NaviCursor.lua.
   -- Keep a dedicated preview scale instead of collapsing every layer onto one center point.
@@ -3285,7 +3292,10 @@ function UI:BuildMedia()
   pcall(pvModel.SetModel,pvModel,166890); if pvModel.SetPortraitZoom then pcall(pvModel.SetPortraitZoom,pvModel,0) end; if pvModel.ClearTransform then pcall(pvModel.ClearTransform,pvModel) end; if pvModel.SetPosition then pcall(pvModel.SetPosition,pvModel,-5.05,0,-1.9) end; if pvModel.SetFacing then pcall(pvModel.SetFacing,pvModel,0) end
   local pvOrb=makePreviewTexture("orb",60,60,53.602864837646,45.025573730469,"Artifacts-Anim-Orb",{0.462745,0.549020,1,.65},1)
   p.naviPvOrb=pvOrb; p.naviPvModel=pvModelRegion
-  local pvCircle=makePreviewTexture("circle",55,55,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.262745,1,1},1)
+  local pvCircle=makePreviewTexture("circle",60,60,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.05882353335619,1,1},1)   -- 2.8.27: 60 · 위크오라 색
+  -- 2.8.27: 어두운 받침 (맨 아래 · 덮는 색)
+  local pvBackdrop=makePreviewTexture("backdrop",50,50,53.602864837646,45.025573730469,"Interface\\AddOns\\NiniTools\\Media\\NaviBackdrop.tga",{0,0.0078431377187371,0.18823529779911,1},1)
+  pvBackdrop.texture:SetBlendMode("BLEND"); pvBackdrop:SetFrameLevel(center:GetFrameLevel())
   -- 2.8.16: 실제 커서와 같게 요정 뒤 하늘색 빛 10% (NaviCursor.lua coreGlow)
   local pvCore=makePreviewTexture("core",30,30,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.72156864404678,1,1},.10)
   pvBackground:SetFrameLevel(center:GetFrameLevel()+1); pvCore:SetFrameLevel(center:GetFrameLevel()+1); pvModelRegion:SetFrameLevel(center:GetFrameLevel()+2); pvOrb:SetFrameLevel(center:GetFrameLevel()+3); pvCircle:SetFrameLevel(center:GetFrameLevel()+4)
@@ -3309,7 +3319,9 @@ function UI:BuildMedia()
       region:SetPoint("CENTER",center,"CENTER",region.baseX*scale,region.baseY*scale)
     end
     pvBackground:SetShown(enabled and glow); pvCore:SetShown(enabled and glow); pvOrb:SetShown(enabled and glow); pvCircle:SetShown(enabled and ring); pvModelRegion:SetShown(enabled); cursorGlyph:SetShown(enabled)
-    geometry(pvBackground,pulse); geometry(pvCore,pulse); geometry(pvOrb,pulse); geometry(pvCircle,pulse); geometry(pvModelRegion,1)
+    geometry(pvBackground,pulse); geometry(pvCore,pulse); geometry(pvOrb,pulse); geometry(pvCircle,pulse); geometry(pvModelRegion,1); geometry(pvBackdrop,pulse)
+    local bd=(tonumber(db.naviBackdrop) or 100)/100
+    pvBackdrop:SetShown(enabled and bd>0); pvBackdrop:SetAlpha(bd)
     pvBackground:SetAlpha(enabled and pvBackground.baseAlpha or .15); pvCore:SetAlpha(enabled and pvCore.baseAlpha or .1); pvOrb:SetAlpha(enabled and (pvOrb.baseAlpha or 1) or .15); pvCircle:SetAlpha(enabled and 1 or .15); pvModelRegion:SetAlpha(enabled and pvModelRegion.baseAlpha or .15)
     cursorGlyph:SetAlpha(enabled and .88 or .18)
   end)

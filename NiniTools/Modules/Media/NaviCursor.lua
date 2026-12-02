@@ -38,6 +38,9 @@ local function getDB()
   if db.naviTrail==nil then db.naviTrail=true end
   if db.naviDeadForm==nil then db.naviDeadForm=true end
   if db.naviCastRing==nil then db.naviCastRing=true end
+  if db.naviEmoteColor==nil then db.naviEmoteColor=true end            -- 2.8.27
+  if db.naviBackdrop==nil then db.naviBackdrop=100 end                 -- 2.8.27 어두운 받침 진하기 0~100
+  db.naviBackdrop=math.floor(clamp(db.naviBackdrop,0,100)+0.5)
   db.naviCursorScale=math.floor(clamp(db.naviCursorScale,70,140)+0.5)
   return db
 end
@@ -84,6 +87,23 @@ local function CreateTextureRegion(name, width, height, x, y, textureOrAtlas, co
   region.texture = tex
   region:SetAlpha(region.baseAlpha)
   return region
+end
+
+-- 2.8.27: 어두운 받침 원 (사용자 12/03 · 포에버 위크오라 v1.0.11 「Navi Glow Alive 12」)
+--   남색 원형 그라데이션 50px · 덮는 색(BLEND) · 맨 아래 → 밝은 곳에서도 요정 · 빛이 잘 보이게
+--   그림은 니니툴이 만든 것 (Media/NaviBackdrop.tga · 가운데 짙고 가장자리로 사라짐) · 진하기 0~100 (0 = 끔)
+local backdrop = CreateTextureRegion(
+  "Navi Glow Alive 12",
+  50, 50,
+  53.602864837646, 45.025573730469,
+  "Interface\\AddOns\\NiniTools\\Media\\NaviBackdrop.tga",
+  {0, 0.0078431377187371, 0.18823529779911, 1},
+  1
+)
+backdrop.texture:SetBlendMode("BLEND")
+local function BackdropAlpha(db)
+  db = db or getDB()
+  return ((db and tonumber(db.naviBackdrop)) or 100) / 100
 end
 
 local background = CreateTextureRegion(
@@ -193,7 +213,7 @@ if model.SetKeepModelOnHide then pcall(model.SetKeepModelOnHide, model, true) en
 -- 2.8.12: 살아 있을 때 / 죽었을 때 모습
 local FORMS = {
   alive = { model = 166890, pos = { -5.05, 0, -1.9 }, modelAlpha = 0.5, shift = false,
-    orb = { 0.4627451300621, 0.54901963472366, 1, 0.65000000596046 }, circle = { 0, 0.26274511218071, 1, 1 },
+    orb = { 0.4627451300621, 0.54901963472366, 1, 0.65000000596046 }, circle = { 0, 0.05882353335619, 1, 1 },
     trail = { 0.04, 0.14, 1 } },
   -- 2.8.16: 죽은 모습도 평소 자리(커서 오른쪽 위)에 · 2.8.12~15 는 커서 한가운데로 옮겼음 (dead = 반짝임 숨김 표시)
   -- 2.8.19: 포에버 위크오라 죽은 모습을 다시 확인 (사용자 11/22) — 겹치는 순서가 달랐다.
@@ -225,12 +245,13 @@ local orb = CreateTextureRegion(
   1
 )
 
+-- 2.8.27: 위크오라 v1.0.11 「Navi Glow Alive 10」과 같게 60px · (0, 0.06, 1) (전 55px · (0, 0.26, 1))
 local circle = CreateTextureRegion(
-  "Navi Glow Alive 2 2",
-  55, 55,
+  "Navi Glow Alive 10",
+  60, 60,
   NAVI_CENTER_X, NAVI_CENTER_Y,
   "BonusChest-CircleGlow",
-  {0,0.26274511218071,1,1},
+  {0,0.05882353335619,1,1},
   1
 )
 
@@ -308,9 +329,12 @@ end
 local sparkleRegions = { sparkRegion, coreGlow }
 -- 2.8.16: 반짝임 효과 자리 고정 = 기본 자리에서 아래로 6px (사용자가 포에버 창에서 맞춰 본 값)
 -- 2.8.18: 본섭은 원래 자리가 맞았음 (사용자) → 아래로 내리는 건 포에버만
-local SPARK_FIX_X, SPARK_FIX_Y = 0, (NT.FOREVER and -6 or 0)
-sparkRegion.baseX, sparkRegion.baseY = sparkRegion.baseX + SPARK_FIX_X, sparkRegion.baseY + SPARK_FIX_Y
+-- 2.8.27: 포에버는 위크오라 v1.0.11 「Navi Glow Alive 11」 자리 (53, 25) 그대로 (전 53.6, 27.8) · 본섭은 그대로
+if NT.FOREVER then
+  sparkRegion.baseX, sparkRegion.baseY = 53, 25
+end
 
+backdrop:SetFrameLevel(mouseFrame:GetFrameLevel())   -- 2.8.27: 맨 아래
 background:SetFrameLevel(mouseFrame:GetFrameLevel()+1)
 modelRegion:SetFrameLevel(mouseFrame:GetFrameLevel()+2)
 orb:SetFrameLevel(mouseFrame:GetFrameLevel()+3)
@@ -319,7 +343,7 @@ coreGlow:SetFrameLevel(mouseFrame:GetFrameLevel()+1)   -- 2.8.16: 요정(+2) 뒤
 deadCore:SetFrameLevel(mouseFrame:GetFrameLevel()+5)
 sparkRegion:SetFrameLevel(mouseFrame:GetFrameLevel()+6)
 
-local pulseRegions = {background,orb,circle}
+local pulseRegions = {background,orb,circle,backdrop}
 local born = GetTime()
 local wasShown = false
 local lastScale = nil
@@ -360,6 +384,7 @@ local function ApplyGeometry(db, force)
   local scale=GetScale(db)
   if not force and lastScale==scale then return scale end
   lastScale=scale
+  ApplyAnchor(backdrop,scale)
   ApplyAnchor(background,scale)
   ApplyAnchor(orb,scale)
   ApplyAnchor(circle,scale)
@@ -379,6 +404,7 @@ local function ApplyVisibility(show,db)
   local ringOn = db and db.naviCursorRingEnabled~=false
   local glowOn = db and db.naviCursorGlowEnabled~=false
   background:SetShown(show and glowOn)
+  backdrop:SetShown(show and not form.dead and BackdropAlpha(db) > 0)   -- 2.8.27: 살아 있을 때만 (위크오라도 Alive 그룹)
   modelRegion:SetShown(show)
   orb:SetShown(show and glowOn)
   circle:SetShown(show and ringOn)
@@ -515,7 +541,7 @@ local function CastColor()
   return 0, 0.6588, 1
 end
 local castRing = MakeRing(50, CastColor())
-local swingRing = MakeRing(62, 0, 1, 0.8118)
+local swingRing = MakeRing(70, 0, 1, 0.8118)   -- 2.8.27: 위크오라 「Navi Range」 70px (전 62)
 
 local RANGED_COLOR = { 0.6078, 0.9216, 1 }
 
@@ -597,6 +623,58 @@ if NT.FOREVER then
   end)
 end
 
+-- ---------------------------------------------------------------------------
+-- 2.8.27: 감정표현에 따라 빛 색 4초 (사용자 12/03 · 포에버 위크오라 v1.0.11 의 감정표현 색과 같은 색)
+--   위크오라는 「You laugh」 같은 영어 채팅 문장을 찾아서 한글 클라이언트에서는 안 바뀜 →
+--   니니툴은 감정표현 이름표(토큰 · 언어와 상관없음)를 DoEmote / C_ChatInfo.PerformEmote 에서 받음 (/웃음 · 감정표현 메뉴 모두)
+--   색: 구슬(Glow 20) · 파란 원(Glow 10) · 가운데 빛(Glow 19) 세 겹. 살아 있을 때만.
+-- ---------------------------------------------------------------------------
+local EMOTE_SEC = 4
+local EMOTE_TINT = {
+  sad   = { orb = {0.267,0.294,0.420,0.65}, circle = {0.212,0.247,0.518,1},  core = {0.267,0.294,0.420,1} },
+  laugh = { orb = {0.992,1,0.180,0.30},     circle = {0.992,1,0.180,0.30},   core = {1,0.424,0,1} },
+  angry = { orb = {1,0,0.031,0.65},         circle = {1,0,0.031,1},          core = {1,0,0.031,1} },
+  happy = { orb = {0.961,0.686,1,0.60},     circle = {0.988,0.478,1,0.603},  core = {0.961,0.686,1,0.60} },
+  sleep = { orb = {0.463,0.549,1,0.65},     circle = {0.376,0.400,0.620,1},  core = {0.251,0.286,0.435,1} },
+}
+local EMOTE_GROUP = {
+  CRY = "sad", PRAY = "sad", SAD = "sad", SIGH = "sad",
+  LAUGH = "laugh", ROFL = "laugh", GIGGLE = "laugh", CHUCKLE = "laugh",
+  ANGRY = "angry", GLARE = "angry", GROWL = "angry", RUDE = "angry", MAD = "angry",
+  APPLAUD = "happy", CLAP = "happy", COMMEND = "happy", HAPPY = "happy", LOVE = "happy", CHEER = "happy",
+  SLEEP = "sleep",
+}
+NT.NAVI_EMOTE_GROUP = EMOTE_GROUP
+local CORE_COLOR = { 0, 0.72156864404678, 1, 1 }
+local emoteUntil, emoteOn = 0, false
+
+local function ClearEmoteTint()
+  if not emoteOn then return end
+  emoteOn = false
+  orb.texture:SetVertexColor(form.orb[1], form.orb[2], form.orb[3], form.orb[4])
+  circle.texture:SetVertexColor(form.circle[1], form.circle[2], form.circle[3], form.circle[4])
+  coreGlow.texture:SetVertexColor(CORE_COLOR[1], CORE_COLOR[2], CORE_COLOR[3], CORE_COLOR[4])
+end
+
+local function OnEmote(token)
+  local db = getDB()
+  if not db or db.naviCursorEnabled == false or db.naviEmoteColor == false or form.dead then return end
+  if type(token) ~= "string" then return end
+  local t = EMOTE_TINT[EMOTE_GROUP[token:upper()] or ""]
+  if not t then return end
+  orb.texture:SetVertexColor(t.orb[1], t.orb[2], t.orb[3], t.orb[4])
+  circle.texture:SetVertexColor(t.circle[1], t.circle[2], t.circle[3], t.circle[4])
+  coreGlow.texture:SetVertexColor(t.core[1], t.core[2], t.core[3], t.core[4])
+  emoteOn, emoteUntil = true, GetTime() + EMOTE_SEC
+end
+NT.NaviTestEmote = OnEmote
+if type(hooksecurefunc) == "function" then
+  if type(DoEmote) == "function" then pcall(hooksecurefunc, "DoEmote", function(token) OnEmote(token) end) end
+  if type(C_ChatInfo) == "table" and type(C_ChatInfo.PerformEmote) == "function" then
+    pcall(hooksecurefunc, C_ChatInfo, "PerformEmote", function(token) OnEmote(token) end)
+  end
+end
+
 local function CursorOnUpdate()
   local db=getDB()
   if not db or db.naviCursorEnabled==false then
@@ -628,12 +706,15 @@ local function CursorOnUpdate()
     UpdateTrail(ax+(modelRegion.baseX+sx)*scale,ay+(modelRegion.baseY+sy)*scale,scale,db.naviTrail~=false)
   end
 
+  if emoteOn and GetTime()>=emoteUntil then ClearEmoteTint() end   -- 2.8.27
   local age=GetTime()-born
   if age<0.25 then
     local p=math.max(0,math.min(1,age/0.25))
     local f=math.max(0.001,p)
 
     background:SetSize(background.baseWidth*scale*f,background.baseHeight*scale*f)
+    backdrop:SetSize(backdrop.baseWidth*scale*f,backdrop.baseHeight*scale*f)
+    backdrop:SetAlpha(BackdropAlpha(db)*p)
     orb:SetSize(orb.baseWidth*scale*f,orb.baseHeight*scale*f)
     circle:SetSize(circle.baseWidth*scale*f,circle.baseHeight*scale*f)
     modelRegion:SetSize(modelRegion.baseWidth*scale*f,modelRegion.baseHeight*scale*f)
@@ -648,6 +729,7 @@ local function CursorOnUpdate()
     modelRegion:SetAlpha(modelRegion.baseAlpha*p)
   else
     background:SetAlpha(background.baseAlpha)
+    backdrop:SetAlpha(BackdropAlpha(db))
     orb:SetAlpha(orb.baseAlpha)
     circle:SetAlpha(circle.baseAlpha)
     modelRegion:SetAlpha(modelRegion.baseAlpha)
@@ -714,6 +796,8 @@ local function RefreshForm()
   if want == form then return end
   form = want
   if form.spiral then deadBorn = GetTime() end
+  emoteOn = false   -- 2.8.27: 감정 색은 모습 색으로 덮음
+  coreGlow.texture:SetVertexColor(CORE_COLOR[1], CORE_COLOR[2], CORE_COLOR[3], CORE_COLOR[4])
   ApplyFormColors()
   ConfigureModel()
   ApplyGeometry(db, true)
@@ -754,10 +838,11 @@ function NT:IsNaviCursorRingEnabled()
   return db and db.naviCursorRingEnabled~=false or false
 end
 
+-- 2.8.27 (사용자 12/03 코드 검토): 링 · 반짝임은 2.7.1 부터 항상 켬 (getDB 가 매번 true · 설정 화면에도 끄는 칸 없음)
+--   → 끄는 함수가 남아 있으면 「껐는데 다시 켜지는」 것처럼 보이므로 값을 바꾸지 않고 항상 켬으로 둔다
 function NT:SetNaviCursorRingEnabled(enabled)
   local db=getDB()
   if not db then return false end
-  db.naviCursorRingEnabled=enabled and true or false
   ApplyVisibility(db.naviCursorEnabled~=false,db)
   return true
 end
@@ -767,10 +852,9 @@ function NT:IsNaviCursorGlowEnabled()
   return db and db.naviCursorGlowEnabled~=false or false
 end
 
-function NT:SetNaviCursorGlowEnabled(enabled)
+function NT:SetNaviCursorGlowEnabled(enabled)   -- 2.8.27: 위와 같음 (항상 켬)
   local db=getDB()
   if not db then return false end
-  db.naviCursorGlowEnabled=enabled and true or false
   ApplyVisibility(db.naviCursorEnabled~=false,db)
   return true
 end
@@ -796,6 +880,7 @@ function NT:SetNaviCursorOption(key, enabled)
   db[key]=enabled and true or false
   if key=="naviTrail" and not db.naviTrail then ClearTrail() end
   if key=="naviFairyOrb" then NT.ApplyNaviCenterDim() end
+  if key=="naviEmoteColor" and not db.naviEmoteColor then ClearEmoteTint() end
   if key=="naviDeadForm" then RefreshForm() end
   if key=="naviCastRing" then if db.naviCastRing then RefreshCast() else castRing:Stop(); swingRing:Stop() end end
   return true
@@ -804,6 +889,20 @@ end
 -- 진단용 (자가진단 · 시험): 남은 꼬리 점 수, 죽은 모습 여부, 시전 링 · 원거리 자동 사격 링 보임
 function NT:NaviCursorState()
   return trailAlive, form == FORMS.dead, castRing:IsShown() and true or false, swingRing:IsShown() and true or false
+end
+
+-- 2.8.27: 어두운 받침 진하기 (0 = 끔)
+function NT:GetNaviBackdrop()
+  local db=getDB()
+  return db and db.naviBackdrop or 100
+end
+function NT:SetNaviBackdrop(v)
+  local db=getDB()
+  if not db then return false end
+  db.naviBackdrop=math.floor(clamp(v,0,100)+0.5)
+  ApplyVisibility(wasShown,db)
+  backdrop:SetAlpha(BackdropAlpha(db))
+  return true
 end
 
 -- 2.8.16: 가운데 반짝임 효과 고르기 (본섭 · 포에버)
@@ -867,8 +966,11 @@ SlashCmdList.NINITOOLSNAVI=function(msg)
     NT:SetNaviCursorEnabled(false)
   elseif msg=="reset" then
     NT:ResetNaviCursor()
+  elseif msg:match("^emote") then   -- 2.8.27: 감정표현 색 미리 보기 (/nnavi emote laugh · cry · angry · clap · sleep)
+    NT.NaviTestEmote((msg:match("^emote%s+(%S+)") or "laugh"))
+    return
   else
-    NT:Print("/nnavi on | off | reset")
+    NT:Print("/nnavi on | off | reset | emote laugh|cry|angry|clap|sleep")
     return
   end
   NT:Print("마우스 Navi "..(NT:IsNaviCursorEnabled() and "ON" or "OFF"))

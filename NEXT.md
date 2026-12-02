@@ -2,6 +2,18 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
+## 2.8.27 Navi ← 포에버 위크오라 v1.0.11 (12/03)
+- 사용자 「어두운 받침 원 · 반짝임 위치 · 파란 원 CircleGlow 60 · 원거리 링 70 · 감정표현 색 해 보자」
+  · 위크오라 해독: /home/claude/work/wa1203 (decode.py · wa.json · diff_old_new.txt = v1.0.9 → v1.0.11)
+- backdrop: Media/NaviBackdrop.tga (128 흰색 · 알파 원형) · BLEND · 색 (0, 0.008, 0.188) · 50px · NAVI_CENTER · 층 mouseFrame+0 · pulse
+  · db.naviBackdrop 0~100 (기본 100) · NT:Get/SetNaviBackdrop · 죽은 모습에서는 숨김
+- 감정표현: hooksecurefunc DoEmote · C_ChatInfo.PerformEmote (토큰) → EMOTE_GROUP/EMOTE_TINT · 4초 · orb · circle · coreGlow · db.naviEmoteColor
+  · CursorOnUpdate 보다 위에 둬야 함 (local 앞 선언) · /nnavi emote <토큰>
+  · 위크오라 「You raise your hand in the air」 는 토큰을 몰라 뺌
+- circle 60 · (0, 0.0588, 1) / 포에버 spark (53, 25) · 본섭은 그대로 (53.6, 33.8) / swingRing 70
+- SetNaviCursorRingEnabled · GlowEnabled 는 값 안 바꿈 (항상 켬 · 설정 칸 없음)
+- 게임 확인: 받침 진하기 · 본섭에서도 보기 좋은지 · /웃기 등 한글 감정표현으로 색 바뀌는지 · 포에버 반짝임 자리
+
 ## 2.8.26 쐐기 격노 → 걸린 순간 소리 (12/01)
 - 사용자 「표 10개를 다 잡자 · exboss 인레이지 음성 가져와서 · 격노 걸린 순간 소리나는 거로 정리」
 - EnrageShiv.lua 새로: C_UnitAuras.AddAuraSound(Added, {unitToken, spellID, soundFileName, outputChannel}) · RemoveAuraSound
