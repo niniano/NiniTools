@@ -12,6 +12,10 @@
   · 위크오라 「You raise your hand in the air」 는 토큰을 몰라 뺌
 - circle 60 · (0, 0.0588, 1) / 포에버 spark (53, 25) · 본섭은 그대로 (53.6, 33.8) / swingRing 70
 - SetNaviCursorRingEnabled · GlowEnabled 는 값 안 바꿈 (항상 켬 · 설정 칸 없음)
+- 어그로 빨간 원 (사용자 「오! 넣자」 · 리치왕 Zelda UI v1.0.6 해독 /home/claude/work/dl10/zelda.json)
+  · aggroGlow 60 · (1,0,0.141) · 층 +4 · UnitThreatSituation(player,target) ≥ 2 · UnitCanAttack · 비밀값이면 끔 · db.naviAggro
+  · 이벤트 PLAYER_TARGET_CHANGED · UNIT_THREAT_SITUATION_UPDATE(player) · UNIT_THREAT_LIST_UPDATE(target) · REGEN · TickAggro 0.3초 페이드
+  · 게임 확인: 본섭 전투 중 위협 값이 비밀값인지 (그러면 본섭에선 안 뜸) · 포에버
 - 게임 확인: 받침 진하기 · 본섭에서도 보기 좋은지 · /웃기 등 한글 감정표현으로 색 바뀌는지 · 포에버 반짝임 자리
 
 ## 2.8.26 쐐기 격노 → 걸린 순간 소리 (12/01)

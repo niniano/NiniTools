@@ -39,6 +39,7 @@ local function getDB()
   if db.naviDeadForm==nil then db.naviDeadForm=true end
   if db.naviCastRing==nil then db.naviCastRing=true end
   if db.naviEmoteColor==nil then db.naviEmoteColor=true end            -- 2.8.27
+  if db.naviAggro==nil then db.naviAggro=true end                      -- 2.8.27 어그로 빨간 원
   if db.naviBackdrop==nil then db.naviBackdrop=100 end                 -- 2.8.27 어두운 받침 진하기 0~100
   db.naviBackdrop=math.floor(clamp(db.naviBackdrop,0,100)+0.5)
   db.naviCursorScale=math.floor(clamp(db.naviCursorScale,70,140)+0.5)
@@ -314,6 +315,11 @@ end
 -- 2.8.19: 죽은 모습 가운데 분홍 빛 (위크오라 「Navi Glow Dead 6」 · 요정 위)
 local deadCore = CreateTextureRegion("Navi Glow Dead 6", 30, 30, 53.602864837646, 45.025573730469, "BonusChest-CircleGlow", {1,0.78431379795074,0.8666667342186,0.65000000596046}, 1)
 deadCore:Hide()
+-- 2.8.27: 어그로 빨간 원 (사용자 12/03 · 리치왕 「UntrueUI - Zelda UI」 v1.0.6 「Navi Glow Aggro 2」)
+--   내가 지금 대상의 위협 1순위(탱킹)면 파란 원 자리에 빨간 원(60px · (1, 0, 0.14))이 0.3초에 걸쳐 나타남
+--   위크오라의 「Aggro」 소리는 개인 파일이라 뺌 · 위협 값이 비밀값이면(본섭 전투 중일 수 있음) 그냥 안 보임
+local aggroGlow = CreateTextureRegion("Navi Glow Aggro 2", 60, 60, 53.602864837646, 45.025573730469, "BonusChest-CircleGlow", {1,0,0.14117647707462,1}, 1)
+aggroGlow:Hide()
 local coreGlow = CreateTextureRegion("Navi Glow Alive 19", 30, 30, NAVI_CENTER_X, NAVI_CENTER_Y, "BonusChest-CircleGlow", {0,0.72156864404678,1,1}, 0.10)
 -- 2.8.15: 본섭만 1.3배였음 → 2.8.16: 포에버와 같은 100% 로 (본섭용 효과는 위 목록에서 고르기)
 local RETAIL_SPARK_SCALE = 1
@@ -341,9 +347,10 @@ orb:SetFrameLevel(mouseFrame:GetFrameLevel()+3)
 circle:SetFrameLevel(mouseFrame:GetFrameLevel()+4)
 coreGlow:SetFrameLevel(mouseFrame:GetFrameLevel()+1)   -- 2.8.16: 요정(+2) 뒤
 deadCore:SetFrameLevel(mouseFrame:GetFrameLevel()+5)
+aggroGlow:SetFrameLevel(mouseFrame:GetFrameLevel()+4)   -- 2.8.27: 파란 원과 같은 층 (위에 그려짐)
 sparkRegion:SetFrameLevel(mouseFrame:GetFrameLevel()+6)
 
-local pulseRegions = {background,orb,circle,backdrop}
+local pulseRegions = {background,orb,circle,backdrop,aggroGlow}
 local born = GetTime()
 local wasShown = false
 local lastScale = nil
@@ -390,6 +397,7 @@ local function ApplyGeometry(db, force)
   ApplyAnchor(circle,scale)
   ApplyAnchor(modelRegion,scale)
   ApplyAnchor(deadCore,scale)
+  ApplyAnchor(aggroGlow,scale)
   for _,r in ipairs(sparkleRegions) do ApplyAnchor(r,scale) end
   if NT.NaviRingsLayout then NT.NaviRingsLayout(scale) end
   return scale
@@ -409,6 +417,7 @@ local function ApplyVisibility(show,db)
   orb:SetShown(show and glowOn)
   circle:SetShown(show and ringOn)
   deadCore:SetShown(show and glowOn and form.dead and true or false)
+  if not show or form.dead then aggroGlow:Hide() end
   for _,r in ipairs(sparkleRegions) do
     r:SetShown(show and glowOn and not form.dead and not (r == sparkRegion and SparkModelID() == 0))   -- 하늘색 빛은 효과 끄기여도 보임
   end
@@ -675,6 +684,52 @@ if type(hooksecurefunc) == "function" then
   end
 end
 
+-- 2.8.27: 어그로 판정 · 빨간 원 나타남/사라짐
+local AGGRO_FADE = 0.3
+local aggroOn, aggroT = false, 0
+local function plainThreat(v)
+  if type(v) ~= "number" then return nil end
+  if type(issecretvalue) == "function" then
+    local ok, secret = pcall(issecretvalue, v)
+    if not ok or secret then return nil end
+  end
+  return v
+end
+local function HasAggro()
+  local db = getDB()
+  if not db or db.naviCursorEnabled == false or db.naviAggro == false or form.dead then return false end
+  if type(UnitThreatSituation) ~= "function" or not UnitExists("target") then return false end
+  local okE, enemy = pcall(UnitCanAttack, "player", "target")
+  if not okE or enemy ~= true then return false end
+  local ok, status = pcall(UnitThreatSituation, "player", "target")
+  status = ok and plainThreat(status)
+  return status ~= nil and status >= 2   -- 2 = 위협 1순위지만 아슬아슬 · 3 = 확실히 탱킹 (위크오라 「aggro」)
+end
+local function RefreshAggro()
+  local want = HasAggro()
+  if want ~= aggroOn then aggroOn, aggroT = want, GetTime() end
+  if aggroOn and wasShown then aggroGlow:Show() end
+end
+local aggroEvents = CreateFrame("Frame")
+for _, ev in ipairs({ "PLAYER_TARGET_CHANGED", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED" }) do
+  pcall(aggroEvents.RegisterEvent, aggroEvents, ev)
+end
+aggroEvents:SetScript("OnEvent", function(_, event, unit)
+  if (event == "UNIT_THREAT_SITUATION_UPDATE" and unit ~= "player") or (event == "UNIT_THREAT_LIST_UPDATE" and unit ~= "target") then return end
+  RefreshAggro()
+end)
+local function TickAggro()
+  if not aggroGlow:IsShown() then return end
+  local p = math.min(1, (GetTime() - aggroT) / AGGRO_FADE)
+  if aggroOn then
+    aggroGlow:SetAlpha(p)
+  else
+    aggroGlow:SetAlpha(1 - p)
+    if p >= 1 then aggroGlow:Hide() end
+  end
+end
+NT.NaviAggroState = function() return aggroOn, aggroGlow:IsShown() end
+
 local function CursorOnUpdate()
   local db=getDB()
   if not db or db.naviCursorEnabled==false then
@@ -707,6 +762,7 @@ local function CursorOnUpdate()
   end
 
   if emoteOn and GetTime()>=emoteUntil then ClearEmoteTint() end   -- 2.8.27
+  TickAggro()
   local age=GetTime()-born
   if age<0.25 then
     local p=math.max(0,math.min(1,age/0.25))
@@ -797,6 +853,7 @@ local function RefreshForm()
   form = want
   if form.spiral then deadBorn = GetTime() end
   emoteOn = false   -- 2.8.27: 감정 색은 모습 색으로 덮음
+  aggroOn = false; aggroGlow:Hide()
   coreGlow.texture:SetVertexColor(CORE_COLOR[1], CORE_COLOR[2], CORE_COLOR[3], CORE_COLOR[4])
   ApplyFormColors()
   ConfigureModel()
@@ -881,6 +938,7 @@ function NT:SetNaviCursorOption(key, enabled)
   if key=="naviTrail" and not db.naviTrail then ClearTrail() end
   if key=="naviFairyOrb" then NT.ApplyNaviCenterDim() end
   if key=="naviEmoteColor" and not db.naviEmoteColor then ClearEmoteTint() end
+  if key=="naviAggro" then RefreshAggro() end
   if key=="naviDeadForm" then RefreshForm() end
   if key=="naviCastRing" then if db.naviCastRing then RefreshCast() else castRing:Stop(); swingRing:Stop() end end
   return true
@@ -966,11 +1024,15 @@ SlashCmdList.NINITOOLSNAVI=function(msg)
     NT:SetNaviCursorEnabled(false)
   elseif msg=="reset" then
     NT:ResetNaviCursor()
+  elseif msg=="aggro" then   -- 2.8.27: 지금 어그로 판정 보기
+    local on, shown = NT.NaviAggroState()
+    NT:Print("Navi 어그로: "..(on and "빨간 원" or "아님")..(shown and " (보임)" or "")..(UnitExists("target") and "" or " · 대상 없음"))
+    return
   elseif msg:match("^emote") then   -- 2.8.27: 감정표현 색 미리 보기 (/nnavi emote laugh · cry · angry · clap · sleep)
     NT.NaviTestEmote((msg:match("^emote%s+(%S+)") or "laugh"))
     return
   else
-    NT:Print("/nnavi on | off | reset | emote laugh|cry|angry|clap|sleep")
+    NT:Print("/nnavi on | off | reset | aggro | emote laugh|cry|angry|clap|sleep")
     return
   end
   NT:Print("마우스 Navi "..(NT:IsNaviCursorEnabled() and "ON" or "OFF"))
