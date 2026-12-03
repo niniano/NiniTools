@@ -35,11 +35,13 @@ local function getDB()
   db.naviCursorRingEnabled=true   -- 2.7.1: 링 · 반짝임은 항상 켬 (예전에 꺼 둔 값도 켬)
   db.naviCursorGlowEnabled=true
   if db.naviCursorScale==nil then db.naviCursorScale=100 end
-  if db.naviTrail==nil then db.naviTrail=true end
-  if db.naviDeadForm==nil then db.naviDeadForm=true end
-  if db.naviCastRing==nil then db.naviCastRing=true end
-  if db.naviEmoteColor==nil then db.naviEmoteColor=true end            -- 2.8.27
-  if db.naviAggro==nil then db.naviAggro=true end                      -- 2.8.27 어그로 빨간 원
+  -- 2.8.27: 꼬리 · 죽은 모습 · 시전 링 · 둘레 구슬 · 감정표현 색 · 어그로 원은 메뉴 없이 항상 켬 (예전에 꺼 둔 값도 켬)
+  db.naviTrail=true
+  db.naviDeadForm=true
+  db.naviCastRing=true
+  db.naviFairyOrb=true
+  db.naviEmoteColor=true
+  db.naviAggro=true
   if db.naviBackdrop==nil then db.naviBackdrop=100 end                 -- 2.8.27 어두운 받침 진하기 0~100
   db.naviBackdrop=math.floor(clamp(db.naviBackdrop,0,100)+0.5)
   db.naviCursorScale=math.floor(clamp(db.naviCursorScale,70,140)+0.5)
@@ -930,18 +932,10 @@ function NT:SetNaviCursorScale(value)
   return true
 end
 
--- 2.8.12: 꼬리 · 죽은 모습 · 링 켜고 끄기 (키: naviTrail · naviDeadForm · naviCastRing · 2.8.23 naviFairyOrb)
+-- 2.8.12: 꼬리 · 죽은 모습 · 링 켜고 끄기 → 2.8.27: 메뉴 없앰 · 다 항상 켬. 예전 호출이 와도 끄지 않는다.
 function NT:SetNaviCursorOption(key, enabled)
   local db=getDB()
-  if not db then return false end
-  db[key]=enabled and true or false
-  if key=="naviTrail" and not db.naviTrail then ClearTrail() end
-  if key=="naviFairyOrb" then NT.ApplyNaviCenterDim() end
-  if key=="naviEmoteColor" and not db.naviEmoteColor then ClearEmoteTint() end
-  if key=="naviAggro" then RefreshAggro() end
-  if key=="naviDeadForm" then RefreshForm() end
-  if key=="naviCastRing" then if db.naviCastRing then RefreshCast() else castRing:Stop(); swingRing:Stop() end end
-  return true
+  return db and true or false
 end
 
 -- 진단용 (자가진단 · 시험): 남은 꼬리 점 수, 죽은 모습 여부, 시전 링 · 원거리 자동 사격 링 보임

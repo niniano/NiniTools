@@ -3202,7 +3202,7 @@ function UI:BuildMedia()
   callNote3:SetPoint("TOPLEFT",22,-197); callNote3:SetPoint("RIGHT",-18,0)
 
   -- 4) Navi · 마우스 커서 -------------------------------------------------------------
-  local ND=222   -- 2.8.16: 「가운데 반짝임 효과」 · 2.8.21: 「가운데 요정」 · 2.8.23: 「요정 둘레 구슬」 · 2.8.27: 「감정표현 색」 · 「어두운 받침」 줄만큼 아래로
+  local ND=6   -- 2.8.27: 켜기/끄기 6줄 없앰 (가운데 효과 · 가운데 요정 · 어두운 받침만 남음)
   local navi=self:AccordionSection(p,"navi","Navi · 마우스 커서","커서 강조 효과 · 실시간 미리보기 · Navi 채팅",320+ND,false)
   p.naviCursorRow=self:Toggle(navi.body,"마우스 Navi 사용","naviCursorEnabled",mediaDB,function(v) NT:SetNaviCursorEnabled(v) end,-10)
   p.naviCursorRow:ClearAllPoints(); p.naviCursorRow:SetPoint("TOPLEFT",18,-8); p.naviCursorRow:SetSize(420,36)
@@ -3212,40 +3212,28 @@ function UI:BuildMedia()
     function(v) if NT.SetNaviCursorScale then NT:SetNaviCursorScale(v) else mediaDB().naviCursorScale=math.floor(v+.5) end end,
     function(v) return math.floor(v+.5).."%" end)
   p.naviScaleRow:ClearAllPoints(); p.naviScaleRow:SetPoint("TOPLEFT",18,-46); p.naviScaleRow:SetSize(420,34)
-  -- 2.8.12: 꼬리 · 죽은 모습 · 둘레 링
+  -- 2.8.27: 꼬리 · 죽은 모습 · 시전 링 · 둘레 구슬 · 감정표현 색 · 어그로 원 = 메뉴 없이 항상 켬
   p.naviOptRows={}
-  for i,opt in ipairs({
-    {"naviTrail","날아간 자리에 꼬리(궤적) 남기기"},
-    {"naviDeadForm","죽으면 Navi 모습 바뀜 (분홍)"},
-    {"naviCastRing",NT.FOREVER and "Navi 시전 링 (직업색) · 원거리 자동 사격" or "Navi 시전 링 (직업색)"},
-    {"naviFairyOrb","요정 둘레 구슬 (얇은 동그란 막)"},   -- 2.8.23 · 기본 켬
-    {"naviEmoteColor","감정표현에 따라 빛 색 (웃기 · 울기 · 화내기 · 박수 · 잠)"},   -- 2.8.27 · 기본 켬
-    {"naviAggro","어그로면 빨간 원 (내가 대상의 위협 1순위)"},   -- 2.8.27 · 기본 켬
-  }) do
-    local row=self:Toggle(navi.body,opt[2],opt[1],mediaDB,function(v) if NT.SetNaviCursorOption then NT:SetNaviCursorOption(opt[1],v) end end,-84-(i-1)*36)
-    row:ClearAllPoints(); row:SetPoint("TOPLEFT",18,-84-(i-1)*36); row:SetSize(420,34)
-    p.naviOptRows[i]=row
-  end
   if NT.NAVI_SPARK_CHOICES then
     local sitems={}
     for _,c in ipairs(NT.NAVI_SPARK_CHOICES) do sitems[#sitems+1]={value=c.id,text=c.name} end
-    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-300,sitems,
+    p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-84,sitems,
       function() return NT.NaviSparkModelID and NT.NaviSparkModelID() or (NT.FOREVER and 165816 or 0) end,
       function(v) if NT.SetNaviSparkModel then NT:SetNaviSparkModel(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-300); p.naviSparkRow:SetSize(420,34)
+    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-84); p.naviSparkRow:SetSize(420,34)
   end
   if NT.NAVI_FAIRY_CHOICES then   -- 2.8.21: 가운데 요정 = 요정 / 내 직업 요정
-    p.naviFairyRow=self:DropdownRow(navi.body,"가운데 요정",-338,NT.NAVI_FAIRY_CHOICES,
+    p.naviFairyRow=self:DropdownRow(navi.body,"가운데 요정",-122,NT.NAVI_FAIRY_CHOICES,
       function() local d=mediaDB(); return (d and d.naviFairyStyle) or "fairy" end,
       function(v) if NT.SetNaviFairyStyle then NT:SetNaviFairyStyle(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-338); p.naviFairyRow:SetSize(420,34)
+    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-122); p.naviFairyRow:SetSize(420,34)
   end
   -- 2.8.27: 어두운 받침 원 진하기 (포에버 위크오라 v1.0.11 · 0 = 끔)
-  p.naviBackdropRow=self:SliderRow(navi.body,"어두운 받침",-376,0,100,5,
+  p.naviBackdropRow=self:SliderRow(navi.body,"어두운 받침",-160,0,100,5,
     function() return NT.GetNaviBackdrop and NT:GetNaviBackdrop() or 100 end,
     function(v) if NT.SetNaviBackdrop then NT:SetNaviBackdrop(v) end end,
     function(v) v=math.floor(v+.5); return v==0 and "끔" or (v.."%") end)
-  p.naviBackdropRow:ClearAllPoints(); p.naviBackdropRow:SetPoint("TOPLEFT",18,-376); p.naviBackdropRow:SetSize(420,34)
+  p.naviBackdropRow:ClearAllPoints(); p.naviBackdropRow:SetPoint("TOPLEFT",18,-160); p.naviBackdropRow:SetSize(420,34)
 
   -- Animated preview using the same geometry/offsets as NaviCursor.lua.
   -- Keep a dedicated preview scale instead of collapsing every layer onto one center point.
