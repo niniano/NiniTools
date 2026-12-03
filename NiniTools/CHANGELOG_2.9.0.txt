@@ -1,4 +1,4 @@
-NiniTools 2.8.27
+NiniTools 2.9.0
 
 [Navi · 포에버 Navi 위크오라 v1.0.11 맞춤] (본섭 · 포에버)
 - 어두운 받침 원 (위크오라 「Navi Glow Alive 12」)

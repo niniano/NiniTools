@@ -35,14 +35,14 @@ local function getDB()
   db.naviCursorRingEnabled=true   -- 2.7.1: 링 · 반짝임은 항상 켬 (예전에 꺼 둔 값도 켬)
   db.naviCursorGlowEnabled=true
   if db.naviCursorScale==nil then db.naviCursorScale=100 end
-  -- 2.8.27: 꼬리 · 죽은 모습 · 시전 링 · 둘레 구슬 · 감정표현 색 · 어그로 원은 메뉴 없이 항상 켬 (예전에 꺼 둔 값도 켬)
+  -- 2.9.0: 꼬리 · 죽은 모습 · 시전 링 · 둘레 구슬 · 감정표현 색 · 어그로 원은 메뉴 없이 항상 켬 (예전에 꺼 둔 값도 켬)
   db.naviTrail=true
   db.naviDeadForm=true
   db.naviCastRing=true
   db.naviFairyOrb=true
   db.naviEmoteColor=true
   db.naviAggro=true
-  if db.naviBackdrop==nil then db.naviBackdrop=100 end                 -- 2.8.27 어두운 받침 진하기 0~100
+  if db.naviBackdrop==nil then db.naviBackdrop=100 end                 -- 2.9.0 어두운 받침 진하기 0~100
   db.naviBackdrop=math.floor(clamp(db.naviBackdrop,0,100)+0.5)
   db.naviCursorScale=math.floor(clamp(db.naviCursorScale,70,140)+0.5)
   return db
@@ -92,7 +92,7 @@ local function CreateTextureRegion(name, width, height, x, y, textureOrAtlas, co
   return region
 end
 
--- 2.8.27: 어두운 받침 원 (사용자 12/03 · 포에버 위크오라 v1.0.11 「Navi Glow Alive 12」)
+-- 2.9.0: 어두운 받침 원 (사용자 12/03 · 포에버 위크오라 v1.0.11 「Navi Glow Alive 12」)
 --   남색 원형 그라데이션 50px · 덮는 색(BLEND) · 맨 아래 → 밝은 곳에서도 요정 · 빛이 잘 보이게
 --   그림은 니니툴이 만든 것 (Media/NaviBackdrop.tga · 가운데 짙고 가장자리로 사라짐) · 진하기 0~100 (0 = 끔)
 local backdrop = CreateTextureRegion(
@@ -248,7 +248,7 @@ local orb = CreateTextureRegion(
   1
 )
 
--- 2.8.27: 위크오라 v1.0.11 「Navi Glow Alive 10」과 같게 60px · (0, 0.06, 1) (전 55px · (0, 0.26, 1))
+-- 2.9.0: 위크오라 v1.0.11 「Navi Glow Alive 10」과 같게 60px · (0, 0.06, 1) (전 55px · (0, 0.26, 1))
 local circle = CreateTextureRegion(
   "Navi Glow Alive 10",
   60, 60,
@@ -317,7 +317,7 @@ end
 -- 2.8.19: 죽은 모습 가운데 분홍 빛 (위크오라 「Navi Glow Dead 6」 · 요정 위)
 local deadCore = CreateTextureRegion("Navi Glow Dead 6", 30, 30, 53.602864837646, 45.025573730469, "BonusChest-CircleGlow", {1,0.78431379795074,0.8666667342186,0.65000000596046}, 1)
 deadCore:Hide()
--- 2.8.27: 어그로 빨간 원 (사용자 12/03 · 리치왕 「UntrueUI - Zelda UI」 v1.0.6 「Navi Glow Aggro 2」)
+-- 2.9.0: 어그로 빨간 원 (사용자 12/03 · 리치왕 「UntrueUI - Zelda UI」 v1.0.6 「Navi Glow Aggro 2」)
 --   내가 지금 대상의 위협 1순위(탱킹)면 파란 원 자리에 빨간 원(60px · (1, 0, 0.14))이 0.3초에 걸쳐 나타남
 --   위크오라의 「Aggro」 소리는 개인 파일이라 뺌 · 위협 값이 비밀값이면(본섭 전투 중일 수 있음) 그냥 안 보임
 local aggroGlow = CreateTextureRegion("Navi Glow Aggro 2", 60, 60, 53.602864837646, 45.025573730469, "BonusChest-CircleGlow", {1,0,0.14117647707462,1}, 1)
@@ -337,19 +337,19 @@ end
 local sparkleRegions = { sparkRegion, coreGlow }
 -- 2.8.16: 반짝임 효과 자리 고정 = 기본 자리에서 아래로 6px (사용자가 포에버 창에서 맞춰 본 값)
 -- 2.8.18: 본섭은 원래 자리가 맞았음 (사용자) → 아래로 내리는 건 포에버만
--- 2.8.27: 포에버는 위크오라 v1.0.11 「Navi Glow Alive 11」 자리 (53, 25) 그대로 (전 53.6, 27.8) · 본섭은 그대로
+-- 2.9.0: 포에버는 위크오라 v1.0.11 「Navi Glow Alive 11」 자리 (53, 25) 그대로 (전 53.6, 27.8) · 본섭은 그대로
 if NT.FOREVER then
   sparkRegion.baseX, sparkRegion.baseY = 53, 25
 end
 
-backdrop:SetFrameLevel(mouseFrame:GetFrameLevel())   -- 2.8.27: 맨 아래
+backdrop:SetFrameLevel(mouseFrame:GetFrameLevel())   -- 2.9.0: 맨 아래
 background:SetFrameLevel(mouseFrame:GetFrameLevel()+1)
 modelRegion:SetFrameLevel(mouseFrame:GetFrameLevel()+2)
 orb:SetFrameLevel(mouseFrame:GetFrameLevel()+3)
 circle:SetFrameLevel(mouseFrame:GetFrameLevel()+4)
 coreGlow:SetFrameLevel(mouseFrame:GetFrameLevel()+1)   -- 2.8.16: 요정(+2) 뒤
 deadCore:SetFrameLevel(mouseFrame:GetFrameLevel()+5)
-aggroGlow:SetFrameLevel(mouseFrame:GetFrameLevel()+4)   -- 2.8.27: 파란 원과 같은 층 (위에 그려짐)
+aggroGlow:SetFrameLevel(mouseFrame:GetFrameLevel()+4)   -- 2.9.0: 파란 원과 같은 층 (위에 그려짐)
 sparkRegion:SetFrameLevel(mouseFrame:GetFrameLevel()+6)
 
 local pulseRegions = {background,orb,circle,backdrop,aggroGlow}
@@ -414,7 +414,7 @@ local function ApplyVisibility(show,db)
   local ringOn = db and db.naviCursorRingEnabled~=false
   local glowOn = db and db.naviCursorGlowEnabled~=false
   background:SetShown(show and glowOn)
-  backdrop:SetShown(show and not form.dead and BackdropAlpha(db) > 0)   -- 2.8.27: 살아 있을 때만 (위크오라도 Alive 그룹)
+  backdrop:SetShown(show and not form.dead and BackdropAlpha(db) > 0)   -- 2.9.0: 살아 있을 때만 (위크오라도 Alive 그룹)
   modelRegion:SetShown(show)
   orb:SetShown(show and glowOn)
   circle:SetShown(show and ringOn)
@@ -552,7 +552,7 @@ local function CastColor()
   return 0, 0.6588, 1
 end
 local castRing = MakeRing(50, CastColor())
-local swingRing = MakeRing(70, 0, 1, 0.8118)   -- 2.8.27: 위크오라 「Navi Range」 70px (전 62)
+local swingRing = MakeRing(70, 0, 1, 0.8118)   -- 2.9.0: 위크오라 「Navi Range」 70px (전 62)
 
 local RANGED_COLOR = { 0.6078, 0.9216, 1 }
 
@@ -635,7 +635,7 @@ if NT.FOREVER then
 end
 
 -- ---------------------------------------------------------------------------
--- 2.8.27: 감정표현에 따라 빛 색 4초 (사용자 12/03 · 포에버 위크오라 v1.0.11 의 감정표현 색과 같은 색)
+-- 2.9.0: 감정표현에 따라 빛 색 4초 (사용자 12/03 · 포에버 위크오라 v1.0.11 의 감정표현 색과 같은 색)
 --   위크오라는 「You laugh」 같은 영어 채팅 문장을 찾아서 한글 클라이언트에서는 안 바뀜 →
 --   니니툴은 감정표현 이름표(토큰 · 언어와 상관없음)를 DoEmote / C_ChatInfo.PerformEmote 에서 받음 (/웃음 · 감정표현 메뉴 모두)
 --   색: 구슬(Glow 20) · 파란 원(Glow 10) · 가운데 빛(Glow 19) 세 겹. 살아 있을 때만.
@@ -686,7 +686,7 @@ if type(hooksecurefunc) == "function" then
   end
 end
 
--- 2.8.27: 어그로 판정 · 빨간 원 나타남/사라짐
+-- 2.9.0: 어그로 판정 · 빨간 원 나타남/사라짐
 local AGGRO_FADE = 0.3
 local aggroOn, aggroT = false, 0
 local function plainThreat(v)
@@ -763,7 +763,7 @@ local function CursorOnUpdate()
     UpdateTrail(ax+(modelRegion.baseX+sx)*scale,ay+(modelRegion.baseY+sy)*scale,scale,db.naviTrail~=false)
   end
 
-  if emoteOn and GetTime()>=emoteUntil then ClearEmoteTint() end   -- 2.8.27
+  if emoteOn and GetTime()>=emoteUntil then ClearEmoteTint() end   -- 2.9.0
   TickAggro()
   local age=GetTime()-born
   if age<0.25 then
@@ -854,7 +854,7 @@ local function RefreshForm()
   if want == form then return end
   form = want
   if form.spiral then deadBorn = GetTime() end
-  emoteOn = false   -- 2.8.27: 감정 색은 모습 색으로 덮음
+  emoteOn = false   -- 2.9.0: 감정 색은 모습 색으로 덮음
   aggroOn = false; aggroGlow:Hide()
   coreGlow.texture:SetVertexColor(CORE_COLOR[1], CORE_COLOR[2], CORE_COLOR[3], CORE_COLOR[4])
   ApplyFormColors()
@@ -897,7 +897,7 @@ function NT:IsNaviCursorRingEnabled()
   return db and db.naviCursorRingEnabled~=false or false
 end
 
--- 2.8.27 (사용자 12/03 코드 검토): 링 · 반짝임은 2.7.1 부터 항상 켬 (getDB 가 매번 true · 설정 화면에도 끄는 칸 없음)
+-- 2.9.0 (사용자 12/03 코드 검토): 링 · 반짝임은 2.7.1 부터 항상 켬 (getDB 가 매번 true · 설정 화면에도 끄는 칸 없음)
 --   → 끄는 함수가 남아 있으면 「껐는데 다시 켜지는」 것처럼 보이므로 값을 바꾸지 않고 항상 켬으로 둔다
 function NT:SetNaviCursorRingEnabled(enabled)
   local db=getDB()
@@ -911,7 +911,7 @@ function NT:IsNaviCursorGlowEnabled()
   return db and db.naviCursorGlowEnabled~=false or false
 end
 
-function NT:SetNaviCursorGlowEnabled(enabled)   -- 2.8.27: 위와 같음 (항상 켬)
+function NT:SetNaviCursorGlowEnabled(enabled)   -- 2.9.0: 위와 같음 (항상 켬)
   local db=getDB()
   if not db then return false end
   ApplyVisibility(db.naviCursorEnabled~=false,db)
@@ -932,7 +932,7 @@ function NT:SetNaviCursorScale(value)
   return true
 end
 
--- 2.8.12: 꼬리 · 죽은 모습 · 링 켜고 끄기 → 2.8.27: 메뉴 없앰 · 다 항상 켬. 예전 호출이 와도 끄지 않는다.
+-- 2.8.12: 꼬리 · 죽은 모습 · 링 켜고 끄기 → 2.9.0: 메뉴 없앰 · 다 항상 켬. 예전 호출이 와도 끄지 않는다.
 function NT:SetNaviCursorOption(key, enabled)
   local db=getDB()
   return db and true or false
@@ -943,7 +943,7 @@ function NT:NaviCursorState()
   return trailAlive, form == FORMS.dead, castRing:IsShown() and true or false, swingRing:IsShown() and true or false
 end
 
--- 2.8.27: 어두운 받침 진하기 (0 = 끔)
+-- 2.9.0: 어두운 받침 진하기 (0 = 끔)
 function NT:GetNaviBackdrop()
   local db=getDB()
   return db and db.naviBackdrop or 100
@@ -1018,11 +1018,11 @@ SlashCmdList.NINITOOLSNAVI=function(msg)
     NT:SetNaviCursorEnabled(false)
   elseif msg=="reset" then
     NT:ResetNaviCursor()
-  elseif msg=="aggro" then   -- 2.8.27: 지금 어그로 판정 보기
+  elseif msg=="aggro" then   -- 2.9.0: 지금 어그로 판정 보기
     local on, shown = NT.NaviAggroState()
     NT:Print("Navi 어그로: "..(on and "빨간 원" or "아님")..(shown and " (보임)" or "")..(UnitExists("target") and "" or " · 대상 없음"))
     return
-  elseif msg:match("^emote") then   -- 2.8.27: 감정표현 색 미리 보기 (/nnavi emote laugh · cry · angry · clap · sleep)
+  elseif msg:match("^emote") then   -- 2.9.0: 감정표현 색 미리 보기 (/nnavi emote laugh · cry · angry · clap · sleep)
     NT.NaviTestEmote((msg:match("^emote%s+(%S+)") or "laugh"))
     return
   else

@@ -2,7 +2,7 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
-## 2.8.27 Navi ← 포에버 위크오라 v1.0.11 (12/03)
+## 2.9.0 Navi ← 포에버 위크오라 v1.0.11 (12/03)
 - 사용자 「어두운 받침 원 · 반짝임 위치 · 파란 원 CircleGlow 60 · 원거리 링 70 · 감정표현 색 해 보자」
   · 위크오라 해독: /home/claude/work/wa1203 (decode.py · wa.json · diff_old_new.txt = v1.0.9 → v1.0.11)
 - backdrop: Media/NaviBackdrop.tga (128 흰색 · 알파 원형) · BLEND · 색 (0, 0.008, 0.188) · 50px · NAVI_CENTER · 층 mouseFrame+0 · pulse

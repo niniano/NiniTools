@@ -3202,7 +3202,7 @@ function UI:BuildMedia()
   callNote3:SetPoint("TOPLEFT",22,-197); callNote3:SetPoint("RIGHT",-18,0)
 
   -- 4) Navi · 마우스 커서 -------------------------------------------------------------
-  local ND=6   -- 2.8.27: 켜기/끄기 6줄 없앰 (가운데 효과 · 가운데 요정 · 어두운 받침만 남음)
+  local ND=6   -- 2.9.0: 켜기/끄기 6줄 없앰 (가운데 효과 · 가운데 요정 · 어두운 받침만 남음)
   local navi=self:AccordionSection(p,"navi","Navi · 마우스 커서","커서 강조 효과 · 실시간 미리보기 · Navi 채팅",320+ND,false)
   p.naviCursorRow=self:Toggle(navi.body,"마우스 Navi 사용","naviCursorEnabled",mediaDB,function(v) NT:SetNaviCursorEnabled(v) end,-10)
   p.naviCursorRow:ClearAllPoints(); p.naviCursorRow:SetPoint("TOPLEFT",18,-8); p.naviCursorRow:SetSize(420,36)
@@ -3212,7 +3212,7 @@ function UI:BuildMedia()
     function(v) if NT.SetNaviCursorScale then NT:SetNaviCursorScale(v) else mediaDB().naviCursorScale=math.floor(v+.5) end end,
     function(v) return math.floor(v+.5).."%" end)
   p.naviScaleRow:ClearAllPoints(); p.naviScaleRow:SetPoint("TOPLEFT",18,-46); p.naviScaleRow:SetSize(420,34)
-  -- 2.8.27: 꼬리 · 죽은 모습 · 시전 링 · 둘레 구슬 · 감정표현 색 · 어그로 원 = 메뉴 없이 항상 켬
+  -- 2.9.0: 꼬리 · 죽은 모습 · 시전 링 · 둘레 구슬 · 감정표현 색 · 어그로 원 = 메뉴 없이 항상 켬
   p.naviOptRows={}
   if NT.NAVI_SPARK_CHOICES then
     local sitems={}
@@ -3228,7 +3228,7 @@ function UI:BuildMedia()
       function(v) if NT.SetNaviFairyStyle then NT:SetNaviFairyStyle(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
     p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-122); p.naviFairyRow:SetSize(420,34)
   end
-  -- 2.8.27: 어두운 받침 원 진하기 (포에버 위크오라 v1.0.11 · 0 = 끔)
+  -- 2.9.0: 어두운 받침 원 진하기 (포에버 위크오라 v1.0.11 · 0 = 끔)
   p.naviBackdropRow=self:SliderRow(navi.body,"어두운 받침",-160,0,100,5,
     function() return NT.GetNaviBackdrop and NT:GetNaviBackdrop() or 100 end,
     function(v) if NT.SetNaviBackdrop then NT:SetNaviBackdrop(v) end end,
@@ -3281,8 +3281,8 @@ function UI:BuildMedia()
   pcall(pvModel.SetModel,pvModel,166890); if pvModel.SetPortraitZoom then pcall(pvModel.SetPortraitZoom,pvModel,0) end; if pvModel.ClearTransform then pcall(pvModel.ClearTransform,pvModel) end; if pvModel.SetPosition then pcall(pvModel.SetPosition,pvModel,-5.05,0,-1.9) end; if pvModel.SetFacing then pcall(pvModel.SetFacing,pvModel,0) end
   local pvOrb=makePreviewTexture("orb",60,60,53.602864837646,45.025573730469,"Artifacts-Anim-Orb",{0.462745,0.549020,1,.65},1)
   p.naviPvOrb=pvOrb; p.naviPvModel=pvModelRegion
-  local pvCircle=makePreviewTexture("circle",60,60,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.05882353335619,1,1},1)   -- 2.8.27: 60 · 위크오라 색
-  -- 2.8.27: 어두운 받침 (맨 아래 · 덮는 색)
+  local pvCircle=makePreviewTexture("circle",60,60,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.05882353335619,1,1},1)   -- 2.9.0: 60 · 위크오라 색
+  -- 2.9.0: 어두운 받침 (맨 아래 · 덮는 색)
   local pvBackdrop=makePreviewTexture("backdrop",50,50,53.602864837646,45.025573730469,"Interface\\AddOns\\NiniTools\\Media\\NaviBackdrop.tga",{0,0.0078431377187371,0.18823529779911,1},1)
   pvBackdrop.texture:SetBlendMode("BLEND"); pvBackdrop:SetFrameLevel(center:GetFrameLevel())
   -- 2.8.16: 실제 커서와 같게 요정 뒤 하늘색 빛 10% (NaviCursor.lua coreGlow)

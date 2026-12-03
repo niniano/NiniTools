@@ -6,7 +6,7 @@ local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
 
 local NEWS = {
-  { version = "2.8.27", cards = {
+  { version = "2.9.0", cards = {
     { title = "Navi 다듬기 (포에버 Navi 위크오라 v1.0.11 맞춤)", lines = {
       "요정 뒤에 어두운 받침 원이 생겨 밝은 곳에서도 Navi 가 잘 보입니다. 사운드 & Navi → Navi 「어두운 받침」 에서 진하기를 바꾸거나 0 으로 끕니다.",
       "감정표현을 하면 4초 동안 빛 색이 바뀝니다: 웃기 노랑 · 울기 회색 · 화내기 빨강 · 박수 · 사랑 분홍 · 잠 남색. 한글 클라이언트에서도 됩니다 (/nnavi emote laugh 로 미리 보기).",
