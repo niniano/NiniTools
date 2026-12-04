@@ -57,13 +57,14 @@ def release_info(tag: str):
         day = datetime.fromisoformat(rel["published_at"].replace("Z", "+00:00")).astimezone(KST).strftime("%Y-%m-%d")
     except Exception:
         day = datetime.now(KST).strftime("%Y-%m-%d")
-    return url("_Setup_Windows_x64.exe") or rel.get("html_url"), url("_SAFE_FOLDER.zip"), day, bool(rel.get("prerelease"))
+    # 12/04 사용자 「설치 없이 쓰기만 나오네 · 차라리 설치 파일을 링크해줘」 → 본문 링크도 설치 파일 (ZIP 링크 뺌)
+    return url("_Setup_Windows_x64.exe") or rel.get("html_url"), url("_Setup_Windows_x64.exe"), day, bool(rel.get("prerelease"))
 
 
-def build_embed(version, items, setup_url, zip_url, day):
+def build_embed(version, items, setup_url, exe_url, day):
     lines = [f"- **{t}** {d}" for t, d in items]
-    if zip_url:
-        lines.append(f"\n[설치 없이 쓰기 (ZIP)]({zip_url})")
+    if exe_url:
+        lines.append(f"\n[설치 파일 받기 (Setup.exe)]({exe_url})")
     desc = "\n".join(lines)
     if len(desc) > 4000:
         desc = desc[:3990].rsplit("\n", 1)[0] + "\n- …"
@@ -71,7 +72,7 @@ def build_embed(version, items, setup_url, zip_url, day):
         "title": f"NiniAnalyzer_Public {version}",
         "description": desc,
         "color": COLOR,
-        "footer": {"text": f"{day} · 제목을 누르면 설치 파일 받기 · 새 설치 파일로 덮어 설치 (기록 · 설정 그대로)"},
+        "footer": {"text": f"{day} · 제목이나 「설치 파일 받기」를 누르면 받기 · 새 설치 파일로 덮어 설치 (기록 · 설정 그대로)"},
     }
     if setup_url:
         embed["url"] = setup_url
@@ -89,8 +90,8 @@ def main(argv) -> int:
     if not items:
         print(f"::warning::WHATS_NEW 에 {version} 이 없어 체인지로그를 안 올림")
         return 0
-    setup_url, zip_url, day, pre = release_info(tag)
-    embed = build_embed(version, items, setup_url, zip_url, day)
+    setup_url, exe_url, day, pre = release_info(tag)
+    embed = build_embed(version, items, setup_url, exe_url, day)
     role = (os.environ.get("DISCORD_CHANGELOG_ROLE_ID") or "").strip()
     payload = {"embeds": [embed], "allowed_mentions": {"parse": []}}
     if role.isdigit():
