@@ -23,7 +23,7 @@ from pathlib import Path
 KST = timezone(timedelta(hours=9))
 UA = "NiniChangelogEmbed"
 REPO = os.environ.get("GITHUB_REPOSITORY") or "niniano/NiniAnalyzer-BLUE"
-COLOR = 0x3BA4F5
+COLOR = 0x5AB2F6   # 왼쪽 줄 = NiniAnalyzer 파랑 (워드마크 「Nini」 색 · BRAND.txt · 12/04 사용자)
 
 
 def read_whats_new(blue: Path):

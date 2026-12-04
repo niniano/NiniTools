@@ -24,7 +24,7 @@ ROOT = Path.cwd()   # 저장소 맨 위에서 실행
 KST = timezone(timedelta(hours=9))
 UA = "NiniChangelogEmbed"
 REPO = os.environ.get("GITHUB_REPOSITORY") or "niniano/NiniTools"
-COLOR = 0x3BA4F5   # 왼쪽 줄 (Naowh 처럼 파랑)
+COLOR = 0xFEF77B   # 왼쪽 줄 = NiniTools 노랑 (워드마크 「Nini」 색 · 12/04 사용자)
 FLAVOR_TAG = {"forever": " (포에버)", "retail": " (본섭)"}
 
 
