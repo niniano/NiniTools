@@ -49,4 +49,6 @@ jobs:
           # 예전 태그에는 이 스크립트가 없을 수 있어 main 에서 가져옴
           git fetch --depth=1 origin main
           git show origin/main:.github/discord/post_changelog_embed.py > /tmp/post_changelog_embed.py
-          mkdir -p /tmp/nini_cl && mv /tmp/post_changelog_embed.py /tmp/nini_cl/ && python /tmp/nini_cl/post_changelog_embed.py "$RELEASE_TAG" NiniTools/News.lua
+          mkdir -p /tmp/nini_cl && mv /tmp/post_changelog_embed.py /tmp/nini_cl/
+          git show origin/main:.github/discord/changelog_ninitools.png > /tmp/nini_cl/changelog_ninitools.png || echo "::warning::워드마크 그림 없음"
+          python /tmp/nini_cl/post_changelog_embed.py "$RELEASE_TAG" NiniTools/News.lua

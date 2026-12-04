@@ -105,6 +105,33 @@ def release_info(tag: str):
     return (zip_a["browser_download_url"] if zip_a else rel.get("html_url")), day, bool(rel.get("prerelease"))
 
 
+def attach_banner(embed: dict, name: str):
+    """12/04 사용자 「디코에 워드마크 빠졌엉」 → 다운로드 임베드 배너의 그 제품 쪽 반을 아래 그림으로 붙임."""
+    p = Path(__file__).resolve().parent / name
+    if not p.is_file():
+        print(f"::warning::워드마크 그림 {name} 없음 · 그림 없이 올림")
+        return None
+    embed["image"] = {"url": f"attachment://{name}"}
+    return (name, p.read_bytes())
+
+
+def encode_payload(payload: dict, banner):
+    if not banner:
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json"
+    import uuid
+    boundary = "----nini" + uuid.uuid4().hex
+    out = bytearray()
+    def part(headers: str, data: bytes):
+        out.extend(f"--{boundary}\r\n{headers}\r\n\r\n".encode())
+        out.extend(data)
+        out.extend(b"\r\n")
+    part('Content-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json',
+         json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    part(f'Content-Disposition: form-data; name="files[0]"; filename="{banner[0]}"\r\nContent-Type: image/png', banner[1])
+    out.extend(f"--{boundary}--\r\n".encode())
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
 def main(argv) -> int:
     tag = (argv[1] if len(argv) > 1 else os.environ.get("RELEASE_TAG") or "").strip()
     if not re.fullmatch(r"[vV]?\d+(\.\d+)+", tag):
@@ -118,6 +145,7 @@ def main(argv) -> int:
         return 0
     zip_url, day, pre = release_info(tag)
     embed = build_embed(version, sections, zip_url, day)
+    banner = attach_banner(embed, "changelog_ninitools.png")
     role = (os.environ.get("DISCORD_CHANGELOG_ROLE_ID") or "").strip()
     payload = {"embeds": [embed], "allowed_mentions": {"parse": []}}
     if role.isdigit():
@@ -138,8 +166,9 @@ def main(argv) -> int:
     if not hook.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
         print("::error::DISCORD_CHANGELOG_WEBHOOK 이 디스코드 웹훅 주소가 아닙니다.")
         return 1
-    req = urllib.request.Request(hook.split("?")[0] + "?wait=true", data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", "User-Agent": UA}, method="POST")
+    body, ctype = encode_payload(payload, banner)
+    req = urllib.request.Request(hook.split("?")[0] + "?wait=true", data=body,
+                                 headers={"Content-Type": ctype, "User-Agent": UA}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             msg = json.load(r)
