@@ -5,6 +5,9 @@
 ## 2.10.0 포에버 던전 기록 창 새 디자인 (12/06) — 게임에서 확인할 것: 모험 안내서 보스 목록 · 초상화가 나오는지
 - 12/06 울다만 테스트: 초상화 SetTexCoord(가림) 오류 · 한글 이름 툴팁 못 읽음 → 사용자 「초상화 · 킬 타임 없애자」 (줄 = ✓/점 + 이름)
   · 남은 확인: 보스 대상 잡고 /nt 던전 → GUID 가려짐 여부 (죽음의 폐광처럼 포에버가 전투 번호를 바꾼 던전 맞추기)
+- 한글 이름 (사용자 「나오는 한글인데 왜 영어」): 툴팁 unit:Creature 링크는 포에버에서 못 읽음 → DungeonBossNamesKO.lua (AzerothCore koKR · GPL-2.0)
+  · gen: python3 tools/gen_dr_bosses.py <classic-db.sql> <DungeonBossData.lua> <acore creature_template_locale.sql> <DungeonBossNamesKO.lua>
+  · acore: git clone --depth 1 --filter=blob:none --sparse https://github.com/azerothcore/azerothcore-wotlk → data/sql/base/db_world/creature_template_locale.sql
 - 파티 찾기 「귓」 (Modules/Social/LFGWhisper.lua · 사용자 「귓 누를 때만」): LFGBrowseFrame.selectionBehavior → resultID → leaderName
   · 게임 확인: 버튼 자리(SendMessageButton/GroupInviteButton 왼쪽) · 파티 고르면 켜지는지 · 귓 나가는지 · LFGBrowseFrame 이 늦게 로드되면 ADDON_LOADED 로 만듦
 - 보스 표 (12/06 · 사용자 「목록 다 뜨게 해야지」): Modules/Combat/DungeonBossData.lua = tools/gen_dr_bosses.py 로 만듦

@@ -338,11 +338,13 @@ local function tooltipName(npc)
   end
 end
 
--- 보여 줄 이름: 전투 이름(잡을 때 배움) > NPC 이름 > 영어 이름
+-- 보여 줄 이름: 전투 이름(당기거나 잡을 때 배움) > 게임에서 본 NPC 이름 > 니니툴 한글 이름 표 > NPC 정보(툴팁) > 영어 이름
 function DR:BossName(npc, en)
   local db = self:GetDB()
   if db.bossNames[npc] then return db.bossNames[npc] end
   if db.npcNames[npc] then return db.npcNames[npc] end
+  local ko = NT.DungeonBossNamesKO and NT.DungeonBossNamesKO[npc]
+  if ko and GetLocale and GetLocale() == "koKR" then return ko end
   local tr = nameTry[npc]
   if not tr or (tr.n < 20 and now() - tr.t >= 3) then
     tr = tr or { n = 0 }
@@ -706,13 +708,19 @@ function DR:PaintPanel()
         table.insert(rows, at, { b = { name = k.name, npcs = k.npcs }, kill = k })
       end
     end
-    -- 「다음」 은 끼운 뒤 다시: 마지막으로 잡은 줄 다음의 첫 못 잡은 줄
+    -- 「다음」 은 끼운 뒤 다시: 마지막으로 잡은 줄 다음의 첫 못 잡은 줄 (뒤에 없으면 「다음」 없음 · 건너뛴 보스로 되돌아가지 않음)
     local lastKill = 0
     for i, row in ipairs(rows) do row.next = nil; if row.kill then lastKill = i end end
-    local nx
-    for i = lastKill + 1, #rows do if not rows[i].kill then nx = i; break end end
-    if not nx then for i = 1, #rows do if not rows[i].kill then nx = i; break end end end
-    if nx then rows[nx].next = true end
+    for i = lastKill + 1, #rows do if not rows[i].kill then rows[i].next = true; break end end
+    -- 잡은 줄 이름은 잡을 때 게임이 준 이름(한글)으로 · 표 줄에도 그 이름을 배워 둠
+    local db = self:GetDB()
+    for _, row in ipairs(rows) do
+      local k = row.kill
+      if k and type(k.name) == "string" and k.name ~= "" and k.name ~= "?" then
+        if row.b.npc and not db.bossNames[row.b.npc] then db.bossNames[row.b.npc] = k.name end
+        row.b = setmetatable({ name = k.name }, { __index = row.b })
+      end
+    end
   else
     for _, k in ipairs(run.bosses or {}) do rows[#rows + 1] = { b = { name = k.name, npcs = k.npcs }, kill = k } end
   end

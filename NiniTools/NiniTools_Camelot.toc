@@ -31,6 +31,7 @@ Modules\Media\CallMe.lua
 Modules\Media\UIScale.lua
 Modules\Combat\CombatTimer.lua
 Modules\Combat\DungeonBossData.lua
+Modules\Combat\DungeonBossNamesKO.lua
 Modules\Combat\DungeonRun.lua
 Modules\Social\PartyGreeting.lua
 Modules\Social\LFGWhisper.lua

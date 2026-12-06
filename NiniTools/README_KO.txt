@@ -37,7 +37,9 @@ NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운
 - Navi 는 닌텐도 「젤다의 전설」 캐릭터 이름입니다. 니니툴은 닌텐도 · Untrue · Lumen 과 관계없습니다.
 - 포에버 던전 기록의 보스 표(Modules/Combat/DungeonBossData.lua): 지도 번호 · 보스 순서 · NPC 번호 · 영어 이름 · 모델 번호를
   CMaNGOS classic-db (https://github.com/cmangos/classic-db, GPL-3.0) 에서 뽑았습니다. 이 파일은 GPL-3.0 을 따릅니다.
-  보스 이름 · 모델은 Blizzard Entertainment 의 것이고, 한글 이름은 게임 안의 NPC 정보에서 읽습니다.
+  보스 이름 · 모델은 Blizzard Entertainment 의 것입니다.
+- 포에버 던전 보스 한글 이름 표(Modules/Combat/DungeonBossNamesKO.lua): AzerothCore (https://github.com/azerothcore/azerothcore-wotlk, GPL-2.0) 의
+  creature_template_locale koKR 에서 뽑았습니다. 이 파일은 GPL-2.0 을 따릅니다.
 
 [Naowh Smart Reminders]
 - 도적 프로필: Nini Rogue M+ S2 - Safe Alpha
