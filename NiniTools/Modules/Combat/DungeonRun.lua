@@ -338,13 +338,23 @@ local function tooltipName(npc)
   end
 end
 
--- 보여 줄 이름: 전투 이름(당기거나 잡을 때 배움) > 게임에서 본 NPC 이름 > 니니툴 한글 이름 표 > NPC 정보(툴팁) > 영어 이름
+-- 포에버는 한글 UI: 서버·EJ가 영어를 돌려줘도 저장된 영문 이름이 한글표를 덮지 않도록 한다.
+-- 한글/비ASCII 게임 이름(포에버 맞춤 보스)은 유지하고, 영문 학습값은 한글표가 있으면 후순위.
+local function hasLocalizedCharacters(v)
+  return type(v) == "string" and v:find("[\128-\255]") ~= nil
+end
+
 function DR:BossName(npc, en)
   local db = self:GetDB()
-  if db.bossNames[npc] then return db.bossNames[npc] end
-  if db.npcNames[npc] then return db.npcNames[npc] end
+  local learned = db.bossNames[npc]
+  local seen = db.npcNames[npc]
   local ko = NT.DungeonBossNamesKO and NT.DungeonBossNamesKO[npc]
-  if ko and GetLocale and GetLocale() == "koKR" then return ko end
+  if hasLocalizedCharacters(learned) then return learned end
+  if hasLocalizedCharacters(seen) then return seen end
+  -- Camelot 전용 한글 모듈이므로 GetLocale()이 enUS여도 한글표를 우선 사용.
+  if ko then return ko end
+  if learned then return learned end
+  if seen then return seen end
   local tr = nameTry[npc]
   if not tr or (tr.n < 20 and now() - tr.t >= 3) then
     tr = tr or { n = 0 }
@@ -464,12 +474,42 @@ function DR:AddLearnedExtras(run, list)
   return list
 end
 
+-- EJ/파티 찾기가 영문 보스명을 주더라도, 동일 NPC/전투 ID/영문명에 한해 한글표를 적용.
+-- 낯선 포에버 전용 보스는 억지로 다른 NPC와 연결하지 않고 게임 이름을 남긴다.
+function DR:LocalizeBossList(run, list)
+  if not list or not NT.DungeonBossData then return list end
+  local fromData = self:DataList(run)
+  if not fromData then return list end
+  local byEncounter, byEnglish = {}, {}
+  for _, b in ipairs(fromData) do
+    if b.id then byEncounter[b.id] = b end
+    if type(b.en) == "string" then byEnglish[b.en:lower()] = b end
+  end
+  for _, b in ipairs(list) do
+    local originalName = type(b.name) == "string" and b.name or ""
+    local known = byEnglish[originalName:lower()] or (b.id and byEncounter[b.id])
+    if known then
+      b.npc = known.npc
+      b.npcs = b.npcs or known.npcs
+      b.en = known.en
+      b.display = b.display or known.display
+      -- 게임에서 실제 한글 이름을 준 경우 그 이름을 최우선으로 보존.
+      if hasLocalizedCharacters(originalName) then
+        local db = self:GetDB()
+        db.bossNames[known.npc] = originalName
+      end
+      b.name = self:BossName(known.npc, known.en)
+    end
+  end
+  return list
+end
+
 -- 보스 목록 고르는 순서: 모험 안내서 → 파티 찾기 → 니니툴 보스 표 → 지난 판에서 배운 순서
 function DR:BossList(run)
   run = run or self:Current()
   if not run or not run.instanceID then return nil end
   local key = run.instanceID
-  if ejCache[key] then return ejCache[key], "ej" end
+  if ejCache[key] then return self:LocalizeBossList(run, ejCache[key]), "ej" end
   if ejCache[key] == nil and type(EJ_GetEncounterInfoByIndex) == "function" and (ejTry[key] or 0) + 10 < now() then
     ejTry[key] = now()
     local ej
@@ -483,11 +523,11 @@ function DR:BossList(run)
     if not ej or ej == 0 then ej = ejByName(run.name) end
     if ej and ej ~= 0 then
       local list = self:ReadEJ(ej)
-      if list then ejCache[key] = list; return list, "ej" end
+      if list then ejCache[key] = list; return self:LocalizeBossList(run, list), "ej" end
     end
   end
   local lfg = self:LFGList(run)
-  if lfg then return lfg, "lfg" end
+  if lfg then return self:LocalizeBossList(run, lfg), "lfg" end
   local data, wingUnknown = self:DataList(run)
   if data then return self:AddLearnedExtras(run, data), wingUnknown and "wing?" or "data" end
   local learned = self:LearnedBosses(run.instanceID, run.name)
@@ -718,7 +758,9 @@ function DR:PaintPanel()
       local k = row.kill
       if k and type(k.name) == "string" and k.name ~= "" and k.name ~= "?" then
         if row.b.npc and not db.bossNames[row.b.npc] then db.bossNames[row.b.npc] = k.name end
-        row.b = setmetatable({ name = k.name }, { __index = row.b })
+        -- 이전 판에 저장된 영문 킬 이름도 화면에서는 한글표로 다시 표시.
+        local localized = row.b.npc and self:BossName(row.b.npc, row.b.en or k.name) or k.name
+        row.b = setmetatable({ name = localized }, { __index = row.b })
       end
     end
   else
@@ -895,7 +937,8 @@ function DR:Slash()
   end
   local first = list and list[1] and list[1].npc
   local tip = first and tooltipName(first)
-  NT:Print(string.format("  확인: 대상 %s · NPC 정보 이름(#%s) %s", tg, tostring(first or "-"), tostring(tip or "못 읽음")))
+  NT:Print(string.format("  확인: 대상 %s · NPC 정보 이름(#%s) %s · 게임 언어 %s", tg, tostring(first or "-"), tostring(tip or "못 읽음"),
+    tostring(GetLocale and GetLocale() or "?")))
 end
 local resetPattern
 local function isResetMessage(msg)
