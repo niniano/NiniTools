@@ -106,7 +106,7 @@ def release_info(tag: str):
 
 
 def attach_banner(embed: dict, name: str):
-    """12/04 사용자 「디코에 워드마크 빠졌엉」 → 다운로드 임베드 배너의 그 제품 쪽 반을 아래 그림으로 붙임."""
+    """12/04 사용자 「디코에 워드마크 빠졌엉」 → 그 제품 워드마크를 아래 그림으로 붙임 · 12/07 「너무 커」 → 1200x150 얇은 띠 · 글자 0.62배."""
     p = Path(__file__).resolve().parent / name
     if not p.is_file():
         print(f"::warning::워드마크 그림 {name} 없음 · 그림 없이 올림")
