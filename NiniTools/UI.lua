@@ -1475,6 +1475,7 @@ local SEARCH_KEYWORDS={
   waypoint="웨이포인트 길안내 기둥 목적지 핀",
   ctimer="전투 시간 타이머",
   greet="안녕하세요 인사 파티",
+  lfgw="파티 찾기 귓 귓속말 자리 있나요 LFG 파티장",
   fmacro="주시 차단 매크로 징표 focus",
   bubble="말풍선 채팅 글자",
   finder="던전 찾기 LFG 참가 신청",
@@ -3573,9 +3574,34 @@ function UI:BuildQOL()
     p.fmacStatus:SetPoint("LEFT",p.fmacMake,"RIGHT",12,0); p.fmacStatus:SetPoint("RIGHT",-22,0); p.fmacStatus:SetJustifyH("LEFT")
   end
 
+  -- 2.10.0: 포에버 파티 찾기 「귓」 버튼 (누를 때만 보냄)
+  local LWM=NT.LFGWhisper
+  local lfgw=self:AccordionSection(p,"lfgw","파티 찾기 귓","파티 찾기 창에서 파티를 고르고 「귓」 을 누르면 파티장에게 한글 귓속말",178,false)
+  lfgw.forceHidden=not LWM
+  if LWM then
+    p.lfgwRow=self:Toggle(lfgw.body,"파티 찾기 창에 「귓」 버튼","enabled",function() return LWM:GetDB() end,function(v) LWM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
+    local lbl=self:Font(lfgw.body,9,"보낼 문구 (Enter 로 저장)",C.muted); lbl:SetPoint("TOPLEFT",22,-52)
+    local bg=CreateFrame("Frame",nil,lfgw.body,"BackdropTemplate")
+    bg:SetPoint("TOPLEFT",22,-68); bg:SetPoint("RIGHT",-110,0); bg:SetHeight(26)
+    self:Backdrop(bg,C.panel2,C.border)
+    local box=CreateFrame("EditBox",nil,bg)
+    box:SetPoint("TOPLEFT",6,-2); box:SetPoint("BOTTOMRIGHT",-6,2)
+    box:SetAutoFocus(false); box:SetFontObject(ChatFontNormal); box:SetMaxLetters(120)
+    local function save() LWM:SetText(box:GetText()); box:SetText(LWM:GetDB().text); box:ClearFocus(); UI:RefreshVisiblePage() end
+    box:SetScript("OnEnterPressed",save)
+    box:SetScript("OnEscapePressed",function() box:SetText(LWM:GetDB().text); box:ClearFocus() end)
+    p.lfgwBox=box
+    p.lfgwDefault=self:Button(lfgw.body,"기본 문구",84,26,function() LWM:SetText(LWM.DEFAULT_TEXT); box:SetText(LWM:GetDB().text); UI:RefreshVisiblePage() end)
+    p.lfgwDefault:SetPoint("LEFT",bg,"RIGHT",8,0)
+    p.lfgwPreview=self:Font(lfgw.body,9,"",C.text)
+    p.lfgwPreview:SetPoint("TOPLEFT",22,-104); p.lfgwPreview:SetPoint("RIGHT",-22,0); p.lfgwPreview:SetJustifyH("LEFT")
+    local lfgwNote=self:Font(lfgw.body,8,"{레벨} {직업} {역할} {던전} 을 채워 넣음 · 누를 때만 보냄 · 같은 파티장에게 20초 안에 다시 안 보냄",C.muted)
+    lfgwNote:SetPoint("BOTTOMLEFT",22,12); lfgwNote:SetPoint("RIGHT",-22,0); lfgwNote:SetJustifyH("LEFT")
+  end
+
   -- 2.8.12: 포에버 던전 기록 (판마다 시간 · 골드 · XP · 보스 스플릿)
   local DRM=NT.DungeonRun
-  local drun=self:AccordionSection(p,"drun","던전 기록","던전 한 판마다 걸린 시간 · 얻은 골드 · 경험치 · 보스 잡은 시각 · 화면 패널",318,false)
+  local drun=self:AccordionSection(p,"drun","던전 기록","던전 한 판마다 걸린 시간 · 얻은 골드 · 경험치 · 잡은 보스 · 화면 패널",318,false)
   drun.forceHidden=not DRM
   if DRM then
     p.drunRow=self:Toggle(drun.body,"던전 기록 켜기","enabled",function() return DRM:GetDB() end,function(v) DRM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
@@ -3691,7 +3717,7 @@ function UI:BuildQOL()
   },"QOL",{
     graphics="screen",waypoint="screen",bubble="screen",uiscale="screen",
     ctimer="combat",drun="combat",
-    greet="party",fmacro="party",finder="party",
+    greet="party",lfgw="party",fmacro="party",finder="party",
     minimap="nini",window="nini",
   })
 
@@ -3746,6 +3772,13 @@ function UI:BuildQOL()
       if #lines==0 then lines[1]=UI:ColorText("아직 기록이 없어요. 파티 던전에 들어가면 자동으로 시작합니다.",C.muted) end
       self.drunText:SetText(table.concat(lines,"\n"))
       drun:SetState(cur and (cur.left and "잠시 나감" or "기록 중") or (#ddb.runs.."판"),cur and "good" or "accent")
+    end
+    if LWM and self.lfgwRow then
+      self.lfgwRow:Refresh()
+      lfgw:SetEnabledState(LWM:IsEnabled())
+      lfgw:SetState(LWM:IsEnabled() and "ON" or "OFF",LWM:IsEnabled() and "accent" or "warn")
+      if self.lfgwBox and not self.lfgwBox:HasFocus() then self.lfgwBox:SetText(LWM:GetDB().text) end
+      self.lfgwPreview:SetText("미리 보기: "..LWM:Fill(LWM:GetDB().text,nil))
     end
     if PGM and self.greetRow then
       self.greetRow:Refresh()

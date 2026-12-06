@@ -3,6 +3,10 @@
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
 ## 2.10.0 포에버 던전 기록 창 새 디자인 (12/06) — 게임에서 확인할 것: 모험 안내서 보스 목록 · 초상화가 나오는지
+- 12/06 울다만 테스트: 초상화 SetTexCoord(가림) 오류 · 한글 이름 툴팁 못 읽음 → 사용자 「초상화 · 킬 타임 없애자」 (줄 = ✓/점 + 이름)
+  · 남은 확인: 보스 대상 잡고 /nt 던전 → GUID 가려짐 여부 (죽음의 폐광처럼 포에버가 전투 번호를 바꾼 던전 맞추기)
+- 파티 찾기 「귓」 (Modules/Social/LFGWhisper.lua · 사용자 「귓 누를 때만」): LFGBrowseFrame.selectionBehavior → resultID → leaderName
+  · 게임 확인: 버튼 자리(SendMessageButton/GroupInviteButton 왼쪽) · 파티 고르면 켜지는지 · 귓 나가는지 · LFGBrowseFrame 이 늦게 로드되면 ADDON_LOADED 로 만듦
 - 보스 표 (12/06 · 사용자 「목록 다 뜨게 해야지」): Modules/Combat/DungeonBossData.lua = tools/gen_dr_bosses.py 로 만듦
   · 원본 CMaNGOS classic-db Full_DB (git clone --depth 1 https://github.com/cmangos/classic-db) · instance_dungeon_encounters(순서)
     + instance_encounters(creditEntry = NPC) + creature_template(ModelId1) · 날개 나눔은 gen 스크립트의 WINGS

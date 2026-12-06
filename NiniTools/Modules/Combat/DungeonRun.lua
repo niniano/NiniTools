@@ -208,14 +208,13 @@ end
 --   보스 줄 (초상화 · 잡은 시각 ✓ · 다음 보스) → 바닥 (죽음 · 밖에 있던 시간)
 --   보스 목록과 초상화는 모험 안내서(EJ)에서 읽음 · 못 읽으면 잡은 보스만 줄로 보여 줌
 local W = 300
-local ROW = 28
+local ROW = 20
 local HOUR_LIMIT = 5   -- 클래식 · 포에버: 한 시간에 인스턴스 5개
 local COIN = {
   g = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t",
   s = "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:0:0|t",
   c = "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t",
 }
-local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 
 local function col(key, fb)
@@ -547,19 +546,14 @@ local function makeRow(parent, i)
   r:SetSize(W - 20, ROW)
   r.bg = r:CreateTexture(nil, "BACKGROUND")
   r.bg:SetAllPoints(); r.bg:SetColorTexture(1, 1, 1, .04); r.bg:Hide()
-  r.ring = r:CreateTexture(nil, "ARTWORK", nil, 1)
-  r.ring:SetSize(26, 26); r.ring:SetPoint("LEFT", 2, 0)
-  r.ring:SetTexture("Interface\\Buttons\\WHITE8x8")
-  if r.ring.SetMask then pcall(r.ring.SetMask, r.ring, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
-  r.pic = r:CreateTexture(nil, "ARTWORK", nil, 2)
-  r.pic:SetSize(22, 22); r.pic:SetPoint("CENTER", r.ring, "CENTER")
-  -- 둥근 가림(마스크)이 걸린 그림은 SetTexCoord 를 못 함 (게임 오류) → 가림이 걸렸으면 좌표는 안 건드림
-  if r.pic.SetMask and pcall(r.pic.SetMask, r.pic, "Interface\\CharacterFrame\\TempPortraitAlphaMask") then r.pic.masked = true end
+  -- 2.10.0: 초상화 · 잡은 시각은 뺌 (사용자) → 앞에 상태 표시(✓ / 점) + 보스 이름 + 「다음」
+  r.dot = r:CreateTexture(nil, "ARTWORK")
+  r.dot:SetSize(6, 6); r.dot:SetPoint("LEFT", 5, 0); r.dot:SetTexture("Interface\\Buttons\\WHITE8x8")
   r.check = r:CreateTexture(nil, "OVERLAY")
-  r.check:SetSize(12, 12); r.check:SetPoint("BOTTOMRIGHT", r.ring, "BOTTOMRIGHT", 2, -2); r.check:SetTexture(CHECK)
+  r.check:SetSize(14, 14); r.check:SetPoint("CENTER", r.dot, "CENTER"); r.check:SetTexture(CHECK)
   r.name = newText(r, 13, 1, 1, 1)
-  r.name:SetPoint("LEFT", r.ring, "RIGHT", 8, 0); r.name:SetPoint("RIGHT", -56, 0)
-  r.time = newText(r, 13, 1, 1, 1, true)
+  r.name:SetPoint("LEFT", r.dot, "RIGHT", 10, 0); r.name:SetPoint("RIGHT", -40, 0)
+  r.time = newText(r, 12, 1, 1, 1)
   r.time:SetPoint("RIGHT", -4, 0); r.time:SetJustifyH("RIGHT")
   return r
 end
@@ -642,37 +636,7 @@ local SAMPLE = { name = "죽음의 폐광", start = 0, gold = 553425, xp = 3637,
   bosses = { { name = "루즈니크", t = 366 }, { name = "길녹", t = 555 } } }
 local SAMPLE_LIST = { { name = "루즈니크" }, { name = "길녹" }, { name = "녹슨톱니 대장" }, { name = "미스터 스마이트" }, { name = "에드윈 밴클리프" } }
 
-local livePortrait = {}   -- 보스 이름 → 유닛 (대상 · boss1 에서 본 적 있음)
-local function setPortrait(r, b)
-  if b and b.name and livePortrait[b.name] and r.portraitFor == b.name then return end
-  r.portraitFor = nil
-  local function coord(...) if not r.pic.masked then pcall(r.pic.SetTexCoord, r.pic, ...) end end
-  coord(0, 1, 0, 1)
-  if b and b.display and type(SetPortraitTextureFromCreatureDisplayID) == "function"
-     and pcall(SetPortraitTextureFromCreatureDisplayID, r.pic, b.display) then return end
-  if b and b.icon then r.pic:SetTexture(b.icon); coord(.15, .85, .1, .8); return end
-  r.pic:SetTexture(SKULL)
-end
-
--- 2.10.0: 안내서 그림이 없으면 보스를 대상으로 잡거나 전투 시작(boss1) 때 그 얼굴을 줄에 그림
-function DR:CapturePortrait(unit, npc)
-  if not panel or not panel.rows or not UnitExists or not UnitExists(unit) or UnitIsPlayer(unit) then return end
-  local nm = plain(UnitName(unit))
-  npc = npc or unitNpc(unit)
-  if type(SetPortraitTexture) ~= "function" then return end
-  for _, r in ipairs(panel.rows) do
-    local hit = r:IsShown() and ((nm and r.bossName == nm) or false)
-    if r:IsShown() and not hit and npc and r.bossNpcs then
-      for _, x in ipairs(r.bossNpcs) do if x == npc then hit = true; break end end
-    end
-    if hit and pcall(SetPortraitTexture, r.pic, unit) then
-      if not r.pic.masked then pcall(r.pic.SetTexCoord, r.pic, .08, .92, .08, .92) end
-      r.portraitFor = r.bossName; livePortrait[r.bossName or ""] = true
-    end
-  end
-end
-
--- 보스를 대상 · 마우스오버 · 이름표로 봤을 때: 한글 이름 배우기 · 날개 정하기 · 초상화 · (쓰러져 있으면) 잡은 것으로
+-- 보스를 대상 · 마우스오버 · 이름표로 봤을 때: 한글 이름 배우기 · 날개 정하기 · (쓰러져 있으면) 잡은 것으로
 function DR:SeeUnit(unit)
   local run = self:Current()
   if not run or run.left then return end
@@ -703,7 +667,6 @@ function DR:SeeUnit(unit)
       end
     end
   end
-  self:CapturePortrait(unit, npc)
 end
 
 function DR:PaintPanel()
@@ -791,19 +754,18 @@ function DR:PaintPanel()
     r:ClearAllPoints(); r:SetPoint("TOPLEFT", 10, y)
     r.bossName = row.b.name
     r.bossNpcs = row.b.npcs
-    setPortrait(r, row.b)
     r.name:SetText(row.b.name or "?")
     if row.kill then
-      r.ring:SetVertexColor(gr, gg, gb, .9); r.check:Show(); r.bg:Hide()
-      r.name:SetTextColor(.88, .91, .94); r.pic:SetDesaturated(false)
-      r.time:SetText(DR.Clock(row.kill.t)); r.time:SetTextColor(1, 1, 1)
+      r.dot:Hide(); r.check:Show(); r.bg:Hide()
+      r.name:SetTextColor(.62, .68, .72)
+      r.time:SetText("")
     elseif row.next then
-      r.ring:SetVertexColor(ar, ag, ab, 1); r.check:Hide(); r.bg:Show()
-      r.name:SetTextColor(1, 1, 1); r.pic:SetDesaturated(false)
+      r.check:Hide(); r.dot:Show(); r.dot:SetVertexColor(ar, ag, ab, 1); r.bg:Show()
+      r.name:SetTextColor(1, 1, 1)
       r.time:SetText("다음"); r.time:SetTextColor(ar, ag, ab)
     else
-      r.ring:SetVertexColor(.25, .29, .33, 1); r.check:Hide(); r.bg:Hide()
-      r.name:SetTextColor(mr, mg, mb); r.pic:SetDesaturated(true)
+      r.check:Hide(); r.dot:Show(); r.dot:SetVertexColor(.3, .35, .4, 1); r.bg:Hide()
+      r.name:SetTextColor(mr, mg, mb)
       r.time:SetText("")
     end
     r:Show()

@@ -1,0 +1,184 @@
+-- NiniTools 2.10.0: WoW 포에버 파티 찾기 「귓」 버튼
+-- 파티 찾기 목록에서 파티를 고르고 「귓」 을 누르면 그 파티장에게 한글 귓속말을 보낸다 (누를 때만 · 자동으로는 안 보냄).
+-- 문구는 설정에서 바꿈: {레벨} {직업} {역할} {던전} 을 채워 넣음.
+-- NiniTools_Camelot.toc 에만 들어간다.
+local ADDON_NAME, NT = ...
+NT = NT or _G.NiniTools
+
+local LW = {}
+NT.LFGWhisper = LW
+
+LW.DEFAULT_TEXT = "안녕하세요! {레벨}레벨 {직업}인데 자리 있을까요?"
+local LINE_MAX = 255
+local REPEAT_SEC = 20
+
+function LW:GetDB()
+  local main = NT:GetDB()
+  main.modules = type(main.modules) == "table" and main.modules or {}
+  local db = main.modules.lfgWhisper
+  if type(db) ~= "table" then db = {}; main.modules.lfgWhisper = db end
+  if db.enabled == nil then db.enabled = true end
+  if type(db.text) ~= "string" or db.text:match("^%s*$") then db.text = LW.DEFAULT_TEXT end
+  return db
+end
+
+function LW:IsEnabled() return self:GetDB().enabled ~= false end
+function LW:SetEnabled(flag)
+  self:GetDB().enabled = flag and true or false
+  self:Refresh()
+end
+function LW:SetText(text)
+  text = type(text) == "string" and text:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  self:GetDB().text = text ~= "" and text or LW.DEFAULT_TEXT
+end
+
+local function plain(v)
+  if v == nil then return nil end
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+-- ── 고른 파티 ──
+local function selectedResultID()
+  local f = _G.LFGBrowseFrame
+  local sel = f and f.selectionBehavior
+  if sel and type(sel.HasSelection) == "function" then
+    local ok, has = pcall(sel.HasSelection, sel)
+    if ok and has then
+      local ok2, data = pcall(sel.GetSelectedElementData, sel)
+      if ok2 and type(data) == "table" then
+        local node = data[1] or data
+        local d = type(node) == "table" and (node.data or node) or nil
+        local id = type(d) == "table" and (d.resultID or d.searchResultID) or nil
+        if id then return id end
+      end
+    end
+  end
+  if f and f.selectedResult then return f.selectedResult end
+  return nil
+end
+LW.SelectedResultID = selectedResultID
+
+local function resultInfo(id)
+  if not id or not C_LFGList or type(C_LFGList.GetSearchResultInfo) ~= "function" then return nil end
+  local ok, info = pcall(C_LFGList.GetSearchResultInfo, id)
+  return ok and type(info) == "table" and info or nil
+end
+
+local function dungeonName(info)
+  if not info or not C_LFGList or type(C_LFGList.GetActivityInfoTable) ~= "function" then return "" end
+  local aid = info.activityID or (type(info.activityIDs) == "table" and info.activityIDs[1])
+  if not aid then return "" end
+  local ok, a = pcall(C_LFGList.GetActivityInfoTable, aid)
+  if ok and type(a) == "table" then return a.shortName or a.fullName or "" end
+  return ""
+end
+
+local function myRole()
+  if type(GetLFGRoles) == "function" then
+    local ok, _, tank, heal, dps = pcall(GetLFGRoles)
+    if ok then
+      local t = {}
+      if tank then t[#t + 1] = "탱커" end
+      if heal then t[#t + 1] = "힐러" end
+      if dps then t[#t + 1] = "딜러" end
+      if #t > 0 then return table.concat(t, "/") end
+    end
+  end
+  return ""
+end
+
+-- 문구 채우기 (빈 칸은 괄호째 지움 · 띄어쓰기 정리)
+function LW:Fill(text, info)
+  local className = UnitClass and UnitClass("player") or ""
+  local values = {
+    ["레벨"] = tostring(UnitLevel and UnitLevel("player") or ""),
+    ["직업"] = className or "",
+    ["역할"] = myRole(),
+    ["던전"] = dungeonName(info),
+  }
+  text = (text or LW.DEFAULT_TEXT):gsub("{(.-)}", function(k) return values[k] or ("{" .. k .. "}") end)
+  text = text:gsub("%(%s*%)", ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+  return text
+end
+
+local lastSent = {}
+function LW:Whisper(id)
+  id = id or selectedResultID()
+  local info = resultInfo(id)
+  local leader = info and plain(info.leaderName)
+  if type(leader) ~= "string" or leader == "" then
+    NT:Print("파티 찾기 귓: 먼저 목록에서 파티를 고르세요. (파티장 이름을 아직 못 받았으면 잠시 뒤 다시)")
+    return false
+  end
+  if C_ChatInfo and type(C_ChatInfo.InChatMessagingLockdown) == "function" and C_ChatInfo.InChatMessagingLockdown() then
+    NT:Print("파티 찾기 귓: 지금은 귓속말을 보낼 수 없어요. 전투가 끝난 뒤 다시 눌러 주세요.")
+    return false
+  end
+  local t = GetTime and GetTime() or 0
+  if lastSent[leader] and t - lastSent[leader] < REPEAT_SEC then
+    NT:Print(string.format("파티 찾기 귓: %s 님에게 방금 보냈어요 (%d초 뒤 다시).", leader, math.ceil(REPEAT_SEC - (t - lastSent[leader]))))
+    return false
+  end
+  local text = self:Fill(self:GetDB().text, info)
+  if text == "" then return false end
+  if #text > LINE_MAX then
+    NT:Print("파티 찾기 귓: 문구가 너무 길어요 (255바이트 · 한글은 한 글자 3바이트). 설정에서 줄여 주세요.")
+    return false
+  end
+  local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+  local ok = pcall(send, text, "WHISPER", nil, leader)
+  if ok then lastSent[leader] = t end
+  return ok
+end
+
+-- ── 「귓」 버튼 (파티 찾기 창) ──
+local button
+function LW:Refresh()
+  if not button then return end
+  if not self:IsEnabled() then button:Hide(); return end
+  button:Show()
+  local id = selectedResultID()
+  local info = resultInfo(id)
+  local ok = info and type(plain(info.leaderName)) == "string"
+  button:SetEnabled(ok and true or false)
+end
+
+local function build()
+  local f = _G.LFGBrowseFrame
+  if button or not f then return end
+  button = CreateFrame("Button", "NiniToolsLFGWhisperButton", f, "UIPanelButtonTemplate")
+  button:SetSize(64, 22)
+  button:SetText("귓")
+  local anchor = f.SendMessageButton or f.GroupInviteButton
+  if anchor then button:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
+  else button:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 20, 8) end
+  button:SetScript("OnClick", function() LW:Whisper() end)
+  button:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("NiniTools 귓", 1, 1, 1)
+    local info = resultInfo(selectedResultID())
+    GameTooltip:AddLine(LW:Fill(LW:GetDB().text, info), .9, .9, .9, true)
+    GameTooltip:AddLine("고른 파티의 파티장에게 보냅니다 · 문구는 니니툴 설정 → 파티 & 매크로", .6, .6, .6, true)
+    GameTooltip:Show()
+  end)
+  button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  -- 고른 파티가 바뀔 때마다 버튼 켜기/끄기 (0.3초마다 · 창이 보일 때만)
+  local acc = 0
+  button:SetScript("OnUpdate", function(_, e)
+    acc = acc + (e or 0)
+    if acc < .3 then return end
+    acc = 0
+    LW:Refresh()
+  end)
+  LW:Refresh()
+end
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("ADDON_LOADED")
+ev:SetScript("OnEvent", function(self)
+  build()
+  if button then self:UnregisterAllEvents() end
+end)
