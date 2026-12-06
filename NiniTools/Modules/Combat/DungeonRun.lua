@@ -2,6 +2,7 @@
 -- 파티 던전에 들어가면 판을 시작하고 걸린 시간 · 얻은 골드 · 경험치 · 보스 잡은 시각(스플릿) · 죽은 횟수를 센다.
 -- 밖에 나갔다가 15분 안에 같은 던전에 다시 들어오면(시체 찾기 · 수리) 같은 판으로 이어 간다.
 -- 다른 던전에 들어가거나, 15분이 지나거나, 던전을 초기화하면 판을 끝내고 기록에 남긴다 (최근 30판).
+-- 2.10.0: 패널 새 디자인 (보스 초상화 · 시간당 인스턴스 · 시간당 골드/경험치 · 밖에 있던 시간)
 -- NiniTools_Camelot.toc 에만 들어간다. 본섭은 쐐기 기록이 따로 있으니 싣지 않는다.
 local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
@@ -113,7 +114,7 @@ function DR:CheckZone()
   local name, itype, _, difficultyName, _, _, _, instanceID = GetInstanceInfo()
   if itype == "party" then
     if run and run.instanceID == instanceID then
-      if run.left then run.left = nil; snapshotPlayer() end
+      if run.left then run.outside = (run.outside or 0) + math.max(0, now() - run.left); run.left = nil; snapshotPlayer() end
     else
       self:Begin(name, instanceID, difficultyName)
     end
@@ -185,16 +186,132 @@ function DR:Splits(run)
 end
 
 -- ── 화면 패널 ──
-local function accent()
+-- 2.10.0: 패널 새 디자인 (사용자: 나오 포에버 던전 창과 디자인 차이가 너무 남)
+--   머리 (던전 이름 · 보스 k/N) → 시간당 인스턴스 5칸 → 시간 · 골드 · 경험치 3칸 (시간당) →
+--   보스 줄 (초상화 · 잡은 시각 ✓ · 다음 보스) → 바닥 (죽음 · 밖에 있던 시간)
+--   보스 목록과 초상화는 모험 안내서(EJ)에서 읽음 · 못 읽으면 잡은 보스만 줄로 보여 줌
+local W = 300
+local ROW = 28
+local HOUR_LIMIT = 5   -- 클래식 · 포에버: 한 시간에 인스턴스 5개
+local COIN = {
+  g = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t",
+  s = "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:0:0|t",
+  c = "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t",
+}
+local SKULL = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull"
+local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
+
+local function col(key, fb)
   local C = NT.UI and NT.UI.C
-  if C then return C.accent[1], C.accent[2], C.accent[3] end
-  return 0, .81, 1
+  local c = C and C[key]
+  if c then return c[1], c[2], c[3] end
+  return fb[1], fb[2], fb[3]
+end
+local function accent() return col("accent", { 0, .81, 1 }) end
+
+-- 골드 · 실버 · 코퍼 그림으로 (0 인 큰 단위는 뺌)
+function DR.Coins(copper)
+  copper = math.floor(math.abs(tonumber(copper) or 0))
+  local g, s, c = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
+  if g > 0 then return string.format("%s%s %d%s", comma(g), COIN.g, s, COIN.s) end
+  if s > 0 then return string.format("%d%s %d%s", s, COIN.s, c, COIN.c) end
+  return c .. COIN.c
+end
+
+local function shortNum(n)
+  n = tonumber(n) or 0
+  if n >= 10000 then return string.format("%.1fk", n / 1000) end
+  return comma(n)
+end
+
+-- 모험 안내서에서 지금 던전 보스 목록 (이름 · 던전 보스 ID · 초상화) · 인스턴스마다 한 번만 읽음
+local ejCache = {}
+function DR:BossList(run)
+  run = run or self:Current()
+  if not run or not run.instanceID then return nil end
+  local key = run.instanceID
+  if ejCache[key] ~= nil then return ejCache[key] or nil end
+  if type(EJ_GetEncounterInfoByIndex) ~= "function" then ejCache[key] = false; return nil end
+  local ej
+  if type(EJ_GetInstanceForMap) == "function" and C_Map and C_Map.GetBestMapForUnit then
+    local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+    if ok and map then local ok2, id = pcall(EJ_GetInstanceForMap, map); if ok2 then ej = id end end
+  end
+  if (not ej or ej == 0) and type(EJ_GetCurrentInstance) == "function" then
+    local ok, id = pcall(EJ_GetCurrentInstance); if ok then ej = id end
+  end
+  if not ej or ej == 0 then return nil end   -- 지도 준비 전일 수 있음 · 다음에 다시
+  if type(EJ_SelectInstance) == "function" then pcall(EJ_SelectInstance, ej) end
+  local list = {}
+  for i = 1, 30 do
+    local ok, name, _, ejEnc, _, _, _, dungeonEncounterID = pcall(EJ_GetEncounterInfoByIndex, i, ej)
+    if not ok or not name then break end
+    local display, icon
+    if type(EJ_GetCreatureInfo) == "function" and ejEnc then
+      local ok2, _, _, _, disp, ic = pcall(EJ_GetCreatureInfo, 1, ejEnc)
+      if ok2 then display, icon = disp, ic end
+    end
+    list[#list + 1] = { name = name, id = dungeonEncounterID, display = display, icon = icon }
+  end
+  ejCache[key] = #list > 0 and list or false
+  return ejCache[key] or nil
+end
+
+-- 지난 한 시간에 들어간 인스턴스 수 · 다음 칸이 비는 데까지 남은 초
+function DR:HourUsage()
+  local db = self:GetDB()
+  local t, starts = now(), {}
+  for _, r in ipairs(db.runs or {}) do if r.start and t - r.start < 3600 then starts[#starts + 1] = r.start end end
+  local cur = db.current
+  if cur and cur.start and t - cur.start < 3600 then starts[#starts + 1] = cur.start end
+  table.sort(starts)
+  local nextFree = starts[1] and (starts[1] + 3600 - t) or nil
+  return #starts, nextFree
+end
+
+local function newText(parent, size, r, g, b, num)
+  local t = parent:CreateFontString(nil, "OVERLAY")
+  local path = num and NT.NumberFont and NT:NumberFont() or (NT.BodyFont and NT:BodyFont()) or STANDARD_TEXT_FONT
+  if not pcall(t.SetFont, t, path, size, "") then t:SetFont(STANDARD_TEXT_FONT, size, "") end
+  t:SetShadowOffset(1, -1); t:SetShadowColor(0, 0, 0, .9)
+  t:SetTextColor(r, g, b, 1)
+  t:SetJustifyH("LEFT")
+  if t.SetWordWrap then t:SetWordWrap(false) end
+  return t
+end
+
+local function line(parent, y)
+  local l = parent:CreateTexture(nil, "ARTWORK")
+  l:SetColorTexture(col("border", { .14, .18, .21 }))
+  l:SetHeight(1); l:SetPoint("TOPLEFT", 10, y); l:SetPoint("TOPRIGHT", -10, y)
+  return l
+end
+
+local function makeRow(parent, i)
+  local r = CreateFrame("Frame", nil, parent)
+  r:SetSize(W - 20, ROW)
+  r.bg = r:CreateTexture(nil, "BACKGROUND")
+  r.bg:SetAllPoints(); r.bg:SetColorTexture(1, 1, 1, .04); r.bg:Hide()
+  r.ring = r:CreateTexture(nil, "ARTWORK", nil, 1)
+  r.ring:SetSize(26, 26); r.ring:SetPoint("LEFT", 2, 0)
+  r.ring:SetTexture("Interface\\Buttons\\WHITE8x8")
+  if r.ring.SetMask then pcall(r.ring.SetMask, r.ring, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+  r.pic = r:CreateTexture(nil, "ARTWORK", nil, 2)
+  r.pic:SetSize(22, 22); r.pic:SetPoint("CENTER", r.ring, "CENTER")
+  if r.pic.SetMask then pcall(r.pic.SetMask, r.pic, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+  r.check = r:CreateTexture(nil, "OVERLAY")
+  r.check:SetSize(12, 12); r.check:SetPoint("BOTTOMRIGHT", r.ring, "BOTTOMRIGHT", 2, -2); r.check:SetTexture(CHECK)
+  r.name = newText(r, 13, 1, 1, 1)
+  r.name:SetPoint("LEFT", r.ring, "RIGHT", 8, 0); r.name:SetPoint("RIGHT", -56, 0)
+  r.time = newText(r, 13, 1, 1, 1, true)
+  r.time:SetPoint("RIGHT", -4, 0); r.time:SetJustifyH("RIGHT")
+  return r
 end
 
 local function buildPanel()
   if panel then return panel end
   panel = CreateFrame("Frame", "NiniToolsDungeonRunPanel", UIParent, "BackdropTemplate")
-  panel:SetSize(260, 84)   -- 2.8.22: 글씨 2pt 키움 (사용자)
+  panel:SetSize(W, 200)
   panel:SetFrameStrata("MEDIUM")
   panel:SetClampedToScreen(true)
   panel:SetMovable(true)
@@ -202,29 +319,46 @@ local function buildPanel()
   panel:RegisterForDrag("LeftButton")
   if panel.SetBackdrop then
     panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-    panel:SetBackdropColor(.03, .04, .055, .72)
-    panel:SetBackdropBorderColor(.14, .18, .22, .9)
+    local r, g, b = col("bg", { .04, .05, .07 })
+    panel:SetBackdropColor(r, g, b, .92)
+    panel:SetBackdropBorderColor(col("border", { .14, .18, .21 }))
   end
-  local font = (NT.NumberFont and select(2, pcall(NT.NumberFont, NT))) or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-  if type(font) ~= "string" then font = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF" end
-  local function fs(size, r, g, b)
-    local t = panel:CreateFontString(nil, "OVERLAY")
-    t:SetFont(STANDARD_TEXT_FONT or font, size, "OUTLINE")
-    t:SetTextColor(r, g, b, 1)
-    t:SetJustifyH("LEFT")
-    return t
+  local mr, mg, mb = col("muted", { .49, .58, .66 })
+  -- 머리
+  panel.head = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
+  panel.head:SetPoint("TOPLEFT", 1, -1); panel.head:SetPoint("TOPRIGHT", -1, -1); panel.head:SetHeight(28)
+  panel.head:SetColorTexture(col("panel", { .07, .1, .13 }))
+  panel.title = newText(panel, 14, accent())
+  panel.title:SetPoint("TOPLEFT", 10, -8); panel.title:SetPoint("RIGHT", -70, 0)
+  panel.count = newText(panel, 12, mr, mg, mb, true)
+  panel.count:SetPoint("TOPRIGHT", -10, -9); panel.count:SetJustifyH("RIGHT")
+  -- 시간당 인스턴스 5칸
+  panel.pips = {}
+  for i = 1, HOUR_LIMIT do
+    local t = panel:CreateTexture(nil, "ARTWORK")
+    t:SetSize(10, 6); t:SetPoint("TOPLEFT", 10 + (i - 1) * 12, -38)
+    t:SetColorTexture(1, 1, 1, .12)
+    panel.pips[i] = t
   end
-  panel.title = fs(13, accent())
-  panel.title:SetPoint("TOPLEFT", 9, -7); panel.title:SetPoint("RIGHT", -74, 0)
-  if panel.title.SetWordWrap then panel.title:SetWordWrap(false) end
-  panel.clock = panel:CreateFontString(nil, "OVERLAY")
-  panel.clock:SetFont(font, 16, "OUTLINE")
-  panel.clock:SetTextColor(1, 1, 1, 1)
-  panel.clock:SetPoint("TOPRIGHT", -9, -6)
-  panel.stats = fs(12, .9, .93, .96)
-  panel.stats:SetPoint("TOPLEFT", 9, -29); panel.stats:SetPoint("RIGHT", -9, 0)
-  panel.splits = fs(12, .62, .7, .78)
-  panel.splits:SetPoint("TOPLEFT", 9, -48); panel.splits:SetPoint("RIGHT", -9, 0)
+  panel.hour = newText(panel, 11, mr, mg, mb)
+  panel.hour:SetPoint("LEFT", panel.pips[HOUR_LIMIT], "RIGHT", 8, 0); panel.hour:SetPoint("RIGHT", panel, "RIGHT", -10, 0)
+  -- 시간 · 골드 · 경험치
+  local cw = (W - 20) / 3
+  panel.cols = {}
+  for i, label in ipairs({ "시간", "골드", "경험치" }) do
+    local x = 10 + (i - 1) * cw
+    local c = {}
+    c.label = newText(panel, 11, mr, mg, mb); c.label:SetPoint("TOPLEFT", x, -52); c.label:SetText(label)
+    c.value = newText(panel, i == 1 and 20 or 15, 1, 1, 1, true); c.value:SetPoint("TOPLEFT", x, -66); c.value:SetWidth(cw - 4)
+    c.sub = newText(panel, 11, mr, mg, mb, true); c.sub:SetPoint("TOPLEFT", x, -88); c.sub:SetWidth(cw - 4)
+    panel.cols[i] = c
+  end
+  panel.sep1 = line(panel, -106)
+  panel.rows = {}
+  panel.sep2 = line(panel, -200)
+  panel.foot = newText(panel, 11, mr, mg, mb)
+  panel.foot:SetPoint("BOTTOMLEFT", 10, 8); panel.foot:SetPoint("RIGHT", -10, 0)
+
   panel:SetScript("OnDragStart", function(self) if unlocked then self:StartMoving() end end)
   panel:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
@@ -248,8 +382,17 @@ local function buildPanel()
   return panel
 end
 
-local SAMPLE = { name = "죽음의 폐광", start = 0, gold = 123456, xp = 18400, deaths = 0,
-  bosses = { { name = "루즈니크", t = 312 }, { name = "길녹", t = 655 } } }
+local SAMPLE = { name = "죽음의 폐광", start = 0, gold = 553425, xp = 3637, deaths = 0, outside = 0,
+  bosses = { { name = "루즈니크", t = 366 }, { name = "길녹", t = 555 } } }
+local SAMPLE_LIST = { { name = "루즈니크" }, { name = "길녹" }, { name = "녹슨톱니 대장" }, { name = "미스터 스마이트" }, { name = "에드윈 밴클리프" } }
+
+local function setPortrait(r, b)
+  r.pic:SetTexCoord(0, 1, 0, 1)
+  if b and b.display and type(SetPortraitTextureFromCreatureDisplayID) == "function"
+     and pcall(SetPortraitTextureFromCreatureDisplayID, r.pic, b.display) then return end
+  if b and b.icon then r.pic:SetTexture(b.icon); r.pic:SetTexCoord(.15, .85, .1, .8); return end
+  r.pic:SetTexture(SKULL)
+end
 
 function DR:PaintPanel()
   if not panel then return end
@@ -259,20 +402,98 @@ function DR:PaintPanel()
     if not unlocked then return end
     run, sample = SAMPLE, true
   end
-  local dur = sample and 1342 or self:Elapsed(run)
+  local dur = sample and 867 or self:Elapsed(run)
+  local mr, mg, mb = col("muted", { .49, .58, .66 })
+  local ar, ag, ab = accent()
+  local gr, gg, gb = col("good", { .35, .9, .55 })
+
+  -- 보스 목록: 모험 안내서 목록 + 잡은 기록
+  local list = sample and SAMPLE_LIST or self:BossList(run)
+  local killed = {}
+  for _, b in ipairs(run.bosses or {}) do
+    if b.id then killed["id" .. b.id] = b end
+    if b.name then killed["n" .. b.name] = b end
+  end
+  local rows = {}
+  if list then
+    local nextSet = false
+    for _, b in ipairs(list) do
+      local k = (b.id and killed["id" .. b.id]) or killed["n" .. (b.name or "")]
+      local row = { b = b, kill = k }
+      if not k and not nextSet then row.next = true; nextSet = true end
+      rows[#rows + 1] = row
+    end
+    -- 목록에 없는데 잡은 보스 (안내서에 없는 이벤트 보스 등)
+    for _, k in ipairs(run.bosses or {}) do
+      local found = false
+      for _, row in ipairs(rows) do if row.kill == k then found = true; break end end
+      if not found then table.insert(rows, 1, { b = { name = k.name }, kill = k }) end
+    end
+  else
+    for _, k in ipairs(run.bosses or {}) do rows[#rows + 1] = { b = { name = k.name }, kill = k } end
+  end
+  local nk = 0
+  for _, row in ipairs(rows) do if row.kill then nk = nk + 1 end end
+
   panel.title:SetText(run.name or "던전")
-  panel.clock:SetText(DR.Clock(dur))
-  local rate = ""
-  if (run.xp or 0) > 0 and dur > 60 then rate = string.format(" · %s/시간", DR.XP(run.xp / dur * 3600)) end
-  panel.stats:SetText(string.format("골드 +%s   XP %s%s%s", DR.Money(run.gold), DR.XP(run.xp), rate,
-    (run.deaths or 0) > 0 and ("   죽음 " .. run.deaths) or ""))
-  local lines = {}
-  local list = run.bosses or {}
-  local from = math.max(1, #list - 3)
-  for i = from, #list do lines[#lines + 1] = string.format("%d. %s  %s", i, list[i].name, DR.Clock(list[i].t)) end
-  if #lines == 0 then lines[1] = "보스 아직 없음" end
-  panel.splits:SetText(table.concat(lines, "\n"))
-  panel:SetHeight(56 + #lines * 15)
+  panel.count:SetText(list and string.format("보스 %d/%d", nk, #rows) or (nk > 0 and ("보스 " .. nk) or ""))
+
+  local used, nextFree = sample and 1 or nil, sample and 2760 or nil
+  if not sample then used, nextFree = self:HourUsage() end
+  for i, t in ipairs(panel.pips) do
+    if i <= used then t:SetColorTexture(used >= HOUR_LIMIT and 1 or ar, used >= HOUR_LIMIT and .35 or ag, used >= HOUR_LIMIT and .35 or ab, .95)
+    else t:SetColorTexture(1, 1, 1, .12) end
+  end
+  local hourTxt = string.format("이번 시간 인스턴스 %d/%d", used, HOUR_LIMIT)
+  if nextFree and nextFree > 0 then hourTxt = hourTxt .. string.format(" · 다음 칸 %d분 뒤", math.ceil(nextFree / 60)) end
+  panel.hour:SetText(hourTxt)
+
+  local c = panel.cols
+  c[1].value:SetText(DR.Clock(dur)); c[1].sub:SetText(run.diff and run.diff ~= "" and run.diff or "")
+  c[2].value:SetText(DR.Coins(run.gold))
+  c[3].value:SetText(shortNum(run.xp))
+  if dur > 60 then
+    c[2].sub:SetText(DR.Coins((run.gold or 0) / dur * 3600) .. " / 시간")
+    c[3].sub:SetText((run.xp or 0) > 0 and (shortNum((run.xp or 0) / dur * 3600) .. " / 시간") or "")
+  else
+    c[2].sub:SetText(""); c[3].sub:SetText("")
+  end
+
+  local y = -114
+  for i, row in ipairs(rows) do
+    local r = panel.rows[i] or makeRow(panel, i)
+    panel.rows[i] = r
+    r:ClearAllPoints(); r:SetPoint("TOPLEFT", 10, y)
+    setPortrait(r, row.b)
+    r.name:SetText(row.b.name or "?")
+    if row.kill then
+      r.ring:SetVertexColor(gr, gg, gb, .9); r.check:Show(); r.bg:Hide()
+      r.name:SetTextColor(.88, .91, .94); r.pic:SetDesaturated(false)
+      r.time:SetText(DR.Clock(row.kill.t)); r.time:SetTextColor(1, 1, 1)
+    elseif row.next then
+      r.ring:SetVertexColor(ar, ag, ab, 1); r.check:Hide(); r.bg:Show()
+      r.name:SetTextColor(1, 1, 1); r.pic:SetDesaturated(false)
+      r.time:SetText("다음"); r.time:SetTextColor(ar, ag, ab)
+    else
+      r.ring:SetVertexColor(.25, .29, .33, 1); r.check:Hide(); r.bg:Hide()
+      r.name:SetTextColor(mr, mg, mb); r.pic:SetDesaturated(true)
+      r.time:SetText("")
+    end
+    r:Show()
+    y = y - ROW - 2
+  end
+  for i = #rows + 1, #panel.rows do panel.rows[i]:Hide() end
+  if #rows == 0 then
+    panel.empty = panel.empty or newText(panel, 12, mr, mg, mb)
+    panel.empty:SetPoint("TOPLEFT", 12, -116); panel.empty:SetText("보스 아직 없음"); panel.empty:Show()
+    y = y - 22
+  elseif panel.empty then panel.empty:Hide() end
+
+  panel.sep2:ClearAllPoints(); panel.sep2:SetPoint("TOPLEFT", 10, y - 4); panel.sep2:SetPoint("TOPRIGHT", -10, y - 4)
+  local out = (run.outside or 0) + ((run.left and now() - run.left) or 0)
+  panel.foot:SetText(string.format("죽음 %d   ·   밖 %s%s", run.deaths or 0, DR.Clock(out),
+    (run.spent or 0) > 0 and ("   ·   쓴 돈 " .. DR.Coins(run.spent)) or ""))
+  panel:SetHeight(-y + 32)
 end
 
 function DR:RefreshPanel()
