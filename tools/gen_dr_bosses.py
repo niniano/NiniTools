@@ -24,7 +24,8 @@ out = ["-- NiniTools: 포에버 던전 보스 표 (tools/gen_dr_bosses.py 로 �
        "-- 지도 ID · 보스 순서 · NPC ID · 영어 이름 · 모델 ID 는 CMaNGOS classic-db (https://github.com/cmangos/classic-db, GPL-3.0) 에서 뽑음.",
        "-- 게임 속 이름 · 모델은 Blizzard Entertainment 의 것. 한글 이름은 게임 안에서 NPC 정보로 채움.",
        "local ADDON_NAME, NT = ...", "NT = NT or _G.NiniTools", "",
-       "-- [지도 ID] = { en = 영어 이름, bosses = { { NPC ID, 영어 이름, 모델 ID, 같이 잡히는 NPC... }, ... } }",
+       "-- [지도 ID] = { bosses = { { NPC ID, 영어 이름, 모델 ID, 전투(encounter) ID, 같이 잡히는 NPC... }, ... } }",
+       "-- 전투 ID 는 클래식 번호 · 포에버가 번호를 바꾼 던전(죽음의 폐광 등)은 잡을 때 NPC · 이름으로 배움",
        "-- 날개가 있는 던전은 wings = { { key, 영어, { 한글 낱말 }, { NPC ID... } } } 로 나눔",
        "NT.DungeonBossData = {"]
 for m in PARTY:
@@ -35,7 +36,7 @@ for m in PARTY:
         npc = ie[r['Id']]['creditEntry']
         disp = ct.get(npc, {}).get('ModelId1') or 0
         extra = "".join(", %d" % x for x in EXTRA_NPCS.get(npc, []))
-        out.append("    { %d, %s, %d%s }," % (npc, lua(r['EncounterName']), disp, extra))
+        out.append("    { %d, %s, %d, %d%s }," % (npc, lua(r['EncounterName']), disp, r['Id'], extra))
     out.append("  },")
     if m in WINGS:
         out.append("  wings = {")

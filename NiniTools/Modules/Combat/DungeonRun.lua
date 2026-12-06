@@ -407,9 +407,9 @@ function DR:DataList(run)
   for _, e in ipairs(def.bosses) do
     if not allow or allow[e[1]] then
       local npcs = { e[1] }
-      for i = 4, #e do npcs[#npcs + 1] = e[i] end
+      for i = 5, #e do npcs[#npcs + 1] = e[i] end
       list[#list + 1] = { npc = e[1], npcs = npcs, en = e[2], display = e[3] ~= 0 and e[3] or nil,
-        name = self:BossName(e[1], e[2]) }
+        id = e[4] ~= 0 and e[4] or nil, name = self:BossName(e[1], e[2]) }
     end
   end
   return #list > 0 and list or nil, def.wings and not wing
@@ -448,10 +448,17 @@ end
 function DR:AddLearnedExtras(run, list)
   local learned = self:LearnedBosses(run.instanceID, run.name)
   if not learned then return list end
+  local prev   -- 배운 순서에서 바로 앞 보스가 표의 몇 번째 줄인지
   for _, k in ipairs(learned) do
-    local hit = false
-    for _, b in ipairs(list) do if self:Matches(b, k) then hit = true; break end end
-    if not hit then list[#list + 1] = { name = k.name, id = k.id, npcs = k.npcs } end
+    local at
+    for i, b in ipairs(list) do if self:Matches(b, k) then at = i; break end end
+    if at then
+      prev = at
+    else
+      local pos = prev and prev + 1 or 1
+      table.insert(list, pos, { name = k.name, id = k.id, npcs = k.npcs })
+      prev = pos
+    end
   end
   return list
 end
@@ -546,7 +553,8 @@ local function makeRow(parent, i)
   if r.ring.SetMask then pcall(r.ring.SetMask, r.ring, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
   r.pic = r:CreateTexture(nil, "ARTWORK", nil, 2)
   r.pic:SetSize(22, 22); r.pic:SetPoint("CENTER", r.ring, "CENTER")
-  if r.pic.SetMask then pcall(r.pic.SetMask, r.pic, "Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+  -- 둥근 가림(마스크)이 걸린 그림은 SetTexCoord 를 못 함 (게임 오류) → 가림이 걸렸으면 좌표는 안 건드림
+  if r.pic.SetMask and pcall(r.pic.SetMask, r.pic, "Interface\\CharacterFrame\\TempPortraitAlphaMask") then r.pic.masked = true end
   r.check = r:CreateTexture(nil, "OVERLAY")
   r.check:SetSize(12, 12); r.check:SetPoint("BOTTOMRIGHT", r.ring, "BOTTOMRIGHT", 2, -2); r.check:SetTexture(CHECK)
   r.name = newText(r, 13, 1, 1, 1)
@@ -638,10 +646,11 @@ local livePortrait = {}   -- 보스 이름 → 유닛 (대상 · boss1 에서 �
 local function setPortrait(r, b)
   if b and b.name and livePortrait[b.name] and r.portraitFor == b.name then return end
   r.portraitFor = nil
-  r.pic:SetTexCoord(0, 1, 0, 1)
+  local function coord(...) if not r.pic.masked then pcall(r.pic.SetTexCoord, r.pic, ...) end end
+  coord(0, 1, 0, 1)
   if b and b.display and type(SetPortraitTextureFromCreatureDisplayID) == "function"
      and pcall(SetPortraitTextureFromCreatureDisplayID, r.pic, b.display) then return end
-  if b and b.icon then r.pic:SetTexture(b.icon); r.pic:SetTexCoord(.15, .85, .1, .8); return end
+  if b and b.icon then r.pic:SetTexture(b.icon); coord(.15, .85, .1, .8); return end
   r.pic:SetTexture(SKULL)
 end
 
@@ -657,7 +666,7 @@ function DR:CapturePortrait(unit, npc)
       for _, x in ipairs(r.bossNpcs) do if x == npc then hit = true; break end end
     end
     if hit and pcall(SetPortraitTexture, r.pic, unit) then
-      r.pic:SetTexCoord(.08, .92, .08, .92)
+      if not r.pic.masked then pcall(r.pic.SetTexCoord, r.pic, .08, .92, .08, .92) end
       r.portraitFor = r.bossName; livePortrait[r.bossName or ""] = true
     end
   end
@@ -673,7 +682,7 @@ function DR:SeeUnit(unit)
   local inData = false
   if def then for _, e in ipairs(def.bosses) do
     if e[1] == npc then inData = true; break end
-    for i = 4, #e do if e[i] == npc then inData = true end end
+    for i = 5, #e do if e[i] == npc then inData = true end end
   end end
   if inData then
     local nm = plain(UnitName(unit))
@@ -726,10 +735,21 @@ function DR:PaintPanel()
       if not k and not nextSet then row.next = true; nextSet = true end
       rows[#rows + 1] = row
     end
-    -- 목록에 없는데 잡은 보스 (표에 없는 이벤트 보스 등)
+    -- 목록에 없는데 잡은 보스 (표에 없는 보스 등): 잡은 시각 순서에 맞는 자리에 끼움
     for _, k in ipairs(run.bosses or {}) do
-      if not used[k] then table.insert(rows, 1, { b = { name = k.name, npcs = k.npcs }, kill = k }) end
+      if not used[k] then
+        local at = 1
+        for i, row in ipairs(rows) do if row.kill and (row.kill.t or 0) <= (k.t or 0) then at = i + 1 end end
+        table.insert(rows, at, { b = { name = k.name, npcs = k.npcs }, kill = k })
+      end
     end
+    -- 「다음」 은 끼운 뒤 다시: 마지막으로 잡은 줄 다음의 첫 못 잡은 줄
+    local lastKill = 0
+    for i, row in ipairs(rows) do row.next = nil; if row.kill then lastKill = i end end
+    local nx
+    for i = lastKill + 1, #rows do if not rows[i].kill then nx = i; break end end
+    if not nx then for i = 1, #rows do if not rows[i].kill then nx = i; break end end end
+    if nx then rows[nx].next = true end
   else
     for _, k in ipairs(run.bosses or {}) do rows[#rows + 1] = { b = { name = k.name, npcs = k.npcs }, kill = k } end
   end
@@ -861,6 +881,22 @@ function DR:BossUnitNpcs()
   return t
 end
 
+-- 전투가 시작될 때: 표의 줄과 (전투 ID · boss1~5 NPC 로) 맞으면 그 전투 이름(한글)을 줄 이름으로 배움
+function DR:LearnEncounter(encounterID, name, npcs)
+  local run = self:Current()
+  if not run or run.left then return end
+  local probe = { id = encounterID, name = name, npcs = npcs and #npcs > 0 and npcs or nil }
+  for _, b in ipairs(self:BossList(run) or {}) do
+    if b.npc and self:Matches(b, probe) then
+      local db = self:GetDB()
+      if encounterID then db.encNpc[encounterID] = b.npc end
+      if type(name) == "string" and name ~= "" then db.bossNames[b.npc] = name end
+      self:BindWing(run, b.npc)
+      return b
+    end
+  end
+end
+
 -- /nt 던전 : 지금 던전의 보스 목록을 어디서 읽었는지 · 날개 · 이름 (문제 알릴 때 보기)
 function DR:Slash()
   local run = self:Current()
@@ -870,8 +906,26 @@ function DR:Slash()
   NT:Print(string.format("던전 기록: %s · 지도 %s · 파티찾기 %s · 날개 %s · 목록 %s (%d)", tostring(run.name), tostring(run.instanceID),
     tostring((run.lfg and run.lfg ~= 0) and run.lfg or "-"), tostring(run.wing or "-"), label, list and #list or 0))
   for i, b in ipairs(list or {}) do
-    NT:Print(string.format("  %d. %s%s%s", i, tostring(b.name), b.en and b.en ~= b.name and (" (" .. b.en .. ")") or "", b.npc and (" #" .. b.npc) or ""))
+    NT:Print(string.format("  %d. %s%s%s%s", i, tostring(b.name), b.en and b.en ~= b.name and (" (" .. b.en .. ")") or "",
+      b.npc and (" #" .. b.npc) or "", b.id and (" 전투 " .. b.id) or ""))
   end
+  for _, k in ipairs(run.bosses or {}) do
+    local hit = false
+    for _, b in ipairs(list or {}) do if self:Matches(b, k) then hit = true; break end end
+    if not hit then NT:Print(string.format("  잡음 · 표와 안 맞음: %s 전투 %s%s", tostring(k.name), tostring(k.id), k.npcs and (" #" .. k.npcs[1]) or "")) end
+  end
+  -- 확인용: 대상 GUID 가 가려졌는지 · NPC 정보(툴팁)로 이름을 읽을 수 있는지
+  local tg = "대상 없음"
+  if UnitExists and UnitExists("target") then
+    local ok, guid = pcall(UnitGUID, "target")
+    if not ok then tg = "GUID 오류"
+    elseif guid == nil then tg = "GUID 없음"
+    elseif issecretvalue and issecretvalue(guid) then tg = "GUID 가려짐(비밀값)"
+    else tg = "NPC " .. tostring(npcFromGUID(guid)) .. " · " .. tostring(plain(UnitName("target"))) end
+  end
+  local first = list and list[1] and list[1].npc
+  local tip = first and tooltipName(first)
+  NT:Print(string.format("  확인: 대상 %s · NPC 정보 이름(#%s) %s", tg, tostring(first or "-"), tostring(tip or "못 읽음")))
 end
 local resetPattern
 local function isResetMessage(msg)
@@ -909,9 +963,11 @@ proxy:SetScript("OnEvent", function(_, event, ...)
     if run and not run.left then run.deaths = (run.deaths or 0) + 1 end
   elseif event == "ENCOUNTER_START" then
     if DR:Inside() then
-      local encounterID = ...
+      local encounterID, encounterName = ...
+      encounterID, encounterName = plain(encounterID), plain(encounterName)
       local npcs = DR:BossUnitNpcs()
       if encounterID and #npcs > 0 then DR.encNpcs[encounterID] = npcs end
+      DR:LearnEncounter(encounterID, encounterName, npcs)
       for i = 1, 5 do DR:SeeUnit("boss" .. i) end
       DR:SeeUnit("target")
     end
