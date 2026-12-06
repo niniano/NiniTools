@@ -3,6 +3,7 @@
 -- 밖에 나갔다가 15분 안에 같은 던전에 다시 들어오면(시체 찾기 · 수리) 같은 판으로 이어 간다.
 -- 다른 던전에 들어가거나, 15분이 지나거나, 던전을 초기화하면 판을 끝내고 기록에 남긴다 (최근 30판).
 -- 2.10.0: 패널 새 디자인 (보스 초상화 · 시간당 인스턴스 · 시간당 골드/경험치 · 밖에 있던 시간)
+-- 2.10.1: 보스 줄 오류 고침 · 안내서를 이름으로도 찾음 · 못 찾으면 지난 판에서 배운 순서(보스 k/N*) · 초상화는 보스를 대상/마우스오버로 볼 때 그림
 -- NiniTools_Camelot.toc 에만 들어간다. 본섭은 쐐기 기록이 따로 있으니 싣지 않는다.
 local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
@@ -225,22 +226,78 @@ local function shortNum(n)
 end
 
 -- 모험 안내서에서 지금 던전 보스 목록 (이름 · 던전 보스 ID · 초상화) · 인스턴스마다 한 번만 읽음
-local ejCache = {}
+local ejCache, ejTry = {}, {}
+
+-- 2.10.1: 지도로 못 찾으면 모험 안내서 모든 확장의 던전을 이름으로 찾음 (포에버는 지도 → 안내서 연결이 없을 수 있음)
+local function ejByName(name)
+  if not name or type(EJ_GetNumTiers) ~= "function" or type(EJ_SelectTier) ~= "function"
+     or type(EJ_GetInstanceByIndex) ~= "function" then return nil end
+  local found
+  pcall(function()
+    local prev = type(EJ_GetCurrentTier) == "function" and EJ_GetCurrentTier() or nil
+    for tier = 1, EJ_GetNumTiers() or 0 do
+      EJ_SelectTier(tier)
+      for i = 1, 60 do
+        local id, nm = EJ_GetInstanceByIndex(i, false)
+        if not id then break end
+        if nm == name then found = id; break end
+      end
+      if found then break end
+    end
+    if prev then EJ_SelectTier(prev) end
+  end)
+  return found
+end
+
+-- 지난 판들에서 배운 보스 순서 (안내서를 못 읽을 때) · 가장 많이 잡은 판의 순서 + 다른 판에만 있는 보스
+function DR:LearnedBosses(instanceID, name)
+  local best, extra, seen = nil, {}, {}
+  for _, r in ipairs(self:GetDB().runs or {}) do
+    if (instanceID and r.instanceID == instanceID) or (name and r.name == name) then
+      if not best or #(r.bosses or {}) > #best then best = r.bosses end
+    end
+  end
+  if not best then return nil end
+  local list = {}
+  for _, b in ipairs(best) do list[#list + 1] = { name = b.name, id = b.id }; seen[b.id or b.name] = true end
+  for _, r in ipairs(self:GetDB().runs or {}) do
+    if (instanceID and r.instanceID == instanceID) or (name and r.name == name) then
+      for _, b in ipairs(r.bosses or {}) do
+        if not seen[b.id or b.name] then seen[b.id or b.name] = true; extra[#extra + 1] = { name = b.name, id = b.id } end
+      end
+    end
+  end
+  for _, b in ipairs(extra) do list[#list + 1] = b end
+  return #list > 0 and list or nil
+end
+
 function DR:BossList(run)
   run = run or self:Current()
   if not run or not run.instanceID then return nil end
   local key = run.instanceID
-  if ejCache[key] ~= nil then return ejCache[key] or nil end
-  if type(EJ_GetEncounterInfoByIndex) ~= "function" then ejCache[key] = false; return nil end
-  local ej
-  if type(EJ_GetInstanceForMap) == "function" and C_Map and C_Map.GetBestMapForUnit then
-    local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
-    if ok and map then local ok2, id = pcall(EJ_GetInstanceForMap, map); if ok2 then ej = id end end
+  if ejCache[key] then return ejCache[key], "ej" end
+  if ejCache[key] == nil and type(EJ_GetEncounterInfoByIndex) == "function" and (ejTry[key] or 0) + 10 < now() then
+    ejTry[key] = now()
+    local ej
+    if type(EJ_GetInstanceForMap) == "function" and C_Map and C_Map.GetBestMapForUnit then
+      local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+      if ok and map then local ok2, id = pcall(EJ_GetInstanceForMap, map); if ok2 then ej = id end end
+    end
+    if (not ej or ej == 0) and type(EJ_GetCurrentInstance) == "function" then
+      local ok, id = pcall(EJ_GetCurrentInstance); if ok then ej = id end
+    end
+    if not ej or ej == 0 then ej = ejByName(run.name) end
+    if ej and ej ~= 0 then
+      local list = self:ReadEJ(ej)
+      if list then ejCache[key] = list; return list, "ej" end
+    end
   end
-  if (not ej or ej == 0) and type(EJ_GetCurrentInstance) == "function" then
-    local ok, id = pcall(EJ_GetCurrentInstance); if ok then ej = id end
-  end
-  if not ej or ej == 0 then return nil end   -- 지도 준비 전일 수 있음 · 다음에 다시
+  local learned = self:LearnedBosses(run.instanceID, run.name)
+  if learned then return learned, "learned" end
+  return nil
+end
+
+function DR:ReadEJ(ej)
   if type(EJ_SelectInstance) == "function" then pcall(EJ_SelectInstance, ej) end
   local list = {}
   for i = 1, 30 do
@@ -253,8 +310,7 @@ function DR:BossList(run)
     end
     list[#list + 1] = { name = name, id = dungeonEncounterID, display = display, icon = icon }
   end
-  ejCache[key] = #list > 0 and list or false
-  return ejCache[key] or nil
+  return #list > 0 and list or nil
 end
 
 -- 지난 한 시간에 들어간 인스턴스 수 · 다음 칸이 비는 데까지 남은 초
@@ -270,9 +326,11 @@ function DR:HourUsage()
 end
 
 local function newText(parent, size, r, g, b, num)
-  local t = parent:CreateFontString(nil, "OVERLAY")
+  -- 2.10.1: 템플릿으로 기본 글꼴을 먼저 깔아 둠 (글꼴이 안 잡힌 글자에 SetText 하면 오류 → 보스 줄이 멈췄음)
+  local t = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   local path = num and NT.NumberFont and NT:NumberFont() or (NT.BodyFont and NT:BodyFont()) or STANDARD_TEXT_FONT
-  if not pcall(t.SetFont, t, path, size, "") then t:SetFont(STANDARD_TEXT_FONT, size, "") end
+  local ok, set = pcall(t.SetFont, t, path, size, "")
+  if not ok or set == false then pcall(t.SetFont, t, STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "") end
   t:SetShadowOffset(1, -1); t:SetShadowColor(0, 0, 0, .9)
   t:SetTextColor(r, g, b, 1)
   t:SetJustifyH("LEFT")
@@ -386,12 +444,30 @@ local SAMPLE = { name = "죽음의 폐광", start = 0, gold = 553425, xp = 3637,
   bosses = { { name = "루즈니크", t = 366 }, { name = "길녹", t = 555 } } }
 local SAMPLE_LIST = { { name = "루즈니크" }, { name = "길녹" }, { name = "녹슨톱니 대장" }, { name = "미스터 스마이트" }, { name = "에드윈 밴클리프" } }
 
+local livePortrait = {}   -- 보스 이름 → 유닛 (대상 · boss1 에서 본 적 있음)
 local function setPortrait(r, b)
+  if b and b.name and livePortrait[b.name] and r.portraitFor == b.name then return end
+  r.portraitFor = nil
   r.pic:SetTexCoord(0, 1, 0, 1)
   if b and b.display and type(SetPortraitTextureFromCreatureDisplayID) == "function"
      and pcall(SetPortraitTextureFromCreatureDisplayID, r.pic, b.display) then return end
   if b and b.icon then r.pic:SetTexture(b.icon); r.pic:SetTexCoord(.15, .85, .1, .8); return end
   r.pic:SetTexture(SKULL)
+end
+
+-- 2.10.1: 안내서 그림이 없으면 보스를 대상으로 잡거나 전투 시작(boss1) 때 그 얼굴을 줄에 그림
+function DR:CapturePortrait(unit)
+  if not panel or not panel.rows or not UnitExists or not UnitExists(unit) or UnitIsPlayer(unit) then return end
+  local nm = UnitName(unit)
+  if not nm or type(SetPortraitTexture) ~= "function" then return end
+  for _, r in ipairs(panel.rows) do
+    if r:IsShown() and r.bossName == nm then
+      if pcall(SetPortraitTexture, r.pic, unit) then
+        r.pic:SetTexCoord(.08, .92, .08, .92)
+        r.portraitFor = nm; livePortrait[nm] = true
+      end
+    end
+  end
 end
 
 function DR:PaintPanel()
@@ -408,7 +484,8 @@ function DR:PaintPanel()
   local gr, gg, gb = col("good", { .35, .9, .55 })
 
   -- 보스 목록: 모험 안내서 목록 + 잡은 기록
-  local list = sample and SAMPLE_LIST or self:BossList(run)
+  local list, src = SAMPLE_LIST, "ej"
+  if not sample then list, src = self:BossList(run) end
   local killed = {}
   for _, b in ipairs(run.bosses or {}) do
     if b.id then killed["id" .. b.id] = b end
@@ -436,7 +513,7 @@ function DR:PaintPanel()
   for _, row in ipairs(rows) do if row.kill then nk = nk + 1 end end
 
   panel.title:SetText(run.name or "던전")
-  panel.count:SetText(list and string.format("보스 %d/%d", nk, #rows) or (nk > 0 and ("보스 " .. nk) or ""))
+  panel.count:SetText(list and string.format("보스 %d/%d%s", nk, #rows, src == "learned" and "*" or "") or (nk > 0 and ("보스 " .. nk) or ""))
 
   local used, nextFree = sample and 1 or nil, sample and 2760 or nil
   if not sample then used, nextFree = self:HourUsage() end
@@ -460,10 +537,13 @@ function DR:PaintPanel()
   end
 
   local y = -114
+  panel:SetHeight(114 + math.max(1, #rows) * (ROW + 2) + 36)
   for i, row in ipairs(rows) do
-    local r = panel.rows[i] or makeRow(panel, i)
-    panel.rows[i] = r
+    local ok, err = pcall(function()
+    local r = panel.rows[i]
+    if not r then r = makeRow(panel, i); panel.rows[i] = r end
     r:ClearAllPoints(); r:SetPoint("TOPLEFT", 10, y)
+    r.bossName = row.b.name
     setPortrait(r, row.b)
     r.name:SetText(row.b.name or "?")
     if row.kill then
@@ -480,6 +560,11 @@ function DR:PaintPanel()
       r.time:SetText("")
     end
     r:Show()
+    end)
+    if not ok and not DR.paintErr then
+      DR.paintErr = tostring(err)
+      if NT.Print then NT:Print("던전 기록 창: 보스 줄 그리기 오류 — " .. DR.paintErr) end
+    end
     y = y - ROW - 2
   end
   for i = #rows + 1, #panel.rows do panel.rows[i]:Hide() end
@@ -553,7 +638,8 @@ end
 local proxy = NT.EventDispatcher and NT.EventDispatcher.CreateProxy and NT.EventDispatcher:CreateProxy("ForeverDungeonRun")
   or CreateFrame("Frame")
 for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_MONEY",
-  "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_DEAD", "ENCOUNTER_END", "CHAT_MSG_SYSTEM" }) do
+  "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_DEAD", "ENCOUNTER_END", "CHAT_MSG_SYSTEM",
+  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT" }) do
   pcall(proxy.RegisterEvent, proxy, ev)
 end
 proxy:SetScript("OnEvent", function(_, event, ...)
@@ -572,6 +658,12 @@ proxy:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_DEAD" then
     local run = DR:Current()
     if run and not run.left then run.deaths = (run.deaths or 0) + 1 end
+  elseif event == "ENCOUNTER_START" then
+    if DR:Inside() then DR:CapturePortrait("boss1"); DR:CapturePortrait("target") end
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    if DR:Inside() then DR:CapturePortrait("target") end
+  elseif event == "UPDATE_MOUSEOVER_UNIT" then
+    if DR:Inside() then DR:CapturePortrait("mouseover") end
   elseif event == "ENCOUNTER_END" then
     local encounterID, name, _, _, success = ...
     DR:OnBoss(encounterID, name, success)
