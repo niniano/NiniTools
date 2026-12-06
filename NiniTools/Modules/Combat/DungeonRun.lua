@@ -3,7 +3,8 @@
 -- 밖에 나갔다가 15분 안에 같은 던전에 다시 들어오면(시체 찾기 · 수리) 같은 판으로 이어 간다.
 -- 다른 던전에 들어가거나, 15분이 지나거나, 던전을 초기화하면 판을 끝내고 기록에 남긴다 (최근 30판).
 -- 2.10.0: 패널 새 디자인 (보스 초상화 · 시간당 인스턴스 · 시간당 골드/경험치 · 밖에 있던 시간)
--- 2.10.1: 보스 줄 오류 고침 · 안내서를 이름으로도 찾음 · 못 찾으면 지난 판에서 배운 순서(보스 k/N*) · 초상화는 보스를 대상/마우스오버로 볼 때 그림
+--         보스 줄 오류 고침 · 안내서를 이름으로도 찾음 · 못 찾으면 지난 판에서 배운 순서(보스 k/N*) · 초상화는 보스를 대상/마우스오버로 볼 때 그림
+--         포에버 보스 표 (DungeonBossData.lua · 클래식 던전 19곳, 날개 나눔) · 한글 이름은 게임 NPC 정보에서 · 파티 찾기 보스 목록도 시도
 -- NiniTools_Camelot.toc 에만 들어간다. 본섭은 쐐기 기록이 따로 있으니 싣지 않는다.
 local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
@@ -28,6 +29,9 @@ function DR:GetDB()
   if type(db) ~= "table" then db = {}; main.modules.dungeonRun = db end
   for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
   db.runs = type(db.runs) == "table" and db.runs or {}
+  for _, k in ipairs({ "npcNames", "bossNames", "encNpc", "wingByMap" }) do
+    if type(db[k]) ~= "table" then db[k] = {} end
+  end
   return db
 end
 
@@ -93,11 +97,11 @@ function DR:Finish(reason)
   if NT.UI and NT.UI.RefreshVisiblePage and NT.UI.frame and NT.UI.frame:IsShown() then NT.UI:RefreshVisiblePage() end
 end
 
-function DR:Begin(name, instanceID, difficultyName)
+function DR:Begin(name, instanceID, difficultyName, lfgID)
   local db = self:GetDB()
   if db.current then self:Finish("new") end
   db.current = {
-    name = name, instanceID = instanceID, diff = difficultyName,
+    name = name, instanceID = instanceID, diff = difficultyName, lfg = lfgID,
     start = now(), date = date("%m/%d %H:%M"),
     gold = 0, spent = 0, xp = 0, deaths = 0, bosses = {},
     level = UnitLevel and UnitLevel("player") or nil,
@@ -112,12 +116,13 @@ function DR:CheckZone()
   local db = self:GetDB()
   local run = db.current
   if run and run.left and now() - run.left > REJOIN then self:Finish("timeout"); run = nil end
-  local name, itype, _, difficultyName, _, _, _, instanceID = GetInstanceInfo()
+  local name, itype, _, difficultyName, _, _, _, instanceID, _, lfgID = GetInstanceInfo()
   if itype == "party" then
     if run and run.instanceID == instanceID then
       if run.left then run.outside = (run.outside or 0) + math.max(0, now() - run.left); run.left = nil; snapshotPlayer() end
+      if lfgID and lfgID ~= 0 then run.lfg = lfgID end
     else
-      self:Begin(name, instanceID, difficultyName)
+      self:Begin(name, instanceID, difficultyName, lfgID)
     end
   elseif run and not run.left then
     run.left = now()
@@ -154,13 +159,24 @@ function DR:OnXP()
   if run and not run.left and gain > 0 then run.xp = (run.xp or 0) + gain end
 end
 
-function DR:OnBoss(encounterID, name, success)
+function DR:OnBoss(encounterID, name, success, npcs)
   local run = self:Current()
   if not run or run.left or success ~= 1 then return end
   for _, b in ipairs(run.bosses) do
     if (encounterID and b.id == encounterID) or b.name == name then return end
   end
-  run.bosses[#run.bosses + 1] = { id = encounterID, name = name or "?", t = self:Elapsed(run) }
+  local kill = { id = encounterID, name = name or "?", t = self:Elapsed(run), npcs = npcs and #npcs > 0 and npcs or nil }
+  -- 보스 표 줄과 맞으면 전투 ID · 전투 이름(한글)을 배워 둠 → 다음 판부터 이름 · 맞추기가 바로 됨
+  local list = self:BossList(run)
+  for _, b in ipairs(list or {}) do
+    if b.npc and self:Matches(b, kill) then
+      local db = self:GetDB()
+      if encounterID then db.encNpc[encounterID] = b.npc end
+      if name and name ~= "" then db.bossNames[b.npc] = name end
+      break
+    end
+  end
+  run.bosses[#run.bosses + 1] = kill
   self:RefreshPanel()
 end
 
@@ -228,7 +244,7 @@ end
 -- 모험 안내서에서 지금 던전 보스 목록 (이름 · 던전 보스 ID · 초상화) · 인스턴스마다 한 번만 읽음
 local ejCache, ejTry = {}, {}
 
--- 2.10.1: 지도로 못 찾으면 모험 안내서 모든 확장의 던전을 이름으로 찾음 (포에버는 지도 → 안내서 연결이 없을 수 있음)
+-- 2.10.0: 지도로 못 찾으면 모험 안내서 모든 확장의 던전을 이름으로 찾음 (포에버는 지도 → 안내서 연결이 없을 수 있음)
 local function ejByName(name)
   if not name or type(EJ_GetNumTiers) ~= "function" or type(EJ_SelectTier) ~= "function"
      or type(EJ_GetInstanceByIndex) ~= "function" then return nil end
@@ -259,11 +275,11 @@ function DR:LearnedBosses(instanceID, name)
   end
   if not best then return nil end
   local list = {}
-  for _, b in ipairs(best) do list[#list + 1] = { name = b.name, id = b.id }; seen[b.id or b.name] = true end
+  for _, b in ipairs(best) do list[#list + 1] = { name = b.name, id = b.id, npcs = b.npcs }; seen[b.id or b.name] = true end
   for _, r in ipairs(self:GetDB().runs or {}) do
     if (instanceID and r.instanceID == instanceID) or (name and r.name == name) then
       for _, b in ipairs(r.bosses or {}) do
-        if not seen[b.id or b.name] then seen[b.id or b.name] = true; extra[#extra + 1] = { name = b.name, id = b.id } end
+        if not seen[b.id or b.name] then seen[b.id or b.name] = true; extra[#extra + 1] = { name = b.name, id = b.id, npcs = b.npcs } end
       end
     end
   end
@@ -271,6 +287,176 @@ function DR:LearnedBosses(instanceID, name)
   return #list > 0 and list or nil
 end
 
+-- ── 보스 표 (DungeonBossData.lua) ──
+-- 비밀 값(전투 중 가려진 값)은 쓰지 않음
+local function plain(v)
+  if v == nil then return nil end
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+local function npcFromGUID(guid)
+  guid = plain(guid)
+  if type(guid) ~= "string" then return nil end
+  local kind, _, _, _, _, id = strsplit("-", guid)
+  if kind ~= "Creature" and kind ~= "Vehicle" then return nil end
+  return tonumber(id)
+end
+
+local function unitNpc(unit)
+  if not UnitExists or not UnitExists(unit) then return nil end
+  local ok, guid = pcall(UnitGUID, unit)
+  return ok and npcFromGUID(guid) or nil
+end
+DR.NpcFromGUID = npcFromGUID
+
+-- NPC 한글 이름: 게임의 NPC 정보(툴팁)에서 읽음 · 못 읽으면 잠시 뒤 다시 (최대 20번)
+local nameTry = {}
+local scanTip
+local function tooltipName(npc)
+  local link = "unit:Creature-0-0-0-0-" .. npc .. "-0000000000"
+  if C_TooltipInfo and type(C_TooltipInfo.GetHyperlink) == "function" then
+    local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
+    local line = ok and type(data) == "table" and data.lines and data.lines[1]
+    local t = line and plain(line.leftText)
+    if type(t) == "string" and t ~= "" then return t end
+  end
+  if scanTip == nil then
+    local ok, tip = pcall(CreateFrame, "GameTooltip", "NiniToolsDRScanTip", nil, "GameTooltipTemplate")
+    scanTip = ok and tip or false
+  end
+  if scanTip then
+    local t
+    pcall(function()
+      scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
+      scanTip:ClearLines()
+      scanTip:SetHyperlink(link)
+      local fs = _G.NiniToolsDRScanTipTextLeft1
+      t = fs and plain(fs:GetText())
+      scanTip:Hide()
+    end)
+    if type(t) == "string" and t ~= "" then return t end
+  end
+end
+
+-- 보여 줄 이름: 전투 이름(잡을 때 배움) > NPC 이름 > 영어 이름
+function DR:BossName(npc, en)
+  local db = self:GetDB()
+  if db.bossNames[npc] then return db.bossNames[npc] end
+  if db.npcNames[npc] then return db.npcNames[npc] end
+  local tr = nameTry[npc]
+  if not tr or (tr.n < 20 and now() - tr.t >= 3) then
+    tr = tr or { n = 0 }
+    tr.n, tr.t = tr.n + 1, now()
+    nameTry[npc] = tr
+    local nm = tooltipName(npc)
+    if nm and nm ~= en then db.npcNames[npc] = nm; return nm end
+    if nm and GetLocale and GetLocale() == "enUS" then db.npcNames[npc] = nm; return nm end
+  end
+  return en
+end
+
+local function wingWords(w) return w[3] or {} end
+
+-- 날개(묘지 · 도서관 · …) 고르기: 던전 이름 낱말 → 이번 판에 본/잡은 보스 → 이 지도에서 배운 날개
+function DR:PickWing(run, def)
+  if not def.wings then return nil end
+  if run.wing then
+    for _, w in ipairs(def.wings) do if w[1] == run.wing then return w end end
+  end
+  local nm = (run.name or ""):lower()
+  for _, w in ipairs(def.wings) do
+    if nm:find(w[2]:lower(), 1, true) then run.wing = w[1]; return w end
+    for _, word in ipairs(wingWords(w)) do
+      if nm:find(word, 1, true) then run.wing = w[1]; return w end
+    end
+  end
+  local db = self:GetDB()
+  local ui = C_Map and C_Map.GetBestMapForUnit and select(2, pcall(C_Map.GetBestMapForUnit, "player"))
+  ui = type(ui) == "number" and ui or nil
+  if ui and db.wingByMap[run.instanceID .. ":" .. ui] then
+    local key = db.wingByMap[run.instanceID .. ":" .. ui]
+    for _, w in ipairs(def.wings) do if w[1] == key then run.wing = key; return w end end
+  end
+  return nil
+end
+
+-- 이번 판에서 이 NPC 를 봤으면 날개를 정함 (+ 지금 지도 번호에 날개를 배워 둠)
+function DR:BindWing(run, npc)
+  local def = NT.DungeonBossData and run and NT.DungeonBossData[run.instanceID]
+  if not def or not def.wings or run.wing then return end
+  for _, w in ipairs(def.wings) do
+    for _, id in ipairs(w[4]) do
+      if id == npc then
+        run.wing = w[1]
+        local ui = C_Map and C_Map.GetBestMapForUnit and select(2, pcall(C_Map.GetBestMapForUnit, "player"))
+        if type(ui) == "number" then self:GetDB().wingByMap[run.instanceID .. ":" .. ui] = w[1] end
+        return
+      end
+    end
+  end
+end
+
+function DR:DataList(run)
+  local def = NT.DungeonBossData and NT.DungeonBossData[run.instanceID]
+  if not def then return nil end
+  local wing = self:PickWing(run, def)
+  local allow
+  if wing then allow = {}; for _, id in ipairs(wing[4]) do allow[id] = true end end
+  local list = {}
+  for _, e in ipairs(def.bosses) do
+    if not allow or allow[e[1]] then
+      local npcs = { e[1] }
+      for i = 4, #e do npcs[#npcs + 1] = e[i] end
+      list[#list + 1] = { npc = e[1], npcs = npcs, en = e[2], display = e[3] ~= 0 and e[3] or nil,
+        name = self:BossName(e[1], e[2]) }
+    end
+  end
+  return #list > 0 and list or nil, def.wings and not wing
+end
+
+-- 파티 찾기의 던전 보스 목록 (있는 게임에서만 · 한글 이름 그대로)
+function DR:LFGList(run)
+  local lfg = run.lfg
+  if not lfg or lfg == 0 or type(GetLFGDungeonNumEncounters) ~= "function" or type(GetLFGDungeonEncounterInfo) ~= "function" then return nil end
+  local ok, n = pcall(GetLFGDungeonNumEncounters, lfg)
+  if not ok or type(n) ~= "number" or n <= 0 then return nil end
+  local list = {}
+  for i = 1, math.min(n, 30) do
+    local ok2, name, icon = pcall(GetLFGDungeonEncounterInfo, lfg, i)
+    if ok2 and type(name) == "string" and name ~= "" then list[#list + 1] = { name = name, icon = icon } end
+  end
+  return #list > 0 and list or nil
+end
+
+-- 표의 줄(b)과 잡은 기록(k)이 같은 보스인가: NPC · 전투 ID(배운 것) · 이름
+function DR:Matches(b, k)
+  if not b or not k then return false end
+  if b.npcs and k.npcs then
+    for _, x in ipairs(b.npcs) do for _, y in ipairs(k.npcs) do if x == y then return true end end end
+  end
+  if k.id and b.id and k.id == b.id then return true end
+  if k.id and b.npcs then
+    local learned = self:GetDB().encNpc[k.id]
+    if learned then for _, x in ipairs(b.npcs) do if x == learned then return true end end end
+  end
+  if k.name and (k.name == b.name or k.name == b.en) then return true end
+  return false
+end
+
+-- 표에 없는데 지난 판에 잡은 보스 (포에버에서 새로 생긴 보스 등) 를 뒤에 붙임
+function DR:AddLearnedExtras(run, list)
+  local learned = self:LearnedBosses(run.instanceID, run.name)
+  if not learned then return list end
+  for _, k in ipairs(learned) do
+    local hit = false
+    for _, b in ipairs(list) do if self:Matches(b, k) then hit = true; break end end
+    if not hit then list[#list + 1] = { name = k.name, id = k.id, npcs = k.npcs } end
+  end
+  return list
+end
+
+-- 보스 목록 고르는 순서: 모험 안내서 → 파티 찾기 → 니니툴 보스 표 → 지난 판에서 배운 순서
 function DR:BossList(run)
   run = run or self:Current()
   if not run or not run.instanceID then return nil end
@@ -292,6 +478,10 @@ function DR:BossList(run)
       if list then ejCache[key] = list; return list, "ej" end
     end
   end
+  local lfg = self:LFGList(run)
+  if lfg then return lfg, "lfg" end
+  local data, wingUnknown = self:DataList(run)
+  if data then return self:AddLearnedExtras(run, data), wingUnknown and "wing?" or "data" end
   local learned = self:LearnedBosses(run.instanceID, run.name)
   if learned then return learned, "learned" end
   return nil
@@ -326,7 +516,7 @@ function DR:HourUsage()
 end
 
 local function newText(parent, size, r, g, b, num)
-  -- 2.10.1: 템플릿으로 기본 글꼴을 먼저 깔아 둠 (글꼴이 안 잡힌 글자에 SetText 하면 오류 → 보스 줄이 멈췄음)
+  -- 2.10.0: 템플릿으로 기본 글꼴을 먼저 깔아 둠 (글꼴이 안 잡힌 글자에 SetText 하면 오류 → 보스 줄이 멈췄음)
   local t = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   local path = num and NT.NumberFont and NT:NumberFont() or (NT.BodyFont and NT:BodyFont()) or STANDARD_TEXT_FONT
   local ok, set = pcall(t.SetFont, t, path, size, "")
@@ -455,19 +645,56 @@ local function setPortrait(r, b)
   r.pic:SetTexture(SKULL)
 end
 
--- 2.10.1: 안내서 그림이 없으면 보스를 대상으로 잡거나 전투 시작(boss1) 때 그 얼굴을 줄에 그림
-function DR:CapturePortrait(unit)
+-- 2.10.0: 안내서 그림이 없으면 보스를 대상으로 잡거나 전투 시작(boss1) 때 그 얼굴을 줄에 그림
+function DR:CapturePortrait(unit, npc)
   if not panel or not panel.rows or not UnitExists or not UnitExists(unit) or UnitIsPlayer(unit) then return end
-  local nm = UnitName(unit)
-  if not nm or type(SetPortraitTexture) ~= "function" then return end
+  local nm = plain(UnitName(unit))
+  npc = npc or unitNpc(unit)
+  if type(SetPortraitTexture) ~= "function" then return end
   for _, r in ipairs(panel.rows) do
-    if r:IsShown() and r.bossName == nm then
-      if pcall(SetPortraitTexture, r.pic, unit) then
-        r.pic:SetTexCoord(.08, .92, .08, .92)
-        r.portraitFor = nm; livePortrait[nm] = true
+    local hit = r:IsShown() and ((nm and r.bossName == nm) or false)
+    if r:IsShown() and not hit and npc and r.bossNpcs then
+      for _, x in ipairs(r.bossNpcs) do if x == npc then hit = true; break end end
+    end
+    if hit and pcall(SetPortraitTexture, r.pic, unit) then
+      r.pic:SetTexCoord(.08, .92, .08, .92)
+      r.portraitFor = r.bossName; livePortrait[r.bossName or ""] = true
+    end
+  end
+end
+
+-- 보스를 대상 · 마우스오버 · 이름표로 봤을 때: 한글 이름 배우기 · 날개 정하기 · 초상화 · (쓰러져 있으면) 잡은 것으로
+function DR:SeeUnit(unit)
+  local run = self:Current()
+  if not run or run.left then return end
+  local npc = unitNpc(unit)
+  if not npc then return end
+  local def = NT.DungeonBossData and NT.DungeonBossData[run.instanceID]
+  local inData = false
+  if def then for _, e in ipairs(def.bosses) do
+    if e[1] == npc then inData = true; break end
+    for i = 4, #e do if e[i] == npc then inData = true end end
+  end end
+  if inData then
+    local nm = plain(UnitName(unit))
+    if type(nm) == "string" and nm ~= "" and nm ~= UNKNOWNOBJECT then self:GetDB().npcNames[npc] = nm end
+    self:BindWing(run, npc)
+    local dead = plain(UnitIsDead and UnitIsDead(unit))
+    if dead == true then
+      local list = self:BossList(run)
+      for _, b in ipairs(list or {}) do
+        if b.npc == npc then
+          local done = false
+          for _, k in ipairs(run.bosses) do if self:Matches(b, k) then done = true; break end end
+          if not done then
+            run.bosses[#run.bosses + 1] = { name = b.name, npcs = { npc }, t = self:Elapsed(run), seen = true }
+          end
+          break
+        end
       end
     end
   end
+  self:CapturePortrait(unit, npc)
 end
 
 function DR:PaintPanel()
@@ -486,42 +713,41 @@ function DR:PaintPanel()
   -- 보스 목록: 모험 안내서 목록 + 잡은 기록
   local list, src = SAMPLE_LIST, "ej"
   if not sample then list, src = self:BossList(run) end
-  local killed = {}
-  for _, b in ipairs(run.bosses or {}) do
-    if b.id then killed["id" .. b.id] = b end
-    if b.name then killed["n" .. b.name] = b end
-  end
   local rows = {}
+  local used = {}
   if list then
     local nextSet = false
     for _, b in ipairs(list) do
-      local k = (b.id and killed["id" .. b.id]) or killed["n" .. (b.name or "")]
+      local k
+      for _, kill in ipairs(run.bosses or {}) do
+        if not used[kill] and self:Matches(b, kill) then k = kill; used[kill] = true; break end
+      end
       local row = { b = b, kill = k }
       if not k and not nextSet then row.next = true; nextSet = true end
       rows[#rows + 1] = row
     end
-    -- 목록에 없는데 잡은 보스 (안내서에 없는 이벤트 보스 등)
+    -- 목록에 없는데 잡은 보스 (표에 없는 이벤트 보스 등)
     for _, k in ipairs(run.bosses or {}) do
-      local found = false
-      for _, row in ipairs(rows) do if row.kill == k then found = true; break end end
-      if not found then table.insert(rows, 1, { b = { name = k.name }, kill = k }) end
+      if not used[k] then table.insert(rows, 1, { b = { name = k.name, npcs = k.npcs }, kill = k }) end
     end
   else
-    for _, k in ipairs(run.bosses or {}) do rows[#rows + 1] = { b = { name = k.name }, kill = k } end
+    for _, k in ipairs(run.bosses or {}) do rows[#rows + 1] = { b = { name = k.name, npcs = k.npcs }, kill = k } end
   end
   local nk = 0
   for _, row in ipairs(rows) do if row.kill then nk = nk + 1 end end
 
   panel.title:SetText(run.name or "던전")
-  panel.count:SetText(list and string.format("보스 %d/%d%s", nk, #rows, src == "learned" and "*" or "") or (nk > 0 and ("보스 " .. nk) or ""))
+  -- * = 지난 판에서 배운 목록 · ? = 날개를 아직 모름 (날개 보스를 대상으로 잡거나 이름표가 보이면 맞춤)
+  local mark = (src == "learned" and "*") or (src == "wing?" and "?") or ""
+  panel.count:SetText(list and string.format("보스 %d/%d%s", nk, #rows, mark) or (nk > 0 and ("보스 " .. nk) or ""))
 
-  local used, nextFree = sample and 1 or nil, sample and 2760 or nil
-  if not sample then used, nextFree = self:HourUsage() end
+  local usedN, nextFree = sample and 1 or nil, sample and 2760 or nil
+  if not sample then usedN, nextFree = self:HourUsage() end
   for i, t in ipairs(panel.pips) do
-    if i <= used then t:SetColorTexture(used >= HOUR_LIMIT and 1 or ar, used >= HOUR_LIMIT and .35 or ag, used >= HOUR_LIMIT and .35 or ab, .95)
+    if i <= usedN then t:SetColorTexture(usedN >= HOUR_LIMIT and 1 or ar, usedN >= HOUR_LIMIT and .35 or ag, usedN >= HOUR_LIMIT and .35 or ab, .95)
     else t:SetColorTexture(1, 1, 1, .12) end
   end
-  local hourTxt = string.format("이번 시간 인스턴스 %d/%d", used, HOUR_LIMIT)
+  local hourTxt = string.format("이번 시간 인스턴스 %d/%d", usedN, HOUR_LIMIT)
   if nextFree and nextFree > 0 then hourTxt = hourTxt .. string.format(" · 다음 칸 %d분 뒤", math.ceil(nextFree / 60)) end
   panel.hour:SetText(hourTxt)
 
@@ -544,6 +770,7 @@ function DR:PaintPanel()
     if not r then r = makeRow(panel, i); panel.rows[i] = r end
     r:ClearAllPoints(); r:SetPoint("TOPLEFT", 10, y)
     r.bossName = row.b.name
+    r.bossNpcs = row.b.npcs
     setPortrait(r, row.b)
     r.name:SetText(row.b.name or "?")
     if row.kill then
@@ -624,6 +851,28 @@ function DR:ClearHistory()
 end
 
 -- ── 이벤트 ──
+DR.encNpcs = {}   -- 전투 ID → 그 전투의 보스 NPC (boss1~5 에서 읽음)
+function DR:BossUnitNpcs()
+  local t = {}
+  for i = 1, 5 do
+    local n = unitNpc("boss" .. i)
+    if n then t[#t + 1] = n end
+  end
+  return t
+end
+
+-- /nt 던전 : 지금 던전의 보스 목록을 어디서 읽었는지 · 날개 · 이름 (문제 알릴 때 보기)
+function DR:Slash()
+  local run = self:Current()
+  if not run then NT:Print("던전 기록: 지금 기록 중인 판이 없어요. 파티 던전에 들어가서 다시 해 보세요."); return end
+  local list, src = self:BossList(run)
+  local label = ({ ej = "모험 안내서", lfg = "파티 찾기", data = "니니툴 보스 표", ["wing?"] = "니니툴 보스 표 (날개 모름)", learned = "지난 판에서 배운 순서" })[src or ""] or "없음"
+  NT:Print(string.format("던전 기록: %s · 지도 %s · 파티찾기 %s · 날개 %s · 목록 %s (%d)", tostring(run.name), tostring(run.instanceID),
+    tostring((run.lfg and run.lfg ~= 0) and run.lfg or "-"), tostring(run.wing or "-"), label, list and #list or 0))
+  for i, b in ipairs(list or {}) do
+    NT:Print(string.format("  %d. %s%s%s", i, tostring(b.name), b.en and b.en ~= b.name and (" (" .. b.en .. ")") or "", b.npc and (" #" .. b.npc) or ""))
+  end
+end
 local resetPattern
 local function isResetMessage(msg)
   if type(msg) ~= "string" then return false end
@@ -639,7 +888,7 @@ local proxy = NT.EventDispatcher and NT.EventDispatcher.CreateProxy and NT.Event
   or CreateFrame("Frame")
 for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_MONEY",
   "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_DEAD", "ENCOUNTER_END", "CHAT_MSG_SYSTEM",
-  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT" }) do
+  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
   pcall(proxy.RegisterEvent, proxy, ev)
 end
 proxy:SetScript("OnEvent", function(_, event, ...)
@@ -659,14 +908,24 @@ proxy:SetScript("OnEvent", function(_, event, ...)
     local run = DR:Current()
     if run and not run.left then run.deaths = (run.deaths or 0) + 1 end
   elseif event == "ENCOUNTER_START" then
-    if DR:Inside() then DR:CapturePortrait("boss1"); DR:CapturePortrait("target") end
+    if DR:Inside() then
+      local encounterID = ...
+      local npcs = DR:BossUnitNpcs()
+      if encounterID and #npcs > 0 then DR.encNpcs[encounterID] = npcs end
+      for i = 1, 5 do DR:SeeUnit("boss" .. i) end
+      DR:SeeUnit("target")
+    end
   elseif event == "PLAYER_TARGET_CHANGED" then
-    if DR:Inside() then DR:CapturePortrait("target") end
+    if DR:Inside() then DR:SeeUnit("target") end
   elseif event == "UPDATE_MOUSEOVER_UNIT" then
-    if DR:Inside() then DR:CapturePortrait("mouseover") end
+    if DR:Inside() then DR:SeeUnit("mouseover") end
+  elseif event == "NAME_PLATE_UNIT_ADDED" then
+    if DR:Inside() then local unit = ...; if type(unit) == "string" then DR:SeeUnit(unit) end end
   elseif event == "ENCOUNTER_END" then
     local encounterID, name, _, _, success = ...
-    DR:OnBoss(encounterID, name, success)
+    local npcs = (encounterID and DR.encNpcs[encounterID]) or DR:BossUnitNpcs()
+    if encounterID then DR.encNpcs[encounterID] = nil end
+    DR:OnBoss(encounterID, name, success, npcs)
   elseif event == "CHAT_MSG_SYSTEM" then
     local run = DR:Current()
     if run and run.left and isResetMessage((...)) then DR:Finish("reset") end

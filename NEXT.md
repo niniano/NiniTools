@@ -3,6 +3,14 @@
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
 ## 2.10.0 포에버 던전 기록 창 새 디자인 (12/06) — 게임에서 확인할 것: 모험 안내서 보스 목록 · 초상화가 나오는지
+- 보스 표 (12/06 · 사용자 「목록 다 뜨게 해야지」): Modules/Combat/DungeonBossData.lua = tools/gen_dr_bosses.py 로 만듦
+  · 원본 CMaNGOS classic-db Full_DB (git clone --depth 1 https://github.com/cmangos/classic-db) · instance_dungeon_encounters(순서)
+    + instance_encounters(creditEntry = NPC) + creature_template(ModelId1) · 날개 나눔은 gen 스크립트의 WINGS
+  · Naowh 데이터는 안 씀 (all rights reserved) · Questie 도 라이선스가 애매해서 안 씀
+  · 게임 확인: 한글 이름이 툴팁(C_TooltipInfo.GetHyperlink unit:Creature-…)으로 읽히는지 · 수도원 날개가 이름 낱말로 정해지는지 ·
+    GetInstanceInfo 10번째(파티 찾기 ID) · GetLFGDungeonEncounterInfo 가 있는지 → /nt 던전
+  · 새 던전 9곳 표 넣기: 위키(warcraft.wiki.gg)에 보스 순서는 있음 (수몰 도시 · 크롤독 · 알카즈 · 사자왕 · 검은아귀) · NPC 번호는 보스 문서마다
+    (예: Blazeroar 255702) · wowhead 는 글이 비어 읽히지 않음
 
 ## 2.9.0 Navi ← 포에버 위크오라 v1.0.11 (12/03)
 - 사용자 「어두운 받침 원 · 반짝임 위치 · 파란 원 CircleGlow 60 · 원거리 링 70 · 감정표현 색 해 보자」

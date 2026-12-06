@@ -4034,6 +4034,11 @@ SlashCmdList.NINITOOLS=function(msg)
     NT:FontSlash(msg:match("^%S+%s*(.-)$") or "", rawMsg:match("^%S+%s*(.-)$") or "")
     return
   end
+  if msg=="dungeon" or msg=="던전" then
+    -- 2.10.0: 포에버 던전 기록 창의 보스 목록 확인
+    if NT.DungeonRun and type(NT.DungeonRun.Slash)=="function" then NT.DungeonRun:Slash() else NT:Print("던전 기록은 포에버에서만 있어요.") end
+    return
+  end
   if msg=="memo" or msg:match("^memo%s+") then
     -- 2.5.3: 공대 메모 캡처 (분석기용, 기본 꺼짐)
     if NT.NoteCapture and type(NT.NoteCapture.Slash)=="function" then
