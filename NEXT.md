@@ -6,8 +6,8 @@
 - Ninjarobot S2 표와 대조: 주문 ID · 영어 이름으로 찾은 규칙 140여 개 중 6곳만 고침 (CHANGELOG_2.10.1)
 - 못 맞춘 것: 이름 없는 보스 바인딩 70여 줄 (Naowh 시전 ID ≠ 표의 피해 ID) → 그대로 둠
   · 맞추려면 게임/로그에서 시전 ID ↔ 피해 ID 짝을 모아야 함 (GOLD tools/build_rogue_defensives.py --logs 가 레이드는 한국어 이름으로 별칭을 모음)
-- 울라텍(3492)은 레이드 기본 줄이 없음 · 표에서 교란이 통하는 큰 광역(괴저 증기 · 구속된 자의 격노 등)을 넣을지 사용자와 정하기
-  (BigWigs 시전 ID 를 알아야 함)
+- 울라텍 · 똬리 레이드 줄은 BigWigs(GitHub BigWigsMods/BigWigs · TheVenomousAbyss/Ulatek.lua · CoiledAltar.lua)의 타이머 번호로 넣음
+  · 게임 확인: Raid Bosses → 울라텍에 6줄이 보이는지 · 심장 시작 때 「교란」 한 번 · 송곳니 때 「그망」
 
 ## 2.10.0 포에버 던전 기록 창 새 디자인 (12/06) — 게임에서 확인할 것: 모험 안내서 보스 목록 · 초상화가 나오는지
 - 12/06 울다만 테스트: 초상화 SetTexCoord(가림) 오류 · 한글 이름 툴팁 못 읽음 → 사용자 「초상화 · 킬 타임 없애자」 (줄 = ✓/점 + 이름)

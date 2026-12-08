@@ -50,19 +50,31 @@ local ROGUE_RAID_PROFILE_DEFAULTS = {
         [1289192] = { enabled = true, mode = "defensive", preset = "p1" }, -- 부식의 폭우
         [1290516] = { enabled = true, mode = "defensive", preset = "p1" }, -- 걸신들린 탐식
     },
-    [3429] = { -- 똬리의 제단
-        [1283489] = { enabled = true, mode = "defensive", preset = "p1" }, -- 단두대
-        [1299266] = { enabled = true, mode = "defensive", preset = "p4" }, -- 냉혹한 단두대 (UI Add Ability row) · 2.10.1: 교란 > 그망 (3페 단두대는 그망도 통함)
+    [3429] = { -- 똬리의 제단 (2.10.1: 그망은 단두대 소킹용으로 아낌 → 나머지는 교란만)
+        [1283489] = { enabled = true, mode = "defensive", preset = "p1" }, -- 단두대 (1·2페 · 물리라 그망 안 통함 → 교란)
+        [1299266] = { enabled = true, mode = "defensive", preset = "p2" }, -- 냉혹한 단두대 (UI Add Ability row) · 2.10.1: 그망 (3페 · 그망으로 면역)
+        [1299960] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유독한 폭우
+        [1282487] = { enabled = true, mode = "defensive", preset = "p1" }, -- 똬리의 제단의 송곳니
+        [1286895] = { enabled = true, mode = "defensive", preset = "p1" }, -- 그림자폭탄 (표: 추정)
+    },
+    [3492] = { -- 울라텍 (2.10.1 · BigWigs 타이머 번호 · 그망은 움켜쥐는 송곳니용으로 아낌)
+        [1286860] = { enabled = true, mode = "defensive", preset = "p1" }, -- 구속된 자의 격노 (심장 · 시전 바)
+        [1296301] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유해한 난타 (꼬리 휩쓸기)
+        [1300530] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유령의 똬리 (바닥 밟기)
+        [1302982] = { enabled = true, mode = "defensive", preset = "p1" }, -- 악성 타액
+        [1301510] = { enabled = true, mode = "defensive", preset = "p1" }, -- 사냥감 포위 (발판 무너짐)
+        [1301117] = { enabled = true, mode = "defensive", preset = "p2" }, -- 움켜쥐는 송곳니 (그망 · 디버프는 안 지워짐)
     },
 }
 local ROGUE_RAID_PROFILE_SEED_VERSION = 3
 
 -- 2.10.1: 이미 심어 둔 레이드 줄 중 옛 기본값 그대로인 것만 고침 (사용자가 바꾼 줄은 건드리지 않음).
 -- 근거: Ninjarobot 「What is feint? Rogue defensives - MIDnight S2」 표.
+-- 새로 넣은 줄(울라텍 · 똬리 추가분)은 심기 판이 올라가면 SeedRaidProfileOnce 가 빈 자리에만 넣는다.
 local ROGUE_RAID_PROFILE_FIXES = {
     { enc = 3497, spell = 1296092, from = { enabled = true, preset = "p1" }, to = { enabled = false } }, -- 강력한 후려치기: 아무것도 안 통함
     { enc = 3455, spell = 1282525, from = { enabled = true, preset = "p1" }, to = { preset = "p4" } },   -- 악성 촉매: 교란 > 그망
-    { enc = 3429, spell = 1299266, from = { enabled = true, preset = "p1" }, to = { preset = "p4" } },   -- 냉혹한 단두대: 교란 > 그망
+    { enc = 3429, spell = 1299266, from = { enabled = true, preset = "p1" }, to = { preset = "p2" } },   -- 냉혹한 단두대: 그망 (3페 · 면역)
 }
 
 
