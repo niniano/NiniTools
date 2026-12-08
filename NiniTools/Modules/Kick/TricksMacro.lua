@@ -1,4 +1,5 @@
--- NiniTools 2.11.0: 속임수 거래(속거) 매크로 자동 생성 · 본섭 도적 전용 (NiniTools.toc 에만)
+-- NiniTools 2.11.0: 속임수 거래(속거 · 도적) / 눈속임(사냥꾼) 매크로 자동 생성 · 본섭 전용 (NiniTools.toc 에만)
+--   도적 = NiniTricks (속임수 거래) · 사냥꾼 = NiniMisdirect (눈속임 · 탱커 · 대상이 없으면 소환수)
 --   우선순위: 마우스오버(아군) → 탱커 → 지금 대상(아군)
 --   탱커 고르기: 파티 = 파티 탱커
 --     레이드 = ① 내 파티(같은 소그룹) 탱커 → ② 같은 편 파티 탱커 (공대 나누기: 12·34 = 앞뒤 절반 / 13·24 = 홀짝)
@@ -13,11 +14,20 @@ NT = NT or _G.NiniTools
 local TM = {}
 NT.TricksMacro = TM
 
-local SPELL_ID = 57934
-local FALLBACK_NAME = "속임수 거래"
-local MACRO_NAME = "NiniTricks"
-TM.MACRO_NAME = MACRO_NAME
-TM.SPELL_ID = SPELL_ID
+local CLASS_DEF = {
+  ROGUE = { spell = 57934, name = "속임수 거래", macro = "NiniTricks", label = "속임수 거래" },
+  HUNTER = { spell = 34477, name = "눈속임", macro = "NiniMisdirect", label = "눈속임", pet = true },
+}
+TM.CLASS_DEF = CLASS_DEF
+
+local function playerClass()
+  local ok, _, file = pcall(UnitClass, "player")
+  return ok and file or nil
+end
+
+local function classDef() return CLASS_DEF[playerClass() or ""] end
+TM.ClassDef = classDef
+function TM:MacroName() local d = classDef(); return d and d.macro or "NiniTricks" end
 
 local pending, lastTargetKey, lastResult = false, nil, nil
 TM.state = { target = nil, label = nil, where = nil, restricted = false }
@@ -45,12 +55,10 @@ local function plain(v)
   return v
 end
 
-local function isRogue()
-  local ok, _, file = pcall(UnitClass, "player")
-  return ok and file == "ROGUE"
-end
+local function supported() return classDef() ~= nil end
 
 local function knowsSpell()
+  local SPELL_ID = classDef().spell
   if C_SpellBook and type(C_SpellBook.IsSpellKnown) == "function" then
     local ok, known = pcall(C_SpellBook.IsSpellKnown, SPELL_ID)
     if ok and known ~= nil and not isSecret(known) then return known and true or false end
@@ -59,17 +67,19 @@ local function knowsSpell()
     local ok, known = pcall(IsPlayerSpell, SPELL_ID)
     if ok and not isSecret(known) then return known and true or false end
   end
-  return true -- 확인 못 하면 도적이면 있다고 봄
+  return true -- 확인 못 하면 있다고 봄
 end
 
 local function spellNameAndIcon()
+  local def = classDef() or CLASS_DEF.ROGUE
+  local SPELL_ID, FALLBACK_NAME = def.spell, def.name
   local name, icon
   if C_Spell and type(C_Spell.GetSpellInfo) == "function" then
     local ok, info = pcall(C_Spell.GetSpellInfo, SPELL_ID)
     if ok and type(info) == "table" then name, icon = plain(info.name), plain(info.iconID) end
   end
   if not name or name == "" then name = FALLBACK_NAME end
-  return name, icon or 236283
+  return name, icon or 134400
 end
 
 -- 매크로에 넣을 대상 이름: 다른 서버면 이름-서버. 이름이 비밀값이면 유닛 토큰
@@ -166,6 +176,8 @@ function TM:Body(target)
   if self:GetDB().mouseover ~= false then conds = conds .. "[@mouseover,help,nodead]" end
   if target then conds = conds .. "[@" .. target .. ",help,nodead]" end
   conds = conds .. "[help,nodead]"
+  local def = classDef()
+  if def and def.pet then conds = conds .. "[@pet,exists,nodead]" end -- 사냥꾼: 아무도 없으면 소환수
   return "#showtooltip " .. spell .. "\n/cast " .. conds .. " " .. spell
 end
 
@@ -186,9 +198,10 @@ local function findCharacterMacro(name)
   end
   return 0
 end
-TM.FindMacro = function() return findCharacterMacro(MACRO_NAME) end
+TM.FindMacro = function() return findCharacterMacro(TM:MacroName()) end
 
 local function ensure(body)
+  local MACRO_NAME = TM:MacroName()
   local icon = "INV_MISC_QUESTIONMARK" -- #showtooltip 이 속임수 거래 아이콘을 보여 줌
   local index = findCharacterMacro(MACRO_NAME)
   if index > 0 then
@@ -216,8 +229,8 @@ TM.SPLIT_TEXT = { half = "12 · 34 (앞뒤 절반)", parity = "13 · 24 (홀짝)
 function TM:Update(silent)
   local db = self:GetDB()
   if db.enabled == false then lastResult = "꺼짐"; return false, lastResult end
-  if not isRogue() then lastResult = "도적만 씀"; return false, lastResult end
-  if not knowsSpell() then lastResult = "속임수 거래를 아직 안 배움"; return false, lastResult end
+  if not supported() then lastResult = "도적 · 사냥꾼만 씀"; return false, lastResult end
+  if not knowsSpell() then lastResult = classDef().label .. "을(를) 아직 안 배움"; return false, lastResult end
   if type(CreateMacro) ~= "function" or type(EditMacro) ~= "function" then lastResult = "매크로 API 없음"; return false, lastResult end
   if InCombatLockdown() then pending = true; lastResult = "전투 중 · 끝나면 갱신"; return false, lastResult end
 
@@ -237,11 +250,11 @@ function TM:Update(silent)
   local r, err = ensure(self:Body(target))
   if not r then
     lastResult = "만들기 실패 · " .. tostring(err)
-    if not silent then NT:Print("속거 매크로 " .. lastResult) end
+    if not silent then NT:Print(self:MacroName() .. " 매크로 " .. lastResult) end
     return false, lastResult
   end
   if r == "created" then
-    NT:Print(MACRO_NAME .. " 매크로를 만들었어요 · /m → 캐릭터 전용 탭에서 단축바로 끌어 놓거나, 니니툴 창의 「단축바에 놓기」 를 누르세요.")
+    NT:Print(self:MacroName() .. " 매크로를 만들었어요 · /m → 캐릭터 전용 탭에서 단축바로 끌어 놓거나, 니니툴 창의 「단축바에 놓기」 를 누르세요.")
   end
   local key = tostring(target)
   if key ~= lastTargetKey then
@@ -249,11 +262,11 @@ function TM:Update(silent)
     if db.announce ~= false and target and IsInGroup() then
       local where_ = WHERE_TEXT[where] or "탱커"
       if sub and IsInRaid() then where_ = string.format("%d파티 · %s", sub, where_) end
-      NT:Print(string.format("속거 대상 → %s (%s)", label or target, where_))
+      NT:Print(string.format("%s 대상 → %s (%s)", classDef().label, label or target, where_))
     end
   end
   lastResult = target and ((label or target) .. " · " .. ((sub and IsInRaid()) and (sub .. "파티 · ") or "") .. (WHERE_TEXT[where] or "탱커")) or (IsInGroup() and "탱커 없음 · 마우스오버 · 대상만" or "파티 없음 · 마우스오버 · 대상만")
-  if not silent and r == "same" then NT:Print("속거 매크로가 이미 최신이에요 · " .. lastResult) end
+  if not silent and r == "same" then NT:Print(self:MacroName() .. " 매크로가 이미 최신이에요 · " .. lastResult) end
   return true, lastResult
 end
 
@@ -284,12 +297,13 @@ end
 -- 커서에 매크로를 들려 줌 → 사용자가 단축바 칸을 클릭해서 놓음
 function TM:PickUp()
   if InCombatLockdown() then NT:Print("전투 중에는 단축바에 놓을 수 없어요."); return false end
+  local MACRO_NAME = self:MacroName()
   local index = findCharacterMacro(MACRO_NAME)
   if index <= 0 then self:Update(true); index = findCharacterMacro(MACRO_NAME) end
-  if index <= 0 then NT:Print("속거 매크로가 없어요 · " .. tostring(lastResult or "")); return false end
+  if index <= 0 then NT:Print(MACRO_NAME .. " 매크로가 없어요 · " .. tostring(lastResult or "")); return false end
   if type(PickupMacro) == "function" then
     pcall(PickupMacro, index)
-    NT:Print("속거 매크로를 집었어요 · 단축바 칸을 클릭해서 놓으세요.")
+    NT:Print(MACRO_NAME .. " 매크로를 집었어요 · 단축바 칸을 클릭해서 놓으세요.")
     return true
   end
   return false
@@ -298,7 +312,8 @@ end
 function TM:Status()
   local db = self:GetDB()
   if db.enabled == false then return "OFF" end
-  if not isRogue() then return "도적만 씀" end
+  if not supported() then return "도적 · 사냥꾼만 씀" end
+  local MACRO_NAME = self:MacroName()
   local has = findCharacterMacro(MACRO_NAME) > 0
   return (has and (MACRO_NAME .. " 있음") or (MACRO_NAME .. " 없음")) .. " · " .. tostring(lastResult or "대기")
 end
@@ -316,13 +331,13 @@ for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPD
   proxy:RegisterEvent(ev)
 end
 proxy:SetScript("OnEvent", function(_, event)
-  if not isRogue() then return end
+  if not supported() then return end
   if event == "PLAYER_REGEN_ENABLED" then
     if pending then schedule(0.5) end
   elseif event == "PLAYER_LOGIN" then
     schedule(3) -- 매크로 목록이 준비될 시간
   elseif event == "SPELLS_CHANGED" then
-    if findCharacterMacro(MACRO_NAME) <= 0 then schedule(2) end
+    if findCharacterMacro(TM:MacroName()) <= 0 then schedule(2) end
   else
     schedule(event == "READY_CHECK" and 0.1 or 0.5)
   end

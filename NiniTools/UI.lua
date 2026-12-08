@@ -1477,7 +1477,7 @@ local SEARCH_KEYWORDS={
   greet="안녕하세요 인사 파티",
   lfgw="파티 찾기 귓 귓속말 자리 있나요 LFG 파티장",
   fmacro="주시 차단 매크로 징표 focus",
-  tricks="속임수 거래 속거 탱커 매크로 마우스오버 도적 tricks",
+  tricks="속임수 거래 속거 눈속임 사냥꾼 냥꾼 탱커 매크로 마우스오버 도적 tricks misdirection",
   bubble="말풍선 채팅 글자",
   finder="던전 찾기 LFG 참가 신청",
   minimap="미니맵 버튼 아이콘",
@@ -3575,10 +3575,10 @@ function UI:BuildQOL()
     p.fmacStatus:SetPoint("LEFT",p.fmacMake,"RIGHT",12,0); p.fmacStatus:SetPoint("RIGHT",-22,0); p.fmacStatus:SetJustifyH("LEFT")
   end
 
-  -- 2.11.0: 본섭 도적 속임수 거래(속거) 매크로 · 마우스오버 → 탱커(파티 / 레이드는 내 파티 탱커) → 대상
+  -- 2.11.0: 본섭 속임수 거래(도적 · NiniTricks) / 눈속임(사냥꾼 · NiniMisdirect) 매크로 · 마우스오버 → 탱커 → 대상
   local TMM=NT.TricksMacro
-  local tricks=self:AccordionSection(p,"tricks","속임수 거래 매크로","NiniTricks · 마우스오버(아군) → 탱커 → 대상 순서 · 레이드는 내 파티 → 같은 편 파티 탱커",236,false)
-  tricks.forceHidden=not TMM
+  local tricks=self:AccordionSection(p,"tricks","속임수 거래 · 눈속임 매크로","도적 NiniTricks · 사냥꾼 NiniMisdirect · 마우스오버(아군) → 탱커 → 대상 · 레이드는 내 파티 → 같은 편 파티 탱커",236,false)
+  tricks.forceHidden=not (TMM and TMM.ClassDef())
   if TMM then
     p.tricksRow=self:Toggle(tricks.body,"매크로 자동 생성 · 탱커 바뀌면 갱신","enabled",function() return TMM:GetDB() end,function(v) TMM:SetEnabled(v); UI:RefreshVisiblePage() end,-12)
     p.tricksMouse=self:Toggle(tricks.body,"마우스오버한 아군에게 먼저","mouseover",function() return TMM:GetDB() end,function(v) TMM:SetMouseover(v); UI:RefreshVisiblePage() end,-50)
