@@ -39,10 +39,11 @@ local ROGUE_RAID_PROFILE_DEFAULTS = {
         [1288232] = { enabled = true, mode = "defensive", preset = "p1" }, -- 불안정한 독기
     },
     [3497] = { -- 길 잃은 탐험가
-        [1296092] = { enabled = true, mode = "defensive", preset = "p1" }, -- 강력한 후려치기
+        -- 2.10.1: Ninjarobot S2 표 — 강력한 후려치기(Mighty Thud)는 교란 · 그망 · 회피 모두 안 통함 → 기본 끔
+        [1296092] = { enabled = false, mode = "defensive", preset = "p1" }, -- 강력한 후려치기
     },
     [3455] = { -- 악성의 바쉬니크
-        [1282525] = { enabled = true, mode = "defensive", preset = "p1" }, -- 악성 촉매
+        [1282525] = { enabled = true, mode = "defensive", preset = "p4" }, -- 악성 촉매 (2.10.1: 교란 쿨이면 그망 · 표에서 둘 다 통함)
         [1282117] = { enabled = true, mode = "defensive", preset = "p1" }, -- 적응성 감염
     },
     [3421] = { -- 쌍둥이 송곳니
@@ -51,10 +52,18 @@ local ROGUE_RAID_PROFILE_DEFAULTS = {
     },
     [3429] = { -- 똬리의 제단
         [1283489] = { enabled = true, mode = "defensive", preset = "p1" }, -- 단두대
-        [1299266] = { enabled = true, mode = "defensive", preset = "p1" }, -- 냉혹한 단두대 (UI Add Ability row)
+        [1299266] = { enabled = true, mode = "defensive", preset = "p4" }, -- 냉혹한 단두대 (UI Add Ability row) · 2.10.1: 교란 > 그망 (3페 단두대는 그망도 통함)
     },
 }
-local ROGUE_RAID_PROFILE_SEED_VERSION = 2
+local ROGUE_RAID_PROFILE_SEED_VERSION = 3
+
+-- 2.10.1: 이미 심어 둔 레이드 줄 중 옛 기본값 그대로인 것만 고침 (사용자가 바꾼 줄은 건드리지 않음).
+-- 근거: Ninjarobot 「What is feint? Rogue defensives - MIDnight S2」 표.
+local ROGUE_RAID_PROFILE_FIXES = {
+    { enc = 3497, spell = 1296092, from = { enabled = true, preset = "p1" }, to = { enabled = false } }, -- 강력한 후려치기: 아무것도 안 통함
+    { enc = 3455, spell = 1282525, from = { enabled = true, preset = "p1" }, to = { preset = "p4" } },   -- 악성 촉매: 교란 > 그망
+    { enc = 3429, spell = 1299266, from = { enabled = true, preset = "p1" }, to = { preset = "p4" } },   -- 냉혹한 단두대: 교란 > 그망
+}
 
 
 -- Naowh EXBoss profile: curated generic AoE set.  When EXBoss is present it already
@@ -901,7 +910,7 @@ local ROGUE_DATA = {
             nini_2923_1299145 = {
                 name = "Aegyra the Unyielding: Aftershock",
                 enabled = true,
-                preset = "p2",
+                preset = "p1",
                 trigger = {
                     type = "exboss",
                     spellID = 1299145,
@@ -1673,7 +1682,7 @@ local ROGUE_DATA = {
             nini_2923_1299145 = {
                 name = "Aegyra the Unyielding: Aftershock",
                 enabled = true,
-                preset = "p2",
+                preset = "p1",
                 trigger = {
                     type = "exboss",
                     spellID = 1299145,
@@ -2445,7 +2454,7 @@ local ROGUE_DATA = {
             nini_2923_1299145 = {
                 name = "Aegyra the Unyielding: Aftershock",
                 enabled = true,
-                preset = "p2",
+                preset = "p1",
                 trigger = {
                     type = "exboss",
                     spellID = 1299145,
@@ -5307,7 +5316,7 @@ local ROGUE_DATA = {
                 [1219631] = {
                     enabled = true,
                     mode = "defensive",
-                    preset = "p4",
+                    preset = "p1",
                 },
             },
             ["3103"] = {
@@ -5450,7 +5459,7 @@ local ROGUE_DATA = {
                     preset = "p2",
                 },
                 [381862] = {
-                    enabled = true,
+                    enabled = false,
                     mode = "defensive",
                     preset = "p4",
                 },
@@ -5992,7 +6001,7 @@ local ROGUE_DATA = {
                 [1219631] = {
                     enabled = true,
                     mode = "defensive",
-                    preset = "p4",
+                    preset = "p1",
                 },
             },
             ["3103"] = {
@@ -6135,7 +6144,7 @@ local ROGUE_DATA = {
                     preset = "p2",
                 },
                 [381862] = {
-                    enabled = true,
+                    enabled = false,
                     mode = "defensive",
                     preset = "p4",
                 },
@@ -6677,7 +6686,7 @@ local ROGUE_DATA = {
                 [1219631] = {
                     enabled = true,
                     mode = "defensive",
-                    preset = "p4",
+                    preset = "p1",
                 },
             },
             ["3103"] = {
@@ -6820,7 +6829,7 @@ local ROGUE_DATA = {
                     preset = "p2",
                 },
                 [381862] = {
-                    enabled = true,
+                    enabled = false,
                     mode = "defensive",
                     preset = "p4",
                 },
@@ -7193,6 +7202,19 @@ local function MergeAbilityBindingsPreservingExtras(root, source)
 end
 
 
+local function ApplyRaidProfileFixes(root)
+    for _, specID in ipairs({259, 260, 261}) do
+        local specRows = root.abilityBindings[tostring(specID)]
+        for _, fix in ipairs(ROGUE_RAID_PROFILE_FIXES) do
+            local encRows = type(specRows) == "table" and specRows[tostring(fix.enc)] or nil
+            local row = type(encRows) == "table" and encRows[fix.spell] or nil
+            if type(row) == "table" and row.enabled == fix.from.enabled and row.preset == fix.from.preset then
+                for key, value in pairs(fix.to) do row[key] = value end
+            end
+        end
+    end
+end
+
 local function SeedRaidProfileOnce(root)
     if type(root) ~= "table" then return end
     local current = tonumber(root.niniRaidProfileSeedVersion) or 0
@@ -7218,6 +7240,9 @@ local function SeedRaidProfileOnce(root)
             if root.bossPreset[bossKey] == nil then root.bossPreset[bossKey] = "p1" end
         end
     end
+
+    -- 2.10.1: 예전 판(심기 2)에서 심어 둔 줄 고치기 · 새로 심는 줄은 위에서 이미 새 기본값
+    if current >= 1 then ApplyRaidProfileFixes(root) end
 
     root.niniRaidProfileSeedVersion = ROGUE_RAID_PROFILE_SEED_VERSION
 end

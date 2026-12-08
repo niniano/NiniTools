@@ -6,6 +6,14 @@ local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
 
 local NEWS = {
+  { version = "2.10.1", flavor = "retail", cards = {
+    { title = "생존기 알림을 새 표로 다시 맞춤", lines = {
+      "도적 생존기 알림(Naowh Smart Reminders 니니 프로필)을 Ninjarobot 의 S2 생존기 표와 하나씩 맞춰 봤습니다. 대부분 그대로 맞고 6곳을 고쳤습니다.",
+      "레이드: 길 잃은 탐험가 「강력한 후려치기」는 교란 · 그망 · 회피 모두 안 통해서 알림을 끕니다. 악성 촉매 · 냉혹한 단두대는 「교란 → 쿨이면 그망」 으로 바꿉니다.",
+      "쐐기: Voidscar Arena 에기라의 Aftershock 은 그망이 안 통해 교란으로, Murder Row 의 Fel-Infused Freight 는 교란만, 루비 생명의 웅덩이 Inferno Spit 은 통하는 생존기가 없어 끕니다.",
+      "레이드 줄은 예전 기본값 그대로인 것만 바꿉니다. 직접 바꿔 둔 줄은 그대로 둡니다.",
+    } },
+  } },
   { version = "2.10.0", flavor = "forever", cards = {
     { title = "파티 찾기 「귓」 버튼", lines = {
       "파티 찾기 창에서 파티를 고르고 「귓」 을 누르면 파티장에게 한글 귓속말을 보냅니다. 누를 때만 보냅니다.",
