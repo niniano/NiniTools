@@ -3586,7 +3586,7 @@ function UI:BuildQOL()
     p.tricksSplit=self:AdjustRow(tricks.body,"공대 나누기 (내 파티에 탱커 없을 때)",-126,function()
       return TMM.SPLIT_TEXT[TMM:GetDB().split] or "12 · 34"
     end,function() TMM:CycleSplit(); UI:RefreshVisiblePage() end)
-    p.tricksMake=self:Button(tricks.body,"지금 갱신",100,26,function() TMM:Update(false); UI:RefreshVisiblePage() end)
+    p.tricksMake=self:Button(tricks.body,"지금 갱신",100,26,function() TMM:Update(false,true); UI:RefreshVisiblePage() end)
     p.tricksMake:SetPoint("BOTTOMLEFT",22,12)
     p.tricksPick=self:Button(tricks.body,"단축바에 놓기",116,26,function() TMM:PickUp(); UI:RefreshVisiblePage() end)
     p.tricksPick:SetPoint("LEFT",p.tricksMake,"RIGHT",8,0)
@@ -3771,7 +3771,7 @@ function UI:BuildQOL()
       setControlEnabled(self.tricksMouse,on); setControlEnabled(self.tricksAnnounce,on); setControlEnabled(self.tricksSplit,on)
       tricks:SetEnabledState(on)
       local st=TMM.state
-      if on and st.userEdited then tricks:SetState("직접 고침 · 자동 갱신 멈춤","warn")
+      if on and st.userEdited then tricks:SetState("자동 갱신 멈춤 · 지금 갱신으로 교체","warn")
       else tricks:SetState(on and (st.label or "ON") or "OFF",on and "accent" or "warn") end
     end
     if USM and self.uiscaleRow then

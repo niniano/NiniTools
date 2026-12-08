@@ -197,12 +197,11 @@ local function findCharacterMacro(name)
 end
 TM.FindMacro = function() return findCharacterMacro(TM:MacroName()) end
 
--- 니니툴이 쓴 매크로인지: 마지막으로 쓴 본문(db.written[이름])과 같으면 니니툴 것.
--- 기록이 없으면(예전 판에서 만든 것) 니니툴 형식(/cast … [help,nodead] …)이면 니니툴 것으로 봄.
+-- 니니툴이 쓴 매크로인지: 마지막으로 쓴 본문(db.written[이름])과 같을 때만 니니툴 것.
+-- 쓴 기록이 없는 같은 이름 매크로(직접 만든 것 · 기록 전 시험판에서 만든 것)는 자동으로 안 고치고 「지금 갱신」 으로만 바꿈.
 local function ownedByNini(name, oldBody)
   local written = TM:GetDB().written
-  if type(written) == "table" and written[name] then return written[name] == oldBody end
-  return type(oldBody) == "string" and oldBody:find("[help,nodead]", 1, true) ~= nil
+  return type(written) == "table" and written[name] ~= nil and written[name] == oldBody
 end
 
 -- force = 「지금 갱신」 버튼: 직접 고친 매크로도 니니툴 내용으로 되돌림
@@ -215,8 +214,15 @@ local function ensure(body, force)
   if index > 0 then
     local ok, _, _, oldBody = pcall(GetMacroInfo, index)
     oldBody = ok and plain(oldBody) or nil
-    if oldBody == body then db.written[MACRO_NAME] = body; return "same" end
-    if not force and oldBody and not ownedByNini(MACRO_NAME, oldBody) then return nil, "userEdited" end
+    if oldBody and oldBody == body then db.written[MACRO_NAME] = body; return "same" end
+    if not force then
+      -- 본문을 못 읽으면 덮어쓰지 않고 멈춤
+      if not oldBody then return nil, "unreadable" end
+      if not ownedByNini(MACRO_NAME, oldBody) then
+        local written = db.written[MACRO_NAME]
+        return nil, written and "userEdited" or "notOwned"
+      end
+    end
     local edited, err = pcall(EditMacro, index, MACRO_NAME, icon, body)
     if edited then db.written[MACRO_NAME] = body; return "edited" end
     return nil, tostring(err)
@@ -236,7 +242,8 @@ local WHERE_TEXT = {
 TM.SPLIT_TEXT = { half = "12 · 34 (앞뒤 절반)", parity = "13 · 24 (홀짝)" }
 
 -- 반환: 성공 여부, 안내 문구
-function TM:Update(silent)
+-- force = 「지금 갱신」 버튼에서만 true: 직접 고친 매크로 · 기록 없는 같은 이름 매크로도 니니툴 내용으로 바꿈
+function TM:Update(silent, force)
   local db = self:GetDB()
   if db.enabled == false then lastResult = "꺼짐"; return false, lastResult end
   if not supported() then lastResult = "도적 · 사냥꾼만 씀"; return false, lastResult end
@@ -264,10 +271,16 @@ function TM:Update(silent)
   self.state.target, self.state.label, self.state.where, self.state.sub = target, label, where, sub
   self.state.backup, self.state.backupLabel = backup, backupLabel
 
-  local r, err = ensure(self:Body(target, backup), not silent)
-  if r == nil and err == "userEdited" then
-    self.state.userEdited = true
-    lastResult = "직접 고친 매크로라 자동 갱신 멈춤 · 「지금 갱신」 을 누르면 니니툴 내용으로 되돌림"
+  local r, err = ensure(self:Body(target, backup), force and true or false)
+  local STOP = {
+    userEdited = "직접 고친 매크로라 자동 갱신 멈춤 · 「지금 갱신」 을 누르면 니니툴 내용으로 되돌림",
+    notOwned = "니니툴이 만든 기록이 없는 같은 이름 매크로 · 「지금 갱신」 을 누르면 니니툴 것으로 바꿈",
+    unreadable = "매크로 내용을 못 읽어 갱신 멈춤 · 잠시 뒤 다시",
+  }
+  if r == nil and STOP[err] then
+    self.state.userEdited = (err ~= "unreadable")
+    lastResult = STOP[err]
+    if err == "unreadable" then pending = true end
     return false, lastResult
   end
   self.state.userEdited = false
@@ -297,7 +310,7 @@ end
 
 function TM:SetEnabled(flag)
   self:GetDB().enabled = flag and true or false
-  if flag then self:Update(false) end
+  if flag then self:Update(false, false) end -- 켜기만으로는 직접 고친 매크로를 덮어쓰지 않음
 end
 
 function TM:SetMouseover(flag)
