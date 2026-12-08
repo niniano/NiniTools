@@ -29,7 +29,7 @@ local function classDef() return CLASS_DEF[playerClass() or ""] end
 TM.ClassDef = classDef
 function TM:MacroName() local d = classDef(); return d and d.macro or "NiniTricks" end
 
-local pending, lastTargetKey, lastResult = false, nil, nil
+local pending, lastTargetKey, lastResult, retryTimer = false, nil, nil, nil
 TM.state = { target = nil, label = nil, where = nil, restricted = false }
 
 function TM:GetDB()
@@ -88,7 +88,8 @@ local function macroTarget(unit)
   name, realm = okN and plain(name) or nil, okN and plain(realm) or nil
   if not name or name == "" or name == UNKNOWNOBJECT then return unit, unit end
   local label = name
-  if realm and realm ~= "" then name = name .. "-" .. realm end
+  -- 매크로의 다른 서버 이름은 서버명에서 공백 · 하이픈을 뺀 형식 (GetNormalizedRealmName 과 같음)
+  if realm and realm ~= "" then realm = realm:gsub("[%s%-]", ""); if realm ~= "" then name = name .. "-" .. realm end end
   return name, label
 end
 
@@ -99,22 +100,25 @@ local function roleOf(unit)
   return role, false
 end
 
--- 반환: 대상(매크로용), 표시 이름, 어디("party" | "mygroup" | "othergroup"), 제한됨(비밀값)
+-- 반환: 대상(매크로용), 표시 이름, 어디, 제한됨(비밀값), 파티 번호, 예비 대상, 예비 표시 이름
+-- 예비 = 2순위 탱커. 전투 중엔 매크로를 못 고치니, 1순위가 죽으면 같은 매크로가 예비에게 걸리도록 미리 넣어 둠
 function TM:FindTank()
   if not IsInGroup() then return nil end
   if not IsInRaid() then
+    local found = {}
     for i = 1, GetNumSubgroupMembers() do
       local unit = "party" .. i
       local role, restricted = roleOf(unit)
       if restricted then return nil, nil, nil, true end
-      if role == "TANK" then
-        local target, label = macroTarget(unit)
-        return target, label, "party"
-      end
+      if role == "TANK" then found[#found + 1] = unit end
     end
-    return nil
+    if #found == 0 then return nil end
+    local target, label = macroTarget(found[1])
+    local backup, backupLabel
+    if found[2] then backup, backupLabel = macroTarget(found[2]) end
+    return target, label, "party", false, nil, backup, backupLabel
   end
-  -- 레이드
+  -- 레이드: ① 내 파티 → ② 같은 편 파티(가까운 번호) → ③ 방어 전담 → ④ 가까운 파티 번호 (같으면 앞 번호)
   local mySub, maxSub = nil, 1
   local rows = {}
   for i = 1, GetNumGroupMembers() do
@@ -140,41 +144,34 @@ function TM:FindTank()
     if split == "parity" then return g % 2 end
     return (g <= half) and 1 or 2
   end
-  local function pick(filter)
-    for _, row in ipairs(rows) do if filter(row) then return row end end
+  local TIER_WHERE = { "mygroup", "myside", "maintank", "nearest" }
+  for _, r in ipairs(rows) do
+    if mySub and r.sub == mySub then r.tier = 1
+    elseif mySub and r.sub and side(r.sub) == side(mySub) then r.tier = 2
+    elseif r.main then r.tier = 3
+    else r.tier = 4 end
+    r.dist = (r.sub and mySub) and math.abs(r.sub - mySub) or 99
   end
-  local chosen, where
-  if mySub then chosen = pick(function(r) return r.sub == mySub end); where = "mygroup" end
-  if not chosen and mySub then
-    -- 같은 편 안에서도 파티 번호가 가까운 탱커
-    local best
-    for _, r in ipairs(rows) do
-      if r.sub and side(r.sub) == side(mySub) then
-        if not best or math.abs(r.sub - mySub) < math.abs(best.sub - mySub)
-          or (math.abs(r.sub - mySub) == math.abs(best.sub - mySub) and r.sub < best.sub) then best = r end
-      end
-    end
-    chosen, where = best, "myside"
-  end
-  if not chosen then chosen, where = pick(function(r) return r.main end), "maintank" end
-  if not chosen then
-    local best
-    for _, r in ipairs(rows) do
-      local d = (r.sub and mySub) and math.abs(r.sub - mySub) or 99
-      local bd = best and ((best.sub and mySub) and math.abs(best.sub - mySub) or 99)
-      if not best or d < bd or (d == bd and (r.sub or 99) < (best.sub or 99)) then best = r end
-    end
-    chosen, where = best, "nearest"
-  end
-  local target, label = macroTarget(chosen.unit)
-  return target, label, where, false, chosen.sub
+  table.sort(rows, function(a, b)
+    if a.tier ~= b.tier then return a.tier < b.tier end
+    if a.tier == 3 then return a.order < b.order end -- 방어 전담이 여럿이면 명단 순서
+    if a.dist ~= b.dist then return a.dist < b.dist end
+    if (a.sub or 99) ~= (b.sub or 99) then return (a.sub or 99) < (b.sub or 99) end
+    return a.order < b.order
+  end)
+  local first, second = rows[1], rows[2]
+  local target, label = macroTarget(first.unit)
+  local backup, backupLabel
+  if second then backup, backupLabel = macroTarget(second.unit) end
+  return target, label, TIER_WHERE[first.tier], false, first.sub, backup, backupLabel
 end
 
-function TM:Body(target)
+function TM:Body(target, backup)
   local spell = spellNameAndIcon()
   local conds = ""
   if self:GetDB().mouseover ~= false then conds = conds .. "[@mouseover,help,nodead]" end
   if target then conds = conds .. "[@" .. target .. ",help,nodead]" end
+  if backup and backup ~= target then conds = conds .. "[@" .. backup .. ",help,nodead]" end
   conds = conds .. "[help,nodead]"
   local def = classDef()
   if def and def.pet then conds = conds .. "[@pet,exists,nodead]" end -- 사냥꾼: 아무도 없으면 소환수
@@ -200,22 +197,35 @@ local function findCharacterMacro(name)
 end
 TM.FindMacro = function() return findCharacterMacro(TM:MacroName()) end
 
-local function ensure(body)
+-- 니니툴이 쓴 매크로인지: 마지막으로 쓴 본문(db.written[이름])과 같으면 니니툴 것.
+-- 기록이 없으면(예전 판에서 만든 것) 니니툴 형식(/cast … [help,nodead] …)이면 니니툴 것으로 봄.
+local function ownedByNini(name, oldBody)
+  local written = TM:GetDB().written
+  if type(written) == "table" and written[name] then return written[name] == oldBody end
+  return type(oldBody) == "string" and oldBody:find("[help,nodead]", 1, true) ~= nil
+end
+
+-- force = 「지금 갱신」 버튼: 직접 고친 매크로도 니니툴 내용으로 되돌림
+local function ensure(body, force)
   local MACRO_NAME = TM:MacroName()
   local icon = "INV_MISC_QUESTIONMARK" -- #showtooltip 이 속임수 거래 아이콘을 보여 줌
+  local db = TM:GetDB()
+  db.written = type(db.written) == "table" and db.written or {}
   local index = findCharacterMacro(MACRO_NAME)
   if index > 0 then
     local ok, _, _, oldBody = pcall(GetMacroInfo, index)
-    if ok and plain(oldBody) == body then return "same" end
+    oldBody = ok and plain(oldBody) or nil
+    if oldBody == body then db.written[MACRO_NAME] = body; return "same" end
+    if not force and oldBody and not ownedByNini(MACRO_NAME, oldBody) then return nil, "userEdited" end
     local edited, err = pcall(EditMacro, index, MACRO_NAME, icon, body)
-    if edited then return "edited" end
+    if edited then db.written[MACRO_NAME] = body; return "edited" end
     return nil, tostring(err)
   end
   local _, charCount = counts()
   local charMax = tonumber(_G.MAX_CHARACTER_MACROS) or 18
   if charCount >= charMax then return nil, string.format("캐릭터 전용 매크로 칸이 가득 참 (%d/%d)", charCount, charMax) end
   local created, result = pcall(CreateMacro, MACRO_NAME, icon, body, true)
-  if created and tonumber(result) and result > 0 then return "created" end
+  if created and tonumber(result) and result > 0 then db.written[MACRO_NAME] = body; return "created" end
   return nil, tostring(result)
 end
 
@@ -234,20 +244,33 @@ function TM:Update(silent)
   if type(CreateMacro) ~= "function" or type(EditMacro) ~= "function" then lastResult = "매크로 API 없음"; return false, lastResult end
   if InCombatLockdown() then pending = true; lastResult = "전투 중 · 끝나면 갱신"; return false, lastResult end
 
-  local target, label, where, restricted, sub = self:FindTank()
+  local target, label, where, restricted, sub, backup, backupLabel = self:FindTank()
   if restricted then
-    -- 역할 정보가 잠긴 구간 (전투 · 보스 등) → 잠시 뒤 다시
+    -- 역할 정보가 잠긴 구간 (전투 · 보스 등) → 5초 뒤 다시 (재시도 타이머는 하나만)
     pending = true
     self.state.restricted = true
     lastResult = "지금은 역할 정보를 못 읽음 · 잠시 뒤 다시"
-    C_Timer.After(5, function() if pending and not InCombatLockdown() then TM:Update(true) end end)
+    if not retryTimer then
+      retryTimer = C_Timer.NewTimer(5, function()
+        retryTimer = nil
+        if pending and not InCombatLockdown() then TM:Update(true) end
+      end)
+    end
     return false, lastResult
   end
+  if retryTimer then retryTimer:Cancel(); retryTimer = nil end
   pending = false
   self.state.restricted = false
   self.state.target, self.state.label, self.state.where, self.state.sub = target, label, where, sub
+  self.state.backup, self.state.backupLabel = backup, backupLabel
 
-  local r, err = ensure(self:Body(target))
+  local r, err = ensure(self:Body(target, backup), not silent)
+  if r == nil and err == "userEdited" then
+    self.state.userEdited = true
+    lastResult = "직접 고친 매크로라 자동 갱신 멈춤 · 「지금 갱신」 을 누르면 니니툴 내용으로 되돌림"
+    return false, lastResult
+  end
+  self.state.userEdited = false
   if not r then
     lastResult = "만들기 실패 · " .. tostring(err)
     if not silent then NT:Print(self:MacroName() .. " 매크로 " .. lastResult) end
@@ -256,16 +279,18 @@ function TM:Update(silent)
   if r == "created" then
     NT:Print(self:MacroName() .. " 매크로를 만들었어요 · /m → 캐릭터 전용 탭에서 단축바로 끌어 놓거나, 니니툴 창의 「단축바에 놓기」 를 누르세요.")
   end
-  local key = tostring(target)
+  local key = tostring(target) .. "|" .. tostring(backup)
   if key ~= lastTargetKey then
     lastTargetKey = key
     if db.announce ~= false and target and IsInGroup() then
       local where_ = WHERE_TEXT[where] or "탱커"
       if sub and IsInRaid() then where_ = string.format("%d파티 · %s", sub, where_) end
-      NT:Print(string.format("%s 대상 → %s (%s)", classDef().label, label or target, where_))
+      local extra = backupLabel and (" · 예비 " .. backupLabel) or ""
+      NT:Print(string.format("%s 대상 → %s (%s)%s", classDef().label, label or target, where_, extra))
     end
   end
-  lastResult = target and ((label or target) .. " · " .. ((sub and IsInRaid()) and (sub .. "파티 · ") or "") .. (WHERE_TEXT[where] or "탱커")) or (IsInGroup() and "탱커 없음 · 마우스오버 · 대상만" or "파티 없음 · 마우스오버 · 대상만")
+  lastResult = target and ((label or target) .. " · " .. ((sub and IsInRaid()) and (sub .. "파티 · ") or "") .. (WHERE_TEXT[where] or "탱커")
+    .. (backupLabel and (" · 예비 " .. backupLabel) or "")) or (IsInGroup() and "탱커 없음 · 마우스오버 · 대상만" or "파티 없음 · 마우스오버 · 대상만")
   if not silent and r == "same" then NT:Print(self:MacroName() .. " 매크로가 이미 최신이에요 · " .. lastResult) end
   return true, lastResult
 end

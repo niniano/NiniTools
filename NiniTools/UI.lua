@@ -3771,7 +3771,8 @@ function UI:BuildQOL()
       setControlEnabled(self.tricksMouse,on); setControlEnabled(self.tricksAnnounce,on); setControlEnabled(self.tricksSplit,on)
       tricks:SetEnabledState(on)
       local st=TMM.state
-      tricks:SetState(on and (st.label or "ON") or "OFF",on and "accent" or "warn")
+      if on and st.userEdited then tricks:SetState("직접 고침 · 자동 갱신 멈춤","warn")
+      else tricks:SetState(on and (st.label or "ON") or "OFF",on and "accent" or "warn") end
     end
     if USM and self.uiscaleRow then
       self.uiscaleRow:Refresh()
