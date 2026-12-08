@@ -1,6 +1,8 @@
 -- NiniTools 2.11.0: 속임수 거래(속거) 매크로 자동 생성 · 본섭 도적 전용 (NiniTools.toc 에만)
 --   우선순위: 마우스오버(아군) → 탱커 → 지금 대상(아군)
---   탱커 고르기: 파티 = 파티 탱커 · 레이드 = 내 파티(같은 소그룹) 탱커 → 없으면 다른 파티 탱커
+--   탱커 고르기: 파티 = 파티 탱커
+--     레이드 = ① 내 파티(같은 소그룹) 탱커 → ② 같은 편 파티 탱커 (공대 나누기: 12·34 = 앞뒤 절반 / 13·24 = 홀짝)
+--              → ③ 방어 전담(메인 탱커) 지정된 탱커 → ④ 파티 번호가 가장 가까운 탱커 (같으면 앞 번호)
 -- 매크로 이름 NiniTricks · 캐릭터 전용 매크로만 만들고 고친다 (계정 공용 매크로는 안 건드림).
 -- 전투 중에는 매크로를 못 고쳐서, 탱커가 바뀌면 전투가 끝난 뒤 갱신한다.
 -- 매크로를 단축바에 자동으로 올리지 않는다 (사용자 단축바 · 오염 방지). 「단축바에 놓기」 를 누르면 커서에 들려 줌.
@@ -28,6 +30,7 @@ function TM:GetDB()
   if db.enabled == nil then db.enabled = true end
   if db.mouseover == nil then db.mouseover = true end
   if db.announce == nil then db.announce = true end
+  if db.split ~= "half" and db.split ~= "parity" then db.split = "half" end -- half = 12·34 · parity = 13·24
   return db
 end
 
@@ -101,30 +104,60 @@ function TM:FindTank()
     end
     return nil
   end
-  -- 레이드: 내 소그룹 탱커 먼저
-  local mine, others = nil, {}
-  local mySub
-  local n = GetNumGroupMembers()
+  -- 레이드
+  local mySub, maxSub = nil, 1
   local rows = {}
-  for i = 1, n do
+  for i = 1, GetNumGroupMembers() do
     local unit = "raid" .. i
     local okR, _, _, subgroup, _, _, _, _, _, _, raidRole, _, combatRole = pcall(GetRaidRosterInfo, i)
-    subgroup = okR and plain(subgroup) or nil
+    subgroup = okR and tonumber(plain(subgroup)) or nil
+    if subgroup and subgroup > maxSub then maxSub = subgroup end
     if UnitIsUnit(unit, "player") then mySub = subgroup end
     local role, restricted = roleOf(unit)
     if restricted then return nil, nil, nil, true end
     combatRole, raidRole = okR and plain(combatRole) or nil, okR and plain(raidRole) or nil
     local tank = role == "TANK" or combatRole == "TANK" or raidRole == "MAINTANK"
-    if tank and not UnitIsUnit(unit, "player") then rows[#rows + 1] = { unit = unit, sub = subgroup } end
+    if tank and not UnitIsUnit(unit, "player") then
+      rows[#rows + 1] = { unit = unit, sub = subgroup, main = raidRole == "MAINTANK", order = i }
+    end
   end
-  for _, row in ipairs(rows) do
-    if mySub and row.sub == mySub then mine = row; break end
+  if #rows == 0 then return nil end
+  maxSub = math.max(maxSub, 4)
+  local split = self:GetDB().split
+  local half = math.ceil(maxSub / 2)
+  local function side(g)
+    if not g then return nil end
+    if split == "parity" then return g % 2 end
+    return (g <= half) and 1 or 2
   end
-  local pick, where = mine, "mygroup"
-  if not pick then pick, where = rows[1], "othergroup" end
-  if not pick then return nil end
-  local target, label = macroTarget(pick.unit)
-  return target, label, where, false, pick.sub
+  local function pick(filter)
+    for _, row in ipairs(rows) do if filter(row) then return row end end
+  end
+  local chosen, where
+  if mySub then chosen = pick(function(r) return r.sub == mySub end); where = "mygroup" end
+  if not chosen and mySub then
+    -- 같은 편 안에서도 파티 번호가 가까운 탱커
+    local best
+    for _, r in ipairs(rows) do
+      if r.sub and side(r.sub) == side(mySub) then
+        if not best or math.abs(r.sub - mySub) < math.abs(best.sub - mySub)
+          or (math.abs(r.sub - mySub) == math.abs(best.sub - mySub) and r.sub < best.sub) then best = r end
+      end
+    end
+    chosen, where = best, "myside"
+  end
+  if not chosen then chosen, where = pick(function(r) return r.main end), "maintank" end
+  if not chosen then
+    local best
+    for _, r in ipairs(rows) do
+      local d = (r.sub and mySub) and math.abs(r.sub - mySub) or 99
+      local bd = best and ((best.sub and mySub) and math.abs(best.sub - mySub) or 99)
+      if not best or d < bd or (d == bd and (r.sub or 99) < (best.sub or 99)) then best = r end
+    end
+    chosen, where = best, "nearest"
+  end
+  local target, label = macroTarget(chosen.unit)
+  return target, label, where, false, chosen.sub
 end
 
 function TM:Body(target)
@@ -173,7 +206,11 @@ local function ensure(body)
   return nil, tostring(result)
 end
 
-local WHERE_TEXT = { party = "파티 탱커", mygroup = "내 파티 탱커", othergroup = "다른 파티 탱커 · 내 파티에 탱커 없음" }
+local WHERE_TEXT = {
+  party = "파티 탱커", mygroup = "내 파티 탱커", myside = "같은 편 파티 탱커",
+  maintank = "방어 전담 탱커", nearest = "가까운 파티 탱커",
+}
+TM.SPLIT_TEXT = { half = "12 · 34 (앞뒤 절반)", parity = "13 · 24 (홀짝)" }
 
 -- 반환: 성공 여부, 안내 문구
 function TM:Update(silent)
@@ -210,10 +247,12 @@ function TM:Update(silent)
   if key ~= lastTargetKey then
     lastTargetKey = key
     if db.announce ~= false and target and IsInGroup() then
-      NT:Print(string.format("속거 대상 → %s (%s)", label or target, WHERE_TEXT[where] or "탱커"))
+      local where_ = WHERE_TEXT[where] or "탱커"
+      if sub and IsInRaid() then where_ = string.format("%d파티 · %s", sub, where_) end
+      NT:Print(string.format("속거 대상 → %s (%s)", label or target, where_))
     end
   end
-  lastResult = target and ((label or target) .. " · " .. (WHERE_TEXT[where] or "탱커")) or (IsInGroup() and "탱커 없음 · 마우스오버 · 대상만" or "파티 없음 · 마우스오버 · 대상만")
+  lastResult = target and ((label or target) .. " · " .. ((sub and IsInRaid()) and (sub .. "파티 · ") or "") .. (WHERE_TEXT[where] or "탱커")) or (IsInGroup() and "탱커 없음 · 마우스오버 · 대상만" or "파티 없음 · 마우스오버 · 대상만")
   if not silent and r == "same" then NT:Print("속거 매크로가 이미 최신이에요 · " .. lastResult) end
   return true, lastResult
 end
@@ -226,6 +265,16 @@ end
 function TM:SetMouseover(flag)
   self:GetDB().mouseover = flag and true or false
   self:Update(true)
+end
+
+function TM:SetSplit(mode)
+  self:GetDB().split = (mode == "parity") and "parity" or "half"
+  lastTargetKey = nil
+  self:Update(true)
+end
+
+function TM:CycleSplit()
+  self:SetSplit(self:GetDB().split == "half" and "parity" or "half")
 end
 
 function TM:SetAnnounce(flag)

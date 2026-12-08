@@ -3577,12 +3577,15 @@ function UI:BuildQOL()
 
   -- 2.11.0: 본섭 도적 속임수 거래(속거) 매크로 · 마우스오버 → 탱커(파티 / 레이드는 내 파티 탱커) → 대상
   local TMM=NT.TricksMacro
-  local tricks=self:AccordionSection(p,"tricks","속임수 거래 매크로","NiniTricks · 마우스오버(아군) → 탱커 → 대상 순서 · 레이드는 내 파티 탱커 먼저",196,false)
+  local tricks=self:AccordionSection(p,"tricks","속임수 거래 매크로","NiniTricks · 마우스오버(아군) → 탱커 → 대상 순서 · 레이드는 내 파티 → 같은 편 파티 탱커",236,false)
   tricks.forceHidden=not TMM
   if TMM then
     p.tricksRow=self:Toggle(tricks.body,"매크로 자동 생성 · 탱커 바뀌면 갱신","enabled",function() return TMM:GetDB() end,function(v) TMM:SetEnabled(v); UI:RefreshVisiblePage() end,-12)
     p.tricksMouse=self:Toggle(tricks.body,"마우스오버한 아군에게 먼저","mouseover",function() return TMM:GetDB() end,function(v) TMM:SetMouseover(v); UI:RefreshVisiblePage() end,-50)
     p.tricksAnnounce=self:Toggle(tricks.body,"대상이 바뀌면 채팅창에 알려 줌","announce",function() return TMM:GetDB() end,function(v) TMM:SetAnnounce(v); UI:RefreshVisiblePage() end,-88)
+    p.tricksSplit=self:AdjustRow(tricks.body,"공대 나누기 (내 파티에 탱커 없을 때)",-126,function()
+      return TMM.SPLIT_TEXT[TMM:GetDB().split] or "12 · 34"
+    end,function() TMM:CycleSplit(); UI:RefreshVisiblePage() end)
     p.tricksMake=self:Button(tricks.body,"지금 갱신",100,26,function() TMM:Update(false); UI:RefreshVisiblePage() end)
     p.tricksMake:SetPoint("BOTTOMLEFT",22,12)
     p.tricksPick=self:Button(tricks.body,"단축바에 놓기",116,26,function() TMM:PickUp(); UI:RefreshVisiblePage() end)
@@ -3762,10 +3765,10 @@ function UI:BuildQOL()
       fmac:SetState(on and (FMM.MARKER_NAMES[FMM:GetDB().marker] or "ON") or "OFF",on and "accent" or "warn")
     end
     if TMM and self.tricksRow then
-      self.tricksRow:Refresh(); self.tricksMouse:Refresh(); self.tricksAnnounce:Refresh()
+      self.tricksRow:Refresh(); self.tricksMouse:Refresh(); self.tricksAnnounce:Refresh(); self.tricksSplit:Refresh()
       self.tricksStatus:SetText(TMM:Status())
       local on=TMM:GetDB().enabled~=false
-      setControlEnabled(self.tricksMouse,on); setControlEnabled(self.tricksAnnounce,on)
+      setControlEnabled(self.tricksMouse,on); setControlEnabled(self.tricksAnnounce,on); setControlEnabled(self.tricksSplit,on)
       tricks:SetEnabledState(on)
       local st=TMM.state
       tricks:SetState(on and (st.label or "ON") or "OFF",on and "accent" or "warn")
