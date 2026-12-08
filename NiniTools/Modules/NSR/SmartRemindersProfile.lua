@@ -57,13 +57,14 @@ local ROGUE_RAID_PROFILE_DEFAULTS = {
         [1282487] = { enabled = true, mode = "defensive", preset = "p1" }, -- 똬리의 제단의 송곳니
         [1286895] = { enabled = true, mode = "defensive", preset = "p1" }, -- 그림자폭탄 (표: 추정)
     },
-    [3492] = { -- 울라텍 (2.10.1 · BigWigs 타이머 번호 · 그망은 움켜쥐는 송곳니용으로 아낌)
+    [3492] = { -- 울라텍 (2.10.1 · BigWigs 타이머 번호 · 그망은 움켜쥐는 송곳니 끊을 때용으로 아낌 → 여기선 교란만)
         [1286860] = { enabled = true, mode = "defensive", preset = "p1" }, -- 구속된 자의 격노 (심장 · 시전 바)
         [1296301] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유해한 난타 (꼬리 휩쓸기)
         [1300530] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유령의 똬리 (바닥 밟기)
         [1302982] = { enabled = true, mode = "defensive", preset = "p1" }, -- 악성 타액
         [1301510] = { enabled = true, mode = "defensive", preset = "p1" }, -- 사냥감 포위 (발판 무너짐)
-        [1301117] = { enabled = true, mode = "defensive", preset = "p2" }, -- 움켜쥐는 송곳니 (그망 · 디버프는 안 지워짐)
+        -- 움켜쥐는 송곳니(1301117)는 넣지 않음: 그망은 걸릴 때가 아니라 「끊을 때」(걸리고 15~18초 뒤 · 사람마다 다름)
+        -- 역병의 핏줄 틱을 막으려고 씀 → BigWigs 타이머(걸리는 때)로 울리면 16초쯤 일찍 「그망」 이 나옴
     },
 }
 local ROGUE_RAID_PROFILE_SEED_VERSION = 3
