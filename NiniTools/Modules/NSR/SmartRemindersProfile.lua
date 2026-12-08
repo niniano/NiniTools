@@ -39,25 +39,25 @@ local ROGUE_RAID_PROFILE_DEFAULTS = {
         [1288232] = { enabled = true, mode = "defensive", preset = "p1" }, -- 불안정한 독기
     },
     [3497] = { -- 길 잃은 탐험가
-        -- 2.10.1: Ninjarobot S2 표 — 강력한 후려치기(Mighty Thud)는 교란 · 그망 · 회피 모두 안 통함 → 기본 끔
+        -- 2.11.0: Ninjarobot S2 표 — 강력한 후려치기(Mighty Thud)는 교란 · 그망 · 회피 모두 안 통함 → 기본 끔
         [1296092] = { enabled = false, mode = "defensive", preset = "p1" }, -- 강력한 후려치기
     },
     [3455] = { -- 악성의 바쉬니크
-        [1282525] = { enabled = true, mode = "defensive", preset = "p4" }, -- 악성 촉매 (2.10.1: 교란 쿨이면 그망 · 표에서 둘 다 통함)
+        [1282525] = { enabled = true, mode = "defensive", preset = "p4" }, -- 악성 촉매 (2.11.0: 교란 쿨이면 그망 · 표에서 둘 다 통함)
         [1282117] = { enabled = true, mode = "defensive", preset = "p1" }, -- 적응성 감염
     },
     [3421] = { -- 쌍둥이 송곳니
         [1289192] = { enabled = true, mode = "defensive", preset = "p1" }, -- 부식의 폭우
         [1290516] = { enabled = true, mode = "defensive", preset = "p1" }, -- 걸신들린 탐식
     },
-    [3429] = { -- 똬리의 제단 (2.10.1: 그망은 단두대 소킹용으로 아낌 → 나머지는 교란만)
+    [3429] = { -- 똬리의 제단 (2.11.0: 그망은 단두대 소킹용으로 아낌 → 나머지는 교란만)
         [1283489] = { enabled = true, mode = "defensive", preset = "p1" }, -- 단두대 (1·2페 · 물리라 그망 안 통함 → 교란)
-        [1299266] = { enabled = true, mode = "defensive", preset = "p2" }, -- 냉혹한 단두대 (UI Add Ability row) · 2.10.1: 그망 (3페 · 그망으로 면역)
+        [1299266] = { enabled = true, mode = "defensive", preset = "p2" }, -- 냉혹한 단두대 (UI Add Ability row) · 2.11.0: 그망 (3페 · 그망으로 면역)
         [1299960] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유독한 폭우
         [1282487] = { enabled = true, mode = "defensive", preset = "p1" }, -- 똬리의 제단의 송곳니
         [1286895] = { enabled = true, mode = "defensive", preset = "p1" }, -- 그림자폭탄 (표: 추정)
     },
-    [3492] = { -- 울라텍 (2.10.1 · BigWigs 타이머 번호 · 그망은 움켜쥐는 송곳니 끊을 때용으로 아낌 → 여기선 교란만)
+    [3492] = { -- 울라텍 (2.11.0 · BigWigs 타이머 번호 · 그망은 움켜쥐는 송곳니 끊을 때용으로 아낌 → 여기선 교란만)
         [1286860] = { enabled = true, mode = "defensive", preset = "p1" }, -- 구속된 자의 격노 (심장 · 시전 바)
         [1296301] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유해한 난타 (꼬리 휩쓸기)
         [1300530] = { enabled = true, mode = "defensive", preset = "p1" }, -- 유령의 똬리 (바닥 밟기)
@@ -69,7 +69,7 @@ local ROGUE_RAID_PROFILE_DEFAULTS = {
 }
 local ROGUE_RAID_PROFILE_SEED_VERSION = 3
 
--- 2.10.1: 이미 심어 둔 레이드 줄 중 옛 기본값 그대로인 것만 고침 (사용자가 바꾼 줄은 건드리지 않음).
+-- 2.11.0: 이미 심어 둔 레이드 줄 중 옛 기본값 그대로인 것만 고침 (사용자가 바꾼 줄은 건드리지 않음).
 -- 근거: Ninjarobot 「What is feint? Rogue defensives - MIDnight S2」 표.
 -- 새로 넣은 줄(울라텍 · 똬리 추가분)은 심기 판이 올라가면 SeedRaidProfileOnce 가 빈 자리에만 넣는다.
 local ROGUE_RAID_PROFILE_FIXES = {
@@ -7254,7 +7254,7 @@ local function SeedRaidProfileOnce(root)
         end
     end
 
-    -- 2.10.1: 예전 판(심기 2)에서 심어 둔 줄 고치기 · 새로 심는 줄은 위에서 이미 새 기본값
+    -- 2.11.0: 예전 판(심기 2)에서 심어 둔 줄 고치기 · 새로 심는 줄은 위에서 이미 새 기본값
     if current >= 1 then ApplyRaidProfileFixes(root) end
 
     root.niniRaidProfileSeedVersion = ROGUE_RAID_PROFILE_SEED_VERSION

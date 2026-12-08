@@ -1,0 +1,280 @@
+-- NiniTools 2.11.0: 속임수 거래(속거) 매크로 자동 생성 · 본섭 도적 전용 (NiniTools.toc 에만)
+--   우선순위: 마우스오버(아군) → 탱커 → 지금 대상(아군)
+--   탱커 고르기: 파티 = 파티 탱커 · 레이드 = 내 파티(같은 소그룹) 탱커 → 없으면 다른 파티 탱커
+-- 매크로 이름 NiniTricks · 캐릭터 전용 매크로만 만들고 고친다 (계정 공용 매크로는 안 건드림).
+-- 전투 중에는 매크로를 못 고쳐서, 탱커가 바뀌면 전투가 끝난 뒤 갱신한다.
+-- 매크로를 단축바에 자동으로 올리지 않는다 (사용자 단축바 · 오염 방지). 「단축바에 놓기」 를 누르면 커서에 들려 줌.
+-- 참고만 함 (코드 복사 안 함): TankMD · QuickMisdirection · Dirty Tricks · asMisdirection · TankMisdirect
+local ADDON_NAME, NT = ...
+NT = NT or _G.NiniTools
+
+local TM = {}
+NT.TricksMacro = TM
+
+local SPELL_ID = 57934
+local FALLBACK_NAME = "속임수 거래"
+local MACRO_NAME = "NiniTricks"
+TM.MACRO_NAME = MACRO_NAME
+TM.SPELL_ID = SPELL_ID
+
+local pending, lastTargetKey, lastResult = false, nil, nil
+TM.state = { target = nil, label = nil, where = nil, restricted = false }
+
+function TM:GetDB()
+  local main = NT:GetDB()
+  main.modules = type(main.modules) == "table" and main.modules or {}
+  local db = main.modules.tricksMacro
+  if type(db) ~= "table" then db = {}; main.modules.tricksMacro = db end
+  if db.enabled == nil then db.enabled = true end
+  if db.mouseover == nil then db.mouseover = true end
+  if db.announce == nil then db.announce = true end
+  return db
+end
+
+local function isSecret(v)
+  if v == nil or type(issecretvalue) ~= "function" then return false end
+  local ok, secret = pcall(issecretvalue, v)
+  return ok and secret or false
+end
+
+local function plain(v)
+  if isSecret(v) then return nil end
+  return v
+end
+
+local function isRogue()
+  local ok, _, file = pcall(UnitClass, "player")
+  return ok and file == "ROGUE"
+end
+
+local function knowsSpell()
+  if C_SpellBook and type(C_SpellBook.IsSpellKnown) == "function" then
+    local ok, known = pcall(C_SpellBook.IsSpellKnown, SPELL_ID)
+    if ok and known ~= nil and not isSecret(known) then return known and true or false end
+  end
+  if type(IsPlayerSpell) == "function" then
+    local ok, known = pcall(IsPlayerSpell, SPELL_ID)
+    if ok and not isSecret(known) then return known and true or false end
+  end
+  return true -- 확인 못 하면 도적이면 있다고 봄
+end
+
+local function spellNameAndIcon()
+  local name, icon
+  if C_Spell and type(C_Spell.GetSpellInfo) == "function" then
+    local ok, info = pcall(C_Spell.GetSpellInfo, SPELL_ID)
+    if ok and type(info) == "table" then name, icon = plain(info.name), plain(info.iconID) end
+  end
+  if not name or name == "" then name = FALLBACK_NAME end
+  return name, icon or 236283
+end
+
+-- 매크로에 넣을 대상 이름: 다른 서버면 이름-서버. 이름이 비밀값이면 유닛 토큰
+local function macroTarget(unit)
+  local okN, name, realm = pcall(UnitFullName, unit)
+  name, realm = okN and plain(name) or nil, okN and plain(realm) or nil
+  if not name or name == "" or name == UNKNOWNOBJECT then return unit, unit end
+  local label = name
+  if realm and realm ~= "" then name = name .. "-" .. realm end
+  return name, label
+end
+
+local function roleOf(unit)
+  local ok, role = pcall(UnitGroupRolesAssigned, unit)
+  if not ok then return nil, false end
+  if isSecret(role) then return nil, true end
+  return role, false
+end
+
+-- 반환: 대상(매크로용), 표시 이름, 어디("party" | "mygroup" | "othergroup"), 제한됨(비밀값)
+function TM:FindTank()
+  if not IsInGroup() then return nil end
+  if not IsInRaid() then
+    for i = 1, GetNumSubgroupMembers() do
+      local unit = "party" .. i
+      local role, restricted = roleOf(unit)
+      if restricted then return nil, nil, nil, true end
+      if role == "TANK" then
+        local target, label = macroTarget(unit)
+        return target, label, "party"
+      end
+    end
+    return nil
+  end
+  -- 레이드: 내 소그룹 탱커 먼저
+  local mine, others = nil, {}
+  local mySub
+  local n = GetNumGroupMembers()
+  local rows = {}
+  for i = 1, n do
+    local unit = "raid" .. i
+    local okR, _, _, subgroup, _, _, _, _, _, _, raidRole, _, combatRole = pcall(GetRaidRosterInfo, i)
+    subgroup = okR and plain(subgroup) or nil
+    if UnitIsUnit(unit, "player") then mySub = subgroup end
+    local role, restricted = roleOf(unit)
+    if restricted then return nil, nil, nil, true end
+    combatRole, raidRole = okR and plain(combatRole) or nil, okR and plain(raidRole) or nil
+    local tank = role == "TANK" or combatRole == "TANK" or raidRole == "MAINTANK"
+    if tank and not UnitIsUnit(unit, "player") then rows[#rows + 1] = { unit = unit, sub = subgroup } end
+  end
+  for _, row in ipairs(rows) do
+    if mySub and row.sub == mySub then mine = row; break end
+  end
+  local pick, where = mine, "mygroup"
+  if not pick then pick, where = rows[1], "othergroup" end
+  if not pick then return nil end
+  local target, label = macroTarget(pick.unit)
+  return target, label, where, false, pick.sub
+end
+
+function TM:Body(target)
+  local spell = spellNameAndIcon()
+  local conds = ""
+  if self:GetDB().mouseover ~= false then conds = conds .. "[@mouseover,help,nodead]" end
+  if target then conds = conds .. "[@" .. target .. ",help,nodead]" end
+  conds = conds .. "[help,nodead]"
+  return "#showtooltip " .. spell .. "\n/cast " .. conds .. " " .. spell
+end
+
+local function counts()
+  if type(GetNumMacros) ~= "function" then return 0, 0 end
+  local ok, a, c = pcall(GetNumMacros)
+  if not ok then return 0, 0 end
+  return tonumber(a) or 0, tonumber(c) or 0
+end
+
+local function findCharacterMacro(name)
+  if type(GetMacroInfo) ~= "function" then return 0 end
+  local accountMax = tonumber(_G.MAX_ACCOUNT_MACROS) or 120
+  local _, charCount = counts()
+  for i = accountMax + 1, accountMax + charCount do
+    local ok, n = pcall(GetMacroInfo, i)
+    if ok and plain(n) == name then return i end
+  end
+  return 0
+end
+TM.FindMacro = function() return findCharacterMacro(MACRO_NAME) end
+
+local function ensure(body)
+  local icon = "INV_MISC_QUESTIONMARK" -- #showtooltip 이 속임수 거래 아이콘을 보여 줌
+  local index = findCharacterMacro(MACRO_NAME)
+  if index > 0 then
+    local ok, _, _, oldBody = pcall(GetMacroInfo, index)
+    if ok and plain(oldBody) == body then return "same" end
+    local edited, err = pcall(EditMacro, index, MACRO_NAME, icon, body)
+    if edited then return "edited" end
+    return nil, tostring(err)
+  end
+  local _, charCount = counts()
+  local charMax = tonumber(_G.MAX_CHARACTER_MACROS) or 18
+  if charCount >= charMax then return nil, string.format("캐릭터 전용 매크로 칸이 가득 참 (%d/%d)", charCount, charMax) end
+  local created, result = pcall(CreateMacro, MACRO_NAME, icon, body, true)
+  if created and tonumber(result) and result > 0 then return "created" end
+  return nil, tostring(result)
+end
+
+local WHERE_TEXT = { party = "파티 탱커", mygroup = "내 파티 탱커", othergroup = "다른 파티 탱커 · 내 파티에 탱커 없음" }
+
+-- 반환: 성공 여부, 안내 문구
+function TM:Update(silent)
+  local db = self:GetDB()
+  if db.enabled == false then lastResult = "꺼짐"; return false, lastResult end
+  if not isRogue() then lastResult = "도적만 씀"; return false, lastResult end
+  if not knowsSpell() then lastResult = "속임수 거래를 아직 안 배움"; return false, lastResult end
+  if type(CreateMacro) ~= "function" or type(EditMacro) ~= "function" then lastResult = "매크로 API 없음"; return false, lastResult end
+  if InCombatLockdown() then pending = true; lastResult = "전투 중 · 끝나면 갱신"; return false, lastResult end
+
+  local target, label, where, restricted, sub = self:FindTank()
+  if restricted then
+    -- 역할 정보가 잠긴 구간 (전투 · 보스 등) → 잠시 뒤 다시
+    pending = true
+    self.state.restricted = true
+    lastResult = "지금은 역할 정보를 못 읽음 · 잠시 뒤 다시"
+    C_Timer.After(5, function() if pending and not InCombatLockdown() then TM:Update(true) end end)
+    return false, lastResult
+  end
+  pending = false
+  self.state.restricted = false
+  self.state.target, self.state.label, self.state.where, self.state.sub = target, label, where, sub
+
+  local r, err = ensure(self:Body(target))
+  if not r then
+    lastResult = "만들기 실패 · " .. tostring(err)
+    if not silent then NT:Print("속거 매크로 " .. lastResult) end
+    return false, lastResult
+  end
+  if r == "created" then
+    NT:Print(MACRO_NAME .. " 매크로를 만들었어요 · /m → 캐릭터 전용 탭에서 단축바로 끌어 놓거나, 니니툴 창의 「단축바에 놓기」 를 누르세요.")
+  end
+  local key = tostring(target)
+  if key ~= lastTargetKey then
+    lastTargetKey = key
+    if db.announce ~= false and target and IsInGroup() then
+      NT:Print(string.format("속거 대상 → %s (%s)", label or target, WHERE_TEXT[where] or "탱커"))
+    end
+  end
+  lastResult = target and ((label or target) .. " · " .. (WHERE_TEXT[where] or "탱커")) or (IsInGroup() and "탱커 없음 · 마우스오버 · 대상만" or "파티 없음 · 마우스오버 · 대상만")
+  if not silent and r == "same" then NT:Print("속거 매크로가 이미 최신이에요 · " .. lastResult) end
+  return true, lastResult
+end
+
+function TM:SetEnabled(flag)
+  self:GetDB().enabled = flag and true or false
+  if flag then self:Update(false) end
+end
+
+function TM:SetMouseover(flag)
+  self:GetDB().mouseover = flag and true or false
+  self:Update(true)
+end
+
+function TM:SetAnnounce(flag)
+  self:GetDB().announce = flag and true or false
+end
+
+-- 커서에 매크로를 들려 줌 → 사용자가 단축바 칸을 클릭해서 놓음
+function TM:PickUp()
+  if InCombatLockdown() then NT:Print("전투 중에는 단축바에 놓을 수 없어요."); return false end
+  local index = findCharacterMacro(MACRO_NAME)
+  if index <= 0 then self:Update(true); index = findCharacterMacro(MACRO_NAME) end
+  if index <= 0 then NT:Print("속거 매크로가 없어요 · " .. tostring(lastResult or "")); return false end
+  if type(PickupMacro) == "function" then
+    pcall(PickupMacro, index)
+    NT:Print("속거 매크로를 집었어요 · 단축바 칸을 클릭해서 놓으세요.")
+    return true
+  end
+  return false
+end
+
+function TM:Status()
+  local db = self:GetDB()
+  if db.enabled == false then return "OFF" end
+  if not isRogue() then return "도적만 씀" end
+  local has = findCharacterMacro(MACRO_NAME) > 0
+  return (has and (MACRO_NAME .. " 있음") or (MACRO_NAME .. " 없음")) .. " · " .. tostring(lastResult or "대기")
+end
+
+local timer
+local function schedule(delay)
+  if timer then timer:Cancel() end
+  timer = C_Timer.NewTimer(delay or 0.5, function() timer = nil; TM:Update(true) end)
+end
+
+local proxy = NT.EventDispatcher and NT.EventDispatcher.CreateProxy and NT.EventDispatcher:CreateProxy("TricksMacro")
+  or CreateFrame("Frame")
+for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED",
+  "READY_CHECK", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED" }) do
+  proxy:RegisterEvent(ev)
+end
+proxy:SetScript("OnEvent", function(_, event)
+  if not isRogue() then return end
+  if event == "PLAYER_REGEN_ENABLED" then
+    if pending then schedule(0.5) end
+  elseif event == "PLAYER_LOGIN" then
+    schedule(3) -- 매크로 목록이 준비될 시간
+  elseif event == "SPELLS_CHANGED" then
+    if findCharacterMacro(MACRO_NAME) <= 0 then schedule(2) end
+  else
+    schedule(event == "READY_CHECK" and 0.1 or 0.5)
+  end
+end)
