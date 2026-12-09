@@ -1,4 +1,4 @@
-# NiniTools 2.11.0 · 2.12.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
+# NiniTools 2.11.0 ~ 2.13.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
 # 실행: pip install lupa 후  python tests/test_regressions.py
 # 실제 WoW 클라이언트 테스트가 아님 — 매크로 소유권 · 이벤트 분배기 오류 격리 · 포에버 매크로 보호 · NSRT 전문화 순서만 확인
 import sys, lupa.lua51 as lupa
@@ -321,6 +321,72 @@ order=[L.eval('NT.DungeonBossData[209].bosses[%d][2]'%i) for i in range(1,9)]
 check('줄파락 순서: 안투술 → 데카 → 줌라 → 네크룸 → 세즈지즈 → 벨라타 → 가즈릴라 → 우코르즈',
       order==["Antu'sul","Theka the Martyr","Witch Doctor Zum'rah","Nekrum Gutchewer","Shadowpriest Sezz'ziz","Hydromancer Velratha","Ghaz'rilla","Chief Ukorz Sandscalp"])
 check('다른 던전은 그대로 (죽음의 폐광 첫 줄 Rhahk\'zor)', L.eval('NT.DungeonBossData[36].bosses[1][2]')=="Rhahk'zor" and L.eval('#NT.DungeonBossData[209].bosses')==8)
+
+# ---------- 2.13.0 포에버 던전 대시보드 ----------
+def dash_runtime():
+    D=lupa.LuaRuntime()
+    D.execute(r"""
+local function auto(name)
+  local o={_name=name, _shown=false, _w=100, _scale=1, _cx=500, _cy=400}
+  return setmetatable(o,{__index=function(t,k)
+    if k=="IsShown" then return function(s) return s._shown end end
+    if k=="Show" then return function(s) s._shown=true end end
+    if k=="Hide" then return function(s) s._shown=false end end
+    if k=="SetShown" then return function(s,v) s._shown=v and true or false end end
+    if k=="CreateFontString" or k=="CreateTexture" then return function(s) return auto(k) end end
+    if k=="GetCenter" then return function(s) return s._cx,s._cy end end
+    if k=="GetScale" then return function(s) return s._scale end end
+    if k=="SetScale" then return function(s,v) s._scale=v end end
+    if k=="SetWidth" then return function(s,v) if type(v)~="number" then error("SetWidth "..tostring(v)) end s._w=v end end
+    if k=="SetText" then return function(s,v) s._text=v end end
+    if k=="SetScript" then return function(s,e,fn) s[e]=fn end end
+    return function() end
+  end})
+end
+CreateFrame=function(kind,name) local f=auto(name); if name then _G[name]=f end; return f end
+UIParent=auto("UIParent"); UIParent._cx, UIParent._cy = 960, 540
+STANDARD_TEXT_FONT="x"
+NiniToolsDB={modules={}}
+NT={printed={}, FOREVER=true}
+function NT:GetDB() return NiniToolsDB end
+function NT:Print(m) table.insert(self.printed,m) end
+_G.NiniTools=NT
+C_Timer={After=function() end, NewTimer=function() return {Cancel=function() end} end}
+NOW=100000
+GetTime=function() return NOW end; time=function() return NOW end; GetServerTime=time
+GetMoney=function() return 0 end; UnitXP=function() return 0 end; UnitXPMax=function() return 1 end; UnitLevel=function() return 48 end
+IsInInstance=function() return true,"party" end
+date=os.date
+""")
+    for p in ['EventDispatcher.lua']:
+        D.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd(p))
+    D.execute('NT.EventDispatcher=NiniTools.EventDispatcher')
+    for p in ['Modules/Combat/DungeonBossData.lua','Modules/Combat/DungeonRouteOrder.lua','Modules/Combat/DungeonBossNamesKO.lua',
+              'Modules/Combat/DungeonRun.lua','Modules/Combat/DungeonRunPanel.lua','Modules/Combat/DungeonRunHistory.lua']:
+        D.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd(p))
+    return D
+def states(D): return [D.eval('NiniToolsDungeonRunPanel.rows[%d] and NiniToolsDungeonRunPanel.rows[%d]:IsShown() and NiniToolsDungeonRunPanel.rows[%d].state._text'%(i,i,i)) for i in range(1,9)]
+D=dash_runtime()
+D.execute('local DR=NT.DungeonRun; DR:Begin("줄파락",209,"일반",nil); DR:OnBoss(595,"안투술",1,{8127}); DR:RefreshPanel()')
+st=states(D)
+check('2.13 대시보드 줄파락: 안투술 잡으면 데카에 「다음」', st[0]=='' and st[1]=='다음' and st.count('다음')==1)
+D.execute('local DR=NT.DungeonRun; DR:Finish("manual"); DR:Begin("죽음의 폐광",36,"일반",nil); DR:OnBoss(nil,"Rhahk\'zor",1,{644}); DR:RefreshPanel()')
+st=states(D)
+check('2.13 대시보드 다른 던전(죽음의 폐광)도 「다음」 표시', st[1]=='다음' and st.count('다음')==1)
+# 최고 기록: 보스 일부만 잡은 짧은 판은 빼고 전부 잡은 판끼리
+D.execute('''local DR=NT.DungeonRun; DR:Finish("manual"); NiniToolsDB.modules.dungeonRun.runs={}
+NOW=200000; DR:Begin("줄파락",209,"일반",nil); NOW=200100; DR:OnBoss(595,"안투술",1,{8127}); NOW=200300; DR:Finish("manual")
+NOW=300000; DR:Begin("줄파락",209,"일반",nil)
+local ids={8127,7272,7271,7796,7275,7795,7273,7267}
+for i,id in ipairs(ids) do NOW=300000+i*200; DR:OnBoss(nil,"B"..i,1,{id}) end
+NOW=302000; DR:Finish("manual"); DR:ToggleHistory(); DR:PaintHistory()''')
+best=D.eval('NiniToolsDungeonHistoryPanel.best._text')
+check('2.13 최근 기록 「최고」: 중간에 나온 5분 판은 빼고 전부 잡은 33:20 판', best is not None and '전부 잡은 판 1' in best and '최고 33:20' in best)
+# 드래그 위치: 창 배율 1.15 에서 놓았을 때 저장값이 화면 위치와 맞는지
+D.execute('''local DR=NT.DungeonRun; DR:SetUnlocked(true); local p=DR:PanelFrame(); p._scale=1.15; p._cx=600; p._cy=500
+p.OnDragStop(p)''')
+x=D.eval('NiniToolsDB.modules.dungeonRun.x'); y=D.eval('NiniToolsDB.modules.dungeonRun.y')
+check('2.13 창 배율 115%에서 옮겨도 저장 위치가 맞음', x==round(600-960/1.15) and y==round(500-540/1.15))
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

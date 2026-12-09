@@ -3621,7 +3621,7 @@ function UI:BuildQOL()
 
   -- 2.8.12: 포에버 던전 기록 (판마다 시간 · 골드 · XP · 보스 스플릿)
   local DRM=NT.DungeonRun
-  local drun=self:AccordionSection(p,"drun","던전 기록","던전 한 판마다 걸린 시간 · 얻은 골드 · 경험치 · 잡은 보스 · 화면 패널",318,false)
+  local drun=self:AccordionSection(p,"drun","던전 기록","던전 대시보드 · 미니/상세 · 최근 기록 · 보스 진행",394,false)
   drun.forceHidden=not DRM
   if DRM then
     p.drunRow=self:Toggle(drun.body,"던전 기록 켜기","enabled",function() return DRM:GetDB() end,function(v) DRM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
@@ -3643,8 +3643,21 @@ function UI:BuildQOL()
       DRM:ClearHistory(); UI:RefreshVisiblePage()
     end)
     p.drunClear:SetPoint("LEFT",p.drunReset,"RIGHT",8,0)
+    -- 2.13.0: 대시보드 미니·상세 전환 / 최근 판 / 크기 / 배경 투명도
+    p.drunView=self:Button(drun.body,"미니 보기",100,26,function()
+      local d=DRM:GetDB(); DRM:SetMode(d.mode=="mini" and "full" or "mini"); UI:RefreshVisiblePage()
+    end)
+    p.drunView:SetPoint("TOPLEFT",22,-126)
+    p.drunHistory=self:Button(drun.body,"최근 기록",96,26,function() DRM:ToggleHistory() end)
+    p.drunHistory:SetPoint("LEFT",p.drunView,"RIGHT",8,0)
+    p.drunScale=self:Button(drun.body,"크기 변경",96,26,function() DRM:CycleScale(); UI:RefreshVisiblePage() end)
+    p.drunScale:SetPoint("LEFT",p.drunHistory,"RIGHT",8,0)
+    p.drunOpacity=self:Button(drun.body,"투명도 변경",105,26,function() DRM:CycleOpacity(); UI:RefreshVisiblePage() end)
+    p.drunOpacity:SetPoint("TOPLEFT",22,-164)
+    p.drunInfo=self:Font(drun.body,9,"",C.muted)
+    p.drunInfo:SetPoint("LEFT",p.drunOpacity,"RIGHT",12,0)
     p.drunText=self:Font(drun.body,9,"",C.text)
-    p.drunText:SetPoint("TOPLEFT",22,-126); p.drunText:SetPoint("RIGHT",-22,0)
+    p.drunText:SetPoint("TOPLEFT",22,-203); p.drunText:SetPoint("RIGHT",-22,0)
     p.drunText:SetJustifyH("LEFT"); p.drunText:SetJustifyV("TOP")
     if p.drunText.SetSpacing then p.drunText:SetSpacing(3) end
   end
@@ -3788,6 +3801,8 @@ function UI:BuildQOL()
       local on=ddb.enabled~=false
       drun:SetEnabledState(on)
       if self.drunMove.label then self.drunMove.label:SetText(DRM:IsUnlocked() and "패널 위치 고정" or "패널 위치 이동") end
+      if self.drunView and self.drunView.label then self.drunView.label:SetText(ddb.mode == "mini" and "상세 보기" or "미니 보기") end
+      if self.drunInfo then self.drunInfo:SetText(string.format("크기 %d%% · 불투명도 %d%%", math.floor((ddb.scale or 1)*100+.5), math.floor((ddb.opacity or .95)*100+.5))) end
       local lines={}
       local cur=DRM:Current()
       if cur then
