@@ -162,5 +162,30 @@ check('M2 암살로 잠행 메모 적용 → false · 칸 안 바뀜', L.eval('r
 check('M2 잠행에서는 적용됨', L.eval('r2')==True and L.eval('r2slot')=='nini_sub')
 check('M2 다시 암살 → 걸어 둔 것 되돌리고 사용자 칸 유지', L.eval('r3')==False and L.eval('NSRT.ActivePersonalReminder.ck[3000]')=='user_legacy' and L.eval('NSRT.ActivePersonalReminderSpecs.ck[261][3000]')==None and L.eval('NSRT.ActivePersonalReminderSpecs.ck[259][3000]')=='user_assa')
 
+# ---------- 차단 징표 캐릭터별 (본섭 Kick Core · 포에버) ----------
+src=rd('Modules/Kick/Core.lua')
+a=src.index('local function markerCharKey()'); b=src.index('RDE.SetInterruptMarker=function')
+L=runtime(); load(L,'Modules/Kick/MacroOwner.lua')
+L.execute('_G.NiniTools=NT; RDE={}; db={interruptMarker=1}\n'+src[a:b])
+L.execute('GUID="Player-3-NINI"; RDE.LoadCharacterMarker()')          # 처음: 지금 값(1)으로 시작
+L.execute('db.interruptMarker=7; RDE.SaveCharacterMarker()')            # 니니 → 가위표
+L.execute('GUID="Player-3-HARE"; RDE.LoadCharacterMarker()')           # 하레 처음: 지금 값(7)에서 시작
+L.execute('db.interruptMarker=4; RDE.SaveCharacterMarker()')            # 하레 → 세모
+L.execute('GUID="Player-3-NINI"; RDE.LoadCharacterMarker()')
+check('징표 본섭: 니니 접속 → 가위표(7)', L.eval('db.interruptMarker')==7)
+L.execute('GUID="Player-3-HARE"; RDE.LoadCharacterMarker()')
+check('징표 본섭: 하레 접속 → 세모(4)', L.eval('db.interruptMarker')==4)
+L.execute('db.briefingAutoActive=true; db.briefingSavedState={interruptMarker=4}; db.interruptMarker=2; RDE.SaveCharacterMarker()')
+check('징표 본섭: 자동 브리핑이 잠깐 바꾼 징표는 저장 안 함 (기본값 4 유지)', L.eval('db.charInterruptMarker["Player-3-HARE"]')==4)
+L.execute('GUID="Player-3-NINI"; RDE.LoadCharacterMarker()')
+check('징표 본섭: 브리핑 중 접속하면 끝난 뒤 돌아올 값만 이 캐릭터 것으로', L.eval('db.briefingSavedState.interruptMarker')==7 and L.eval('db.interruptMarker')==2)
+L=runtime(); load(L,'Modules/Kick/MacroOwner.lua'); load(L,'Modules/Kick/ForeverMacros.lua'); FM=L.eval('NT.ForeverMacros')
+L.execute('GUID="Player-4-A"'); FM.LoadCharacterMarker(FM); FM.SetMarker(FM,7)
+L.execute('GUID="Player-4-B"'); FM.LoadCharacterMarker(FM); FM.SetMarker(FM,4)
+L.execute('GUID="Player-4-A"'); FM.LoadCharacterMarker(FM)
+check('징표 포에버: A 접속 → 7 · 매크로도 7', L.eval('NT.ForeverMacros:GetDB().marker')==7)
+L.execute('GUID="Player-4-B"'); FM.LoadCharacterMarker(FM); FM.Ensure(FM,True)
+check('징표 포에버: B 접속 → 4 · B 매크로 4', L.eval('NT.ForeverMacros:GetDB().marker')==4 and L.eval('body("NiniKickFocus")')==FM.FocusBody(FM,4))
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

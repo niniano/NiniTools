@@ -2468,6 +2468,41 @@ end
 -- 내부 적용 함수(applyAlertStyle 등)를 그대로 호출하므로 동작은 기존 창과 동일하다.
 RDE.MARKER_NAMES=MARKER_NAMES
 
+-- 2.11.0: 차단 징표는 캐릭터마다 따로 기억 (예: 도적은 가위표 · 다른 캐릭은 세모)
+-- 저장: db.charInterruptMarker[캐릭터 키] = 기본 징표 (자동 브리핑이 잠깐 바꾼 징표가 아니라 그 전 기본값)
+-- 처음 보는 캐릭터는 지금 값에서 시작하고, 그 뒤로는 캐릭터마다 따로 바뀜.
+local function markerCharKey()
+  local MO=_G.NiniTools and _G.NiniTools.MacroOwner
+  return MO and MO.CharKey and MO.CharKey() or nil
+end
+local function baseInterruptMarker()
+  if db.briefingAutoActive and type(db.briefingSavedState)=="table" then return tonumber(db.briefingSavedState.interruptMarker) end
+  return tonumber(db.interruptMarker)
+end
+RDE.SaveCharacterMarker=function()
+  if not db then return false end
+  local key,m=markerCharKey(),baseInterruptMarker()
+  if not key or not m or m<1 or m>8 then return false end
+  db.charInterruptMarker=type(db.charInterruptMarker)=="table" and db.charInterruptMarker or {}
+  db.charInterruptMarker[key]=math.floor(m)
+  return true
+end
+RDE.LoadCharacterMarker=function()
+  if not db then return false end
+  local key=markerCharKey()
+  if not key then return false end
+  local t=db.charInterruptMarker
+  local m=type(t)=="table" and tonumber(t[key]) or nil
+  if not m then RDE.SaveCharacterMarker(); return false end
+  m=math.max(1,math.min(8,math.floor(m)))
+  if db.briefingAutoActive and type(db.briefingSavedState)=="table" then
+    db.briefingSavedState.interruptMarker=m   -- 자동 브리핑이 끝나면 이 캐릭터 징표로 돌아옴
+  else
+    db.interruptMarker=m
+  end
+  return true
+end
+
 RDE.SetInterruptMarker=function(index)
   if not db then return false end
   index=tonumber(index)
@@ -2489,6 +2524,7 @@ RDE.SetInterruptMarker=function(index)
     db.interruptMarker=index
     if RDE.ActivateManualBriefingBase then RDE.ActivateManualBriefingBase() end
   end
+  RDE.SaveCharacterMarker()
   ensureFocusMarkerMacro(true)
   return true
 end
@@ -2851,6 +2887,7 @@ end
 local ef=_G.NiniTools.EventDispatcher:CreateProxy("Kick.Core")
 ef:RegisterEvent("ADDON_LOADED")
 ef:RegisterEvent("PLAYER_LOGIN")
+ef:RegisterEvent("PLAYER_LOGOUT")
 ef:RegisterEvent("PLAYER_ENTERING_WORLD")
 ef:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
 ef:RegisterEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
@@ -2944,8 +2981,11 @@ ef:SetScript("OnEvent",function(_,ev,arg)
     buildAlert(); buildCombatTimer(); if RogueDefensivesDB and RogueDefensivesDB.unlocked then C_Timer.After(0, showMoveAnchor) end
   elseif ev=="ADDON_LOADED" and arg=="Blizzard_MacroUI" then
     if C_Timer and C_Timer.After then C_Timer.After(0,hideMacroCharLimitText) else hideMacroCharLimitText() end
+  elseif ev=="PLAYER_LOGOUT" then
+    RDE.SaveCharacterMarker()
   elseif ev=="PLAYER_LOGIN" then
     local _,c=UnitClass("player"); isRogue=c=="ROGUE"
+    RDE.LoadCharacterMarker()   -- 매크로 만들기 전에 이 캐릭터 징표로
     hideMacroCharLimitText()
     C_Timer.After(1,function()
       registerTargetRules(); ensureFocusMarkerMacro(true); RDE.UpdateAutoInterruptMacro(true); scheduleFocusMacroEnsure(1.5); RDE.ScheduleAutoInterruptMacroEnsure(2.0); C_Timer.After(4,function() if db and db.focusMacroEnabled~=false then ensureFocusMarkerMacro(true) end; if db and db.autoInterruptMacroEnabled~=false then RDE.UpdateAutoInterruptMacro(true) end end); P("v"..VERSION.." 로드 · 차단/브리핑/포커스·오토/전투시간 · NiniTools 통합 메뉴 지원")

@@ -26,11 +26,11 @@ Adapters\Ellesmere.lua
 Adapters\NSRT.lua
 Diagnostics.lua
 
+Modules\Kick\MacroOwner.lua
 Modules\Kick\Data.lua
 Modules\Kick\Core.lua
 Modules\Kick\ImportantCast.lua
 Modules\Kick\Briefing.lua
-Modules\Kick\MacroOwner.lua
 Modules\Kick\TricksMacro.lua
 Modules\Combat\EnemyCount.lua
 Modules\Combat\Ouch.lua

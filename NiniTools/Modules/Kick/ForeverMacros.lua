@@ -240,8 +240,27 @@ function FM:SetEnabled(flag)
   if flag then self:Ensure(false, false) end
 end
 
+-- 2.11.0: 징표는 캐릭터마다 따로 기억 (db.charMarker[캐릭터 키]) · 처음 보는 캐릭터는 지금 값에서 시작
+function FM:SaveCharacterMarker()
+  local db, key = self:GetDB(), MO.CharKey()
+  if not key then return false end
+  db.charMarker = type(db.charMarker) == "table" and db.charMarker or {}
+  db.charMarker[key] = db.marker
+  return true
+end
+
+function FM:LoadCharacterMarker()
+  local db, key = self:GetDB(), MO.CharKey()
+  if not key then return false end
+  local m = type(db.charMarker) == "table" and tonumber(db.charMarker[key]) or nil
+  if not m then self:SaveCharacterMarker(); return false end
+  db.marker = math.max(1, math.min(8, math.floor(m)))
+  return true
+end
+
 function FM:SetMarker(marker)
   self:GetDB().marker = math.max(1, math.min(8, math.floor(tonumber(marker) or 1)))
+  self:SaveCharacterMarker()
   self:Ensure(true)
 end
 
@@ -279,6 +298,7 @@ proxy:SetScript("OnEvent", function(_, event)
     if pending then C_Timer.After(0.5, function() FM:Ensure(true) end) end
   else
     -- 접속: 매크로 목록이 준비될 시간을 두고 / 새 기술 배움: 이름 · 아이콘이 바뀔 수 있어 다시 맞춤
+    if event == "PLAYER_LOGIN" then FM:LoadCharacterMarker() end
     C_Timer.After(event == "PLAYER_LOGIN" and 3 or 1, function() FM:Ensure(true) end)
   end
 end)
