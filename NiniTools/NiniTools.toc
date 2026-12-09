@@ -1,4 +1,4 @@
-## Interface: 120100
+## Interface: 120107, 120100
 ## Title: |cffF4B23ANini|r|cffE9EDF2Tools|r
 ## Notes: NiniTools - interrupts, gold, media and quality-of-life tools
 ## Author: Nini
@@ -30,6 +30,7 @@ Modules\Kick\Data.lua
 Modules\Kick\Core.lua
 Modules\Kick\ImportantCast.lua
 Modules\Kick\Briefing.lua
+Modules\Kick\MacroOwner.lua
 Modules\Kick\TricksMacro.lua
 Modules\Combat\EnemyCount.lua
 Modules\Combat\Ouch.lua

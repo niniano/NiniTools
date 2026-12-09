@@ -35,6 +35,7 @@ Modules\Combat\DungeonBossNamesKO.lua
 Modules\Combat\DungeonRun.lua
 Modules\Social\PartyGreeting.lua
 Modules\Social\LFGWhisper.lua
+Modules\Kick\MacroOwner.lua
 Modules\Kick\ForeverMacros.lua
 Waypoints.lua
 UI.lua

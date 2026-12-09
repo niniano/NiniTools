@@ -1,0 +1,166 @@
+# NiniTools 2.11.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
+# 실행: pip install lupa 후  python tests/test_2110_regressions.py
+# 실제 WoW 클라이언트 테스트가 아님 — 매크로 소유권 · 이벤트 분배기 오류 격리 · 포에버 매크로 보호 · NSRT 전문화 순서만 확인
+import sys, lupa.lua51 as lupa
+import os
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','NiniTools')+os.sep
+def rd(p): return open(ROOT+p,encoding='utf-8').read()
+fails=[]
+def check(name,cond):
+    print(('OK   ' if cond else 'FAIL ')+name)
+    if not cond: fails.append(name)
+
+MOCK=r'''
+issecretvalue=function() return false end
+NiniToolsDB={modules={}}
+NT={ printed={} }
+function NT:GetDB() return NiniToolsDB end
+function NT:Print(m) table.insert(self.printed,m) end
+timers={}
+C_Timer={After=function() end, NewTimer=function(d,fn) local t={fn=fn}; t.Cancel=function(s) s.cancelled=true end; table.insert(timers,t); return t end}
+function fire() local ts=timers; timers={}; local n=0; for _,t in ipairs(ts) do if not t.cancelled then t.fn(); n=n+1 end end; return n end
+nativeReg={}; failRegister={}
+CreateFrame=function()
+  return {RegisterEvent=function(self,e) if failRegister[e] then error("unknown event "..e) end nativeReg[e]=true end,
+          RegisterUnitEvent=function(self,e) nativeReg[e]=true end,
+          UnregisterEvent=function(self,e) nativeReg[e]=nil end,
+          SetScript=function(self,k,fn) self[k]=fn end}
+end
+errs={}
+geterrorhandler=function() return function(e) table.insert(errs,tostring(e)) end end
+CLASS="ROGUE"; GUID="Player-1-A"
+UnitClass=function() return "x",CLASS end
+UnitGUID=function() return GUID end
+C_SpellBook={IsSpellKnown=function() return true end}
+C_Spell={GetSpellInfo=function(id) return {name=(id==1766 and "발차기" or "속임수 거래"), iconID=1} end}
+UNKNOWNOBJECT="?"; MAX_ACCOUNT_MACROS=120
+-- 캐릭터 전용 매크로는 캐릭터마다 따로
+charMacros={}; readFail=false
+local function M() charMacros[GUID]=charMacros[GUID] or {}; return charMacros[GUID] end
+GetNumMacros=function() local n=0 for _ in pairs(M()) do n=n+1 end return 0,n end
+GetMacroInfo=function(i) local m=M()[i] if m then if readFail then return m.name,nil,nil end return m.name,m.icon,m.body end end
+CreateMacro=function(n,ic,b) local t=M(); local i=121; while t[i] do i=i+1 end t[i]={name=n,icon=ic,body=b}; return i end
+EditMacro=function(i,n,ic,b) M()[i]={name=n,icon=ic,body=b} end
+function body(name) for _,m in pairs(M()) do if m.name==name then return m.body end end end
+function setbody(name,b) for _,m in pairs(M()) do if m.name==name then m.body=b end end end
+InCombatLockdown=function() return false end
+IsInGroup=function() return true end; IsInRaid=function() return false end
+GetNumSubgroupMembers=function() return 1 end
+UnitGroupRolesAssigned=function() return "TANK" end
+UnitFullName=function() return TANK end
+UnitIsUnit=function() return false end
+TANK="탱A"
+'''
+def runtime():
+    L=lupa.LuaRuntime(); L.execute(MOCK)
+    L.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('EventDispatcher.lua'))
+    L.execute('NT.EventDispatcher=NiniTools.EventDispatcher')
+    return L
+def load(L,p): L.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd(p))
+
+# ---------- H2 · M3 이벤트 분배기 ----------
+L=runtime(); ED=L.eval('NT.EventDispatcher')
+L.execute('''
+log={}
+local a=NT.EventDispatcher:CreateProxy("A"); a:RegisterEvent("TEST"); a:SetScript("OnEvent",function() table.insert(log,"A"); error("A 오류") end)
+local b=NT.EventDispatcher:CreateProxy("B"); b:RegisterEvent("TEST"); b:SetScript("OnEvent",function(_,e,x) table.insert(log,"B:"..tostring(x)) end)
+NT.EventDispatcher._native.OnEvent(NT.EventDispatcher._native,"TEST",7)
+''')
+check('H2 A 오류 뒤에도 B 실행 · 인자 전달', L.eval('table.concat(log,",")')=='A,B:7')
+check('H2 A 오류는 오류 처리기로 보고됨', L.eval('#errs')==1 and 'A 오류' in L.eval('errs[1]'))
+check('H2 진단 숫자 callbackErrors=1', L.eval('NT.EventDispatcher:GetStats().callbackErrors')==1)
+L.execute('''failRegister.BADEVT=true
+c=NT.EventDispatcher:CreateProxy("C"); c:RegisterEvent("BADEVT")''')
+check('M3 등록 실패 → 등록됨으로 기록 안 함', L.eval('NT.EventDispatcher._events.BADEVT.mode')==None and L.eval('NT.EventDispatcher:GetStats().registerFailures')==1)
+L.execute('failRegister.BADEVT=nil; d=NT.EventDispatcher:CreateProxy("D"); d:RegisterEvent("BADEVT")')
+check('M3 다음 등록 때 다시 시도해 성공', L.eval('NT.EventDispatcher._events.BADEVT.mode')=='global' and L.eval('nativeReg.BADEVT')==True)
+
+# ---------- H1 속거 캐릭터별 기록 ----------
+L=runtime(); load(L,'Modules/Kick/MacroOwner.lua'); load(L,'Modules/Kick/TricksMacro.lua')
+TM=L.eval('NT.TricksMacro')
+def upd(force=False): return tuple(TM.Update(TM,True,force))
+L.execute('GUID="Player-1-A"; TANK="탱A"'); r=upd()
+check('H1 도적A 생성', r[0]==True and '@탱A' in L.eval('body("NiniTricks")'))
+L.execute('GUID="Player-1-B"; TANK="탱B"'); r=upd()
+check('H1 도적B 생성', r[0]==True and '@탱B' in L.eval('body("NiniTricks")'))
+L.execute('GUID="Player-1-A"; TANK="탱C"'); r=upd()
+check('H1 도적A 복귀 · 탱커 바뀜 → 자동 갱신 (멈추지 않음)', r[0]==True and '@탱C' in L.eval('body("NiniTricks")'))
+L.execute('setbody("NiniTricks","/cast [@내맘] 속임수 거래"); TANK="탱D"'); r=upd()
+check('H1 도적A 직접 고침 → 멈춤(userEdited)', r[0]==False and '직접 고친' in r[1] and L.eval('body("NiniTricks")')=='/cast [@내맘] 속임수 거래')
+L.execute('GUID="Player-1-B"; TANK="탱E"'); r=upd()
+check('H1 도적B 는 A 의 수정과 무관하게 자동 갱신', r[0]==True and '@탱E' in L.eval('body("NiniTricks")'))
+L.execute('GUID="Player-1-A"'); TM.SetEnabled(TM,False); TM.SetEnabled(TM,True)
+check('H1 도적A 껐다 켜도 직접 고친 것 유지', L.eval('body("NiniTricks")')=='/cast [@내맘] 속임수 거래')
+r=upd(True)
+check('H1 「지금 갱신」 → 니니툴 내용으로', r[0]==True and '@탱E' in L.eval('body("NiniTricks")'))
+# 예전 시험판 계정 공통 기록 인정
+L2=runtime(); load(L2,'Modules/Kick/MacroOwner.lua'); load(L2,'Modules/Kick/TricksMacro.lua'); TM2=L2.eval('NT.TricksMacro')
+L2.execute('GUID="Player-9-X"; TANK="탱A"')
+b0=TM2.Body(TM2,'탱A',None)
+L2.execute('CreateMacro("NiniTricks",nil,...); NT.TricksMacro:GetDB().written={NiniTricks=...}', b0)
+L2.execute('TANK="탱B"'); r=tuple(TM2.Update(TM2,True))
+check('H1 예전 공통 기록과 같은 본문은 니니툴 것으로 인정 후 갱신', r[0]==True and '@탱B' in L2.eval('body("NiniTricks")'))
+L2.execute('GUID="Player-9-Y"; CreateMacro("NiniTricks",nil,"/cast 내것"); TANK="탱C"'); r=tuple(TM2.Update(TM2,True))
+check('H1 공통 기록과 다른 본문(다른 캐릭)은 자동으로 안 고침', r[0]==False and L2.eval('body("NiniTricks")')=='/cast 내것')
+# M1 재시도
+L.execute('GUID="Player-1-A"; readFail=true; TANK="탱F"; timers={}'); r=upd()
+n=sum(L.eval('fire()') for _ in range(9))
+check('M1 본문 못 읽음 → 덮어쓰지 않고 5초 재시도 최대 6번', r[0]==False and n==6 and '@탱E' in L.eval('body("NiniTricks")'))
+L.execute('readFail=false'); r=upd()
+check('M1 읽기 회복 후 갱신', r[0]==True and '@탱F' in L.eval('body("NiniTricks")'))
+
+# ---------- H3 포에버 매크로 ----------
+L=runtime(); load(L,'Modules/Kick/MacroOwner.lua'); load(L,'Modules/Kick/ForeverMacros.lua'); FM=L.eval('NT.ForeverMacros')
+L.execute('GUID="Player-2-A"; CreateMacro("NiniKickFocus",1,"/cast 사용자 전용 기술")')
+r=tuple(FM.Ensure(FM,True))
+check('H3 기록 없는 사용자 NiniKickFocus 는 안 덮어씀', L.eval('body("NiniKickFocus")')=='/cast 사용자 전용 기술' and r[0]==False)
+check('H3 차단 매크로(NiniKickAuto)는 새로 만듦', (L.eval('body("NiniKickAuto")') or '').startswith('#showtooltip 발차기'))
+check('H3 상태 줄에 멈춤 표시', '자동 갱신 멈춤' in FM.Status(FM))
+r=tuple(FM.Ensure(FM,False,True))
+check('H3 「지금 만들기 / 갱신」 → 니니툴 내용으로', r[0]==True and L.eval('body("NiniKickFocus")')==FM.FocusBody(FM,1))
+FM.SetMarker(FM,3)
+check('H3 징표 바꾸면 자동 갱신 (니니툴 기록과 같음)', L.eval('body("NiniKickFocus")')==FM.FocusBody(FM,3))
+L.execute('setbody("NiniKickAuto","/cast 내 차단")'); FM.SetMarker(FM,4)
+check('H3 직접 고친 NiniKickAuto 유지 · Focus 는 갱신', L.eval('body("NiniKickAuto")')=='/cast 내 차단' and L.eval('body("NiniKickFocus")')==FM.FocusBody(FM,4))
+FM.SetEnabled(FM,False); FM.SetEnabled(FM,True)
+check('H3 껐다 켜도 직접 고친 것 유지', L.eval('body("NiniKickAuto")')=='/cast 내 차단')
+# 2.11.0 전에 만든 매크로(기록 없음) 호환
+L.execute('GUID="Player-2-B"')
+L.execute('CreateMacro("NiniKickFocus",1,...)', FM.FocusBody(FM,2))
+L.execute('CreateMacro("NiniKickAuto",1,...)', FM.AutoBody(FM,'발차기'))
+L.execute('NT.ForeverMacros:GetDB().marker=5'); r=tuple(FM.Ensure(FM,True))
+check('H3 예전 판이 만든 매크로는 인정해서 자동 갱신', r[0]==True and L.eval('body("NiniKickFocus")')==FM.FocusBody(FM,5))
+L.execute('readFail=true; timers={}; NT.ForeverMacros:GetDB().marker=6'); r=tuple(FM.Ensure(FM,True))
+n=sum(L.eval('fire()') for _ in range(9))
+check('H3 본문 못 읽음 → 안 덮어씀 · 재시도 최대 6번', r[0]==False and n==6 and L.eval('body("NiniKickFocus")')==FM.FocusBody(FM,5))
+
+# ---------- M2 NSRT ----------
+src=rd('Modules/NSRT/NSRTImport.lua')
+i=src.index('local function applyOverride'); j=src.index('\nend',i)+4
+k=src.index('local function restoreOverride'); kk=src.index('\nend',k)+4
+L=lupa.LuaRuntime()
+L.execute('''
+SPEC=259
+C_SpecializationInfo={GetSpecialization=function() return 1 end, GetSpecializationInfo=function() return SPEC end}
+NSRT={PersonalReminders={nini_sub=true, user_assa=true}, PersonalReminderSpecs={nini_sub=261, user_assa=259},
+      ActivePersonalReminder={ck={[3000]="user_legacy"}}, ActivePersonalReminderSpecs={ck={[259]={[3000]="user_assa"}}}}
+local function getCharOverrides(db, ck) db.overrides=db.overrides or {}; db.overrides[ck]=db.overrides[ck] or {}; return db.overrides[ck] end
+local function mySpecID() return SPEC end
+local specPointerMap = function(ck, specID, create)
+  local byChar = NSRT.ActivePersonalReminderSpecs[ck]; if not byChar then if not create then return nil end byChar={}; NSRT.ActivePersonalReminderSpecs[ck]=byChar end
+  local map=byChar[specID]; if not map then if not create then return nil end map={}; byChar[specID]=map end; return map end
+''' + src[k:kk] + '\n' + src[i:j] + '''
+db={}
+r1=applyOverride(db,"ck",3000,"nini_sub")
+SPEC=261
+r2=applyOverride(db,"ck",3000,"nini_sub")
+r2slot=NSRT.ActivePersonalReminderSpecs.ck[261][3000]
+SPEC=259
+r3=applyOverride(db,"ck",3000,"nini_sub")
+''')
+check('M2 암살로 잠행 메모 적용 → false · 칸 안 바뀜', L.eval('r1')==False and L.eval('NSRT.ActivePersonalReminder.ck[3000]')=='user_legacy' and L.eval('NSRT.ActivePersonalReminderSpecs.ck[259][3000]')=='user_assa')
+check('M2 잠행에서는 적용됨', L.eval('r2')==True and L.eval('r2slot')=='nini_sub')
+check('M2 다시 암살 → 걸어 둔 것 되돌리고 사용자 칸 유지', L.eval('r3')==False and L.eval('NSRT.ActivePersonalReminder.ck[3000]')=='user_legacy' and L.eval('NSRT.ActivePersonalReminderSpecs.ck[261][3000]')==None and L.eval('NSRT.ActivePersonalReminderSpecs.ck[259][3000]')=='user_assa')
+
+print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
+sys.exit(1 if fails else 0)

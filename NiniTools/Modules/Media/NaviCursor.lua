@@ -732,8 +732,19 @@ local function TickAggro()
 end
 NT.NaviAggroState = function() return aggroOn, aggroGlow:IsShown() end
 
+-- 2.11.0: 매 프레임 getDB()(DB 다시 묶기 · 기본값 정리)를 부르지 않음.
+-- 같은 설정 표를 쓰는 동안은 그대로 쓰고, 표가 바뀌었을 때(처음 · 초기화)만 getDB() 로 정리.
+-- 설정을 바꾸는 함수들은 저장할 때 직접 범위를 맞추므로 여기서 다시 정리할 필요 없음.
+local frameDB
+local function onUpdateDB()
+  local m = NiniToolsDB and NiniToolsDB.modules and NiniToolsDB.modules.media
+  if m ~= nil and m == frameDB then return m end
+  frameDB = getDB()
+  return frameDB
+end
+
 local function CursorOnUpdate()
-  local db=getDB()
+  local db=onUpdateDB()
   if not db or db.naviCursorEnabled==false then
     driver:SetScript("OnUpdate",nil)
     ApplyVisibility(false,db)

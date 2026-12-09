@@ -9,7 +9,7 @@ _G.NiniTools = NT
 local ED = NT.EventDispatcher or {}
 NT.EventDispatcher = ED
 
-ED.VERSION = "1.0"
+ED.VERSION = "1.1"
 ED._native = ED._native or CreateFrame("Frame")
 ED._proxies = ED._proxies or {}
 ED._events = ED._events or {}
@@ -111,16 +111,29 @@ local function recomputeNative(event)
   bucket.units=desiredUnits
   ED._stats.nativeRebuilds=(ED._stats.nativeRebuilds or 0)+1
 
+  -- 2.11.0: only record a native registration once it actually succeeded.
+  -- On failure the bucket stays unregistered (mode=nil) so the next
+  -- recompute for this event tries again, and the failure is kept for /nt diag.
+  local ok,err=true,nil
   if desiredMode=="global" then
-    pcall(ED._native.RegisterEvent,ED._native,event)
+    ok,err=pcall(ED._native.RegisterEvent,ED._native,event)
   elseif desiredMode=="unit" then
-    local ok=pcall(ED._native.RegisterUnitEvent,ED._native,event,unpack(desiredUnits))
+    ok,err=pcall(ED._native.RegisterUnitEvent,ED._native,event,unpack(desiredUnits))
     if not ok then
       -- Defensive fallback for an event/unit combination Blizzard refuses.
       bucket.mode="global"
       bucket.units=nil
-      pcall(ED._native.RegisterEvent,ED._native,event)
+      ok,err=pcall(ED._native.RegisterEvent,ED._native,event)
     end
+  end
+  if not ok then
+    bucket.mode=nil
+    bucket.units=nil
+    bucket.failed=tostring(err)
+    ED._stats.registerFailures=(ED._stats.registerFailures or 0)+1
+    ED._stats.lastRegisterFailure=event
+  else
+    bucket.failed=nil
   end
 end
 
@@ -238,11 +251,23 @@ function ED:GetStats()
     dispatches=tonumber(self._stats.dispatches) or 0,
     callbacks=tonumber(self._stats.callbacks) or 0,
     nativeRebuilds=tonumber(self._stats.nativeRebuilds) or 0,
+    callbackErrors=tonumber(self._stats.callbackErrors) or 0,
+    registerFailures=tonumber(self._stats.registerFailures) or 0,
+    lastRegisterFailure=self._stats.lastRegisterFailure,
   }
 end
 
 function ED:IsHealthy()
   return self._native~=nil and type(self.CreateProxy)=="function"
+end
+
+-- WoW's xpcall passes extra arguments to the function; plain Lua 5.1 does not.
+local XPCALL_ARGS=select(2,xpcall(function(a) return a end,function() end,true))==true
+local reportError=function(err)
+  ED._stats.callbackErrors=(ED._stats.callbackErrors or 0)+1
+  local handler=type(geterrorhandler)=="function" and geterrorhandler() or nil
+  if handler then handler(err) end
+  return err
 end
 
 ED._native:SetScript("OnEvent",function(_,event,...)
@@ -262,7 +287,15 @@ ED._native:SetScript("OnEvent",function(_,event,...)
       end
       if deliver then
         ED._stats.callbacks=(ED._stats.callbacks or 0)+1
-        proxy._onEvent(proxy,event,...)
+        -- 2.11.0: one module's Lua error must not stop the other modules'
+        -- handlers for the same event.  The error still goes to the normal
+        -- error handler (BugSack / Blizzard error frame), it is just isolated.
+        if XPCALL_ARGS then
+          xpcall(proxy._onEvent,reportError,proxy,event,...)
+        else
+          local args,n={...},select("#",...)
+          xpcall(function() return proxy._onEvent(proxy,event,unpack(args,1,n)) end,reportError)
+        end
       end
     end
   end

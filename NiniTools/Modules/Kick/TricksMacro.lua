@@ -198,11 +198,14 @@ local function findCharacterMacro(name)
 end
 TM.FindMacro = function() return findCharacterMacro(TM:MacroName()) end
 
--- 니니툴이 쓴 매크로인지: 마지막으로 쓴 본문(db.written[이름])과 같을 때만 니니툴 것.
+-- 니니툴이 쓴 매크로인지: 이 캐릭터에서 마지막으로 쓴 본문(MacroOwner 캐릭터별 기록)과 같을 때만 니니툴 것.
 -- 쓴 기록이 없는 같은 이름 매크로(직접 만든 것 · 기록 전 시험판에서 만든 것)는 자동으로 안 고치고 「지금 갱신」 으로만 바꿈.
-local function ownedByNini(name, oldBody)
-  local written = TM:GetDB().written
-  return type(written) == "table" and written[name] ~= nil and written[name] == oldBody
+-- 예전 시험판의 계정 공통 기록(db.written)은 읽기만 함: 지금 본문과 똑같을 때만 니니툴 것으로 인정하고 이 캐릭터 기록으로 옮김.
+local MO = NT.MacroOwner
+local function legacyRecognize(db, name)
+  return function(oldBody)
+    return type(db.written) == "table" and db.written[name] ~= nil and db.written[name] == oldBody
+  end
 end
 
 -- force = 「지금 갱신」 버튼: 직접 고친 매크로도 니니툴 내용으로 되돌림
@@ -210,29 +213,26 @@ local function ensure(body, force)
   local MACRO_NAME = TM:MacroName()
   local icon = "INV_MISC_QUESTIONMARK" -- #showtooltip 이 속임수 거래 아이콘을 보여 줌
   local db = TM:GetDB()
-  db.written = type(db.written) == "table" and db.written or {}
   local index = findCharacterMacro(MACRO_NAME)
   if index > 0 then
     local ok, _, _, oldBody = pcall(GetMacroInfo, index)
     oldBody = ok and plain(oldBody) or nil
-    if oldBody and oldBody == body then db.written[MACRO_NAME] = body; return "same" end
+    if oldBody and oldBody == body then MO.Set(db, MACRO_NAME, body); return "same" end
     if not force then
       -- 본문을 못 읽으면 덮어쓰지 않고 멈춤
       if not oldBody then return nil, "unreadable" end
-      if not ownedByNini(MACRO_NAME, oldBody) then
-        local written = db.written[MACRO_NAME]
-        return nil, written and "userEdited" or "notOwned"
-      end
+      local can, why = MO.CanAutoEdit(db, MACRO_NAME, oldBody, legacyRecognize(db, MACRO_NAME))
+      if not can then return nil, why end
     end
     local edited, err = pcall(EditMacro, index, MACRO_NAME, icon, body)
-    if edited then db.written[MACRO_NAME] = body; return "edited" end
+    if edited then MO.Set(db, MACRO_NAME, body); return "edited" end
     return nil, tostring(err)
   end
   local _, charCount = counts()
   local charMax = tonumber(_G.MAX_CHARACTER_MACROS) or 18
   if charCount >= charMax then return nil, string.format("캐릭터 전용 매크로 칸이 가득 참 (%d/%d)", charCount, charMax) end
   local created, result = pcall(CreateMacro, MACRO_NAME, icon, body, true)
-  if created and tonumber(result) and result > 0 then db.written[MACRO_NAME] = body; return "created" end
+  if created and tonumber(result) and result > 0 then MO.Set(db, MACRO_NAME, body); return "created" end
   return nil, tostring(result)
 end
 

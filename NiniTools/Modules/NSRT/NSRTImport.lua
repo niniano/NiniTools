@@ -971,6 +971,16 @@ local function applyOverride(db, ck, encounterID, noteName)
   if type(_G.NSRT) ~= "table" then return false end
   if type(NSRT.PersonalReminders) ~= "table" or not NSRT.PersonalReminders[noteName] then return false end
 
+  -- 2.11.0: 다른 전문화에 묶인 메모는 어떤 칸도 바꾸기 전에 거름 (예: 잠행 메모를 암살로 접속했을 때).
+  -- 예전에는 거르기 전에 예전 칸 · 지금 전문화 칸을 바꿔서, 이 전문화에서 고른 사용자 메모가 지워질 수 있었음.
+  -- 이 보스에 우리가 걸어 둔 것이 있으면 원래대로 되돌림.
+  local specID = mySpecID()
+  local bound = type(NSRT.PersonalReminderSpecs) == "table" and NSRT.PersonalReminderSpecs[noteName] or nil
+  if bound ~= nil and bound ~= specID then
+    restoreOverride(db, ck, encounterID)
+    return false
+  end
+
   NSRT.ActivePersonalReminder = type(NSRT.ActivePersonalReminder) == "table" and NSRT.ActivePersonalReminder or {}
   NSRT.ActivePersonalReminder[ck] = type(NSRT.ActivePersonalReminder[ck]) == "table" and NSRT.ActivePersonalReminder[ck] or {}
 
@@ -993,8 +1003,6 @@ local function applyOverride(db, ck, encounterID, noteName)
 
   -- 2.7.1: 전문화 칸 (NSRT 12.1.33+). 우리 메모가 이 전문화에 묶여 있으면 전문화 칸에 넣고,
   -- 안 묶여 있으면 전문화 칸을 비워서 NSRT가 예전 칸(= 우리 메모)을 읽게 한다. 처음 값은 기억해 두고 끝나면 되돌린다.
-  local specID = mySpecID()
-  local bound = type(NSRT.PersonalReminderSpecs) == "table" and NSRT.PersonalReminderSpecs[noteName] or nil
   local map = specPointerMap(ck, specID, bound == specID)
   if map then
     if type(state.spec) ~= "table" or state.spec.id ~= specID then
@@ -1006,7 +1014,6 @@ local function applyOverride(db, ck, encounterID, noteName)
     state.spec.applied = want or false
   end
 
-  if bound ~= nil and bound ~= specID then return false end   -- 다른 전문화에 묶인 메모는 NSRT가 이 전문화에서 안 읽음
   if bound == specID then return map ~= nil and map[encounterID] == noteName end
   return NSRT.ActivePersonalReminder[ck][encounterID] == noteName
 end

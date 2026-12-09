@@ -211,7 +211,7 @@ function D:BuildCopyReport(states, warnings)
   local ds=dispatcher and dispatcher.GetStats and dispatcher:GetStats() or nil
   local lines = {
     "NiniTools " .. tostring(NT.VERSION or "?"),
-    ds and string.format("Dispatcher: OK · Native %d · Subs %d · Proxy %d",ds.nativeEvents or 0,ds.subscriptions or 0,ds.proxyCount or 0) or "Dispatcher: FAIL",
+    ds and string.format("Dispatcher: OK · Native %d · Subs %d · Proxy %d · CallbackErr %d · RegFail %d%s",ds.nativeEvents or 0,ds.subscriptions or 0,ds.proxyCount or 0,ds.callbackErrors or 0,ds.registerFailures or 0,ds.lastRegisterFailure and (" ("..tostring(ds.lastRegisterFailure)..")") or "") or "Dispatcher: FAIL",
     "Adapters",
   }
   for _, state in ipairs(states or {}) do
@@ -387,6 +387,9 @@ function D:Run(arg)
   NT:Print(string.format("Core %s · Dispatcher %s · Adapter %d · DB %s", type(NT.GetDB)=="function" and "OK" or "FAIL", ds and "OK" or "FAIL", #states, type(NiniToolsDB)=="table" and "OK" or "FAIL"))
   if ds then
     NT:Print(string.format("Event Dispatcher · Native %d · Subs %d · Proxy %d · Unit %d · Global %d", ds.nativeEvents or 0, ds.subscriptions or 0, ds.proxyCount or 0, ds.unitEvents or 0, ds.globalEvents or 0))
+    if (ds.callbackErrors or 0) > 0 or (ds.registerFailures or 0) > 0 then
+      NT:Print(string.format("|cffffd100Event Dispatcher 오류|r · 기능 오류 %d번 (다른 기능은 계속 동작) · 이벤트 등록 실패 %d번%s", ds.callbackErrors or 0, ds.registerFailures or 0, ds.lastRegisterFailure and (" · 마지막 " .. tostring(ds.lastRegisterFailure)) or ""))
+    end
   end
   local schema=NT.DBSchema and NT.DBSchema.GetState and NT.DBSchema:GetState() or nil
   if schema then
