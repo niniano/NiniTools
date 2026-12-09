@@ -271,5 +271,49 @@ UnitCreatureFamily=function() error("unknown") end
 UnitShouldDisplaySpellTargetName=function() error("unknown") end''')
 check('2.12 쫄 식별 API 조회 실패는 nil 유지',L.eval('CheckSafeLieutenant("nameplate1")')==None and L.eval('CheckSafeFamilyPresence("nameplate1")')==None and L.eval('CheckSafeTargetAPI("nameplate1")')==None)
 
+# ---------- 2.12.0 인게임 확인 뒤: 포에버 귓 버튼 위치 · 포에버 자가진단 ----------
+L=runtime()
+L.execute("""
+local function mkframe(name, w)
+  local o={children={}, points={}, w=w or 30, level=5, name=name}
+  function o:GetName() return self.name end
+  function o:GetObjectType() return self.otype or "Frame" end
+  function o:GetChildren() return unpack(self.children) end
+  function o:SetPoint(...) table.insert(self.points,{...}) end
+  function o:ClearAllPoints() self.points={} end
+  function o:GetPoint(i) local p=self.points[i or 1]; if p then return p[1],p[2] end end
+  function o:GetWidth() return self.w end
+  function o:SetSize(w) self.w=w end
+  function o:SetText(t) self.text=t end
+  function o:SetScript(k,fn) self[k]=fn end
+  function o:RegisterEvent() end
+  function o:UnregisterAllEvents() end
+  function o:SetEnabled(v) self.enabled=v end
+  function o:Show() end
+  function o:Hide() end
+  function o:IsShown() return true end
+  function o:GetFrameLevel() return self.level end
+  function o:SetFrameLevel(l) self.level=l end
+  return o
+end
+LFGParentFrame=mkframe("LFGParentFrame",384)
+closeBtn=mkframe(nil,24); closeBtn.otype="Button"; closeBtn:SetPoint("TOPRIGHT",LFGParentFrame,"TOPRIGHT",-26,-8)
+LFGParentFrame.children={closeBtn}
+LFGBrowseFrame=mkframe("LFGBrowseFrame",384)
+LFGBrowseFrame.SendMessageButton=mkframe(nil,111)
+CreateFrame=function(kind,name,parent) local b=mkframe(name,0); b.otype=kind; if name then _G[name]=b end; lastFrame=b; return b end
+C_LFGList={GetSearchResultInfo=function() return {leaderName="탱커"} end}
+""")
+load(L,'Modules/Social/LFGWhisper.lua')
+L.execute('lastFrame.OnEvent(lastFrame,"PLAYER_LOGIN")')   # 이벤트 프레임이 마지막으로 만든 프레임 → 접속 이벤트로 버튼 만들기
+pt=L.eval('_G.NiniToolsLFGWhisperButton and _G.NiniToolsLFGWhisperButton.points[1]')
+check('포에버 귓 버튼: 닫기(×) 버튼 왼쪽에 붙음 (창 바깥 아님)', pt is not None and pt[1]=='RIGHT' and L.eval('NiniToolsLFGWhisperButton.points[1][2]==closeBtn') and pt[3]=='LEFT')
+check('포에버 귓 버튼: 진단용 위치 기록', L.eval('NT.LFGWhisper.anchorInfo')=='닫기(×) 버튼 왼쪽')
+
+L=runtime(); load(L,'Modules/Kick/MacroOwner.lua'); load(L,'Modules/Kick/ForeverMacros.lua'); load(L,'Modules/Social/LFGWhisper.lua'); load(L,'ForeverCheck.lua')
+L.execute('NT.VERSION="2.12.0"; GUID="Player-5-A"; NT.ForeverMacros:LoadCharacterMarker(); NT.ForeverMacros:SetMarker(7); NT.printed={}; NT.Diagnostics:Run("")')
+out=L.eval('table.concat(NT.printed,"\\n")')
+check('포에버 자가진단: 버전 · 징표(가위표, 캐릭터별 저장됨) · 경고 0', 'v2.12.0' in out and '가위표 (캐릭터별 저장됨)' in out and '진단 경고 0' in out)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

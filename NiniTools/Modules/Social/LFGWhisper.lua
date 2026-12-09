@@ -153,15 +153,42 @@ function LW:Refresh()
   button:SetEnabled(leader ~= nil)   -- 공백만 있는 이름도 전송·버튼 모두 차단
 end
 
+-- 파티 찾기 창의 닫기(×) 버튼 찾기: 이름 · 키가 없는 버튼이라, 창 오른쪽 위에 붙은 버튼을 찾음 (꾸미기 애드온이 모양을 바꿔도 위치는 그대로)
+local function findCloseButton(frame)
+  if not frame then return nil end
+  if frame.CloseButton then return frame.CloseButton end
+  local name = frame.GetName and frame:GetName()
+  if name and _G[name .. "CloseButton"] then return _G[name .. "CloseButton"] end
+  for _, c in ipairs({ frame:GetChildren() }) do
+    if c and c.GetObjectType and c:GetObjectType() == "Button" and c.GetPoint then
+      local ok, point, rel = pcall(c.GetPoint, c, 1)
+      if ok and point == "TOPRIGHT" and c:GetWidth() <= 40 then return c end
+    end
+  end
+  return nil
+end
+
+local function placeButton(btn, f)
+  btn:ClearAllPoints()
+  local host = _G.LFGParentFrame or f
+  local close = findCloseButton(host) or findCloseButton(f)
+  if close then
+    btn:SetPoint("RIGHT", close, "LEFT", -4, 0)
+    btn:SetFrameLevel(math.max(btn:GetFrameLevel(), (close:GetFrameLevel() or 0) + 1))
+    return "닫기(×) 버튼 왼쪽"
+  end
+  btn:SetPoint("TOPRIGHT", host, "TOPRIGHT", -60, -10)
+  return "창 오른쪽 위 (닫기 버튼 못 찾음)"
+end
+
 local function build()
   local f = _G.LFGBrowseFrame
   if button or not f then return end
   button = CreateFrame("Button", "NiniToolsLFGWhisperButton", f, "UIPanelButtonTemplate")
-  button:SetSize(64, 22)
+  button:SetSize(48, 20)
   button:SetText("귓")
-  local anchor = f.SendMessageButton or f.GroupInviteButton
-  if anchor then button:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
-  else button:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 20, 8) end
+  -- 2.12.0: 「메시지 전송」 왼쪽은 창 바깥이라 다른 창(퀘스트 가이드 등)에 가려짐 → 제목줄 오른쪽, 닫기(×) 버튼 왼쪽
+  LW.anchorInfo = placeButton(button, f)
   button:SetScript("OnClick", function() LW:Whisper() end)
   button:SetScript("OnEnter", function(self)
     if not GameTooltip then return end

@@ -37,6 +37,7 @@ Modules\Social\PartyGreeting.lua
 Modules\Social\LFGWhisper.lua
 Modules\Kick\MacroOwner.lua
 Modules\Kick\ForeverMacros.lua
+ForeverCheck.lua
 Waypoints.lua
 UI.lua
 HomeUI.lua
