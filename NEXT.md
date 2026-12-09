@@ -5,7 +5,8 @@
 ## 2.12.0 (12/09) — v2.11.0 태그(677b7da) 뒤 기능이라 가운데 숫자 올림
 - 차단 징표 캐릭터별 (본섭 Kick Core · 포에버) · 이벤트 등록 실패 1·3·5초 자동 재시도 · 파티 찾기 귓 꺼짐 · 빈 이름 검사
 - 12/09 밤 인게임: 게임에 2.11.0 이 깔려 있어 징표 캐릭터별이 안 된 것처럼 보였음 (버그 아님) · 포에버 귓 버튼이 창 밖에 가려짐 → 닫기 버튼 옆 · 포에버 /nini check 추가 (ForeverCheck.lua)
-- 테스트: tests/test_regressions.py (51개) · tests/check_lua51.py
+- 던전 보스 순서: Modules/Combat/DungeonRouteOrder.lua (손으로 고치는 표 · 공개 공략 기준 · NaowhForever 데이터는 안 씀) · 지금 줄파락만 · 다른 던전은 사용자가 돌다가 「다음」 이 틀리면 추가
+- 테스트: tests/test_regressions.py (53개) · tests/check_lua51.py
 - 다음 시즌 할 일: DungeonSearch.lua 6~9행 쐐기 던전 8곳(Challenge MapID → Activity GroupID)이 고정 → 시즌 바뀌면 새 던전 넣고,
   못 찾는 그룹은 지금처럼 꺼지기만 하니 새 던전 버튼이 안 생김 · C_ChallengeMode.GetMapTable 로 이번 시즌 목록과 대조하는 검사 넣기
 - 게임 확인 (추가 검수 E): 위 6개 + 포에버 귓 버튼 표시 · 대상 · 실제 전송 · 본섭 차단/BigWigs · NSRT · Naowh 연동 중 오염 · Secret Value 로그

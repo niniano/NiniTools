@@ -315,5 +315,12 @@ L.execute('NT.VERSION="2.12.0"; GUID="Player-5-A"; NT.ForeverMacros:LoadCharacte
 out=L.eval('table.concat(NT.printed,"\\n")')
 check('포에버 자가진단: 버전 · 징표(가위표, 캐릭터별 저장됨) · 경고 0', 'v2.12.0' in out and '가위표 (캐릭터별 저장됨)' in out and '진단 경고 0' in out)
 
+# ---------- 2.12.0 포에버 던전 보스 실제 도는 순서 ----------
+L=runtime(); load(L,'Modules/Combat/DungeonBossData.lua'); load(L,'Modules/Combat/DungeonRouteOrder.lua')
+order=[L.eval('NT.DungeonBossData[209].bosses[%d][2]'%i) for i in range(1,9)]
+check('줄파락 순서: 안투술 → 데카 → 줌라 → 네크룸 → 세즈지즈 → 벨라타 → 가즈릴라 → 우코르즈',
+      order==["Antu'sul","Theka the Martyr","Witch Doctor Zum'rah","Nekrum Gutchewer","Shadowpriest Sezz'ziz","Hydromancer Velratha","Ghaz'rilla","Chief Ukorz Sandscalp"])
+check('다른 던전은 그대로 (죽음의 폐광 첫 줄 Rhahk\'zor)', L.eval('NT.DungeonBossData[36].bosses[1][2]')=="Rhahk'zor" and L.eval('#NT.DungeonBossData[209].bosses')==8)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
