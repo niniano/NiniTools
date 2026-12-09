@@ -357,7 +357,11 @@ function TM:PickUp()
   if index <= 0 then self:Update(true); index = findCharacterMacro(MACRO_NAME) end
   if index <= 0 then NT:Print(MACRO_NAME .. " 매크로가 없어요 · " .. tostring(lastResult or "")); return false end
   if type(PickupMacro) == "function" then
-    pcall(PickupMacro, index)
+    local ok, err = pcall(PickupMacro, index)
+    if not ok then
+      NT:Print(MACRO_NAME .. " 매크로를 집지 못했어요 · " .. tostring(err))
+      return false
+    end
     NT:Print(MACRO_NAME .. " 매크로를 집었어요 · 단축바 칸을 클릭해서 놓으세요.")
     return true
   end

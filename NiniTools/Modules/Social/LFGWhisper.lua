@@ -38,6 +38,14 @@ local function plain(v)
   return v
 end
 
+-- 텅 빈 문자열뿐 아니라 공백만 있는 파티장 이름도 전송 대상에서 제외한다.
+local function validLeader(info)
+  local leader = info and plain(info.leaderName)
+  if type(leader) ~= "string" then return nil end
+  leader = leader:match("^%s*(.-)%s*$")
+  return leader ~= "" and leader or nil
+end
+
 -- ── 고른 파티 ──
 local function selectedResultID()
   local f = _G.LFGBrowseFrame
@@ -107,8 +115,8 @@ function LW:Whisper(id)
   if not self:IsEnabled() then return false end   -- 2.12.0: 설정이 꺼져 있으면 어느 경로로 불려도 안 보냄
   id = id or selectedResultID()
   local info = resultInfo(id)
-  local leader = info and plain(info.leaderName)
-  if type(leader) ~= "string" or leader == "" then
+  local leader = validLeader(info)
+  if not leader then
     NT:Print("파티 찾기 귓: 먼저 목록에서 파티를 고르세요. (파티장 이름을 아직 못 받았으면 잠시 뒤 다시)")
     return false
   end
@@ -141,9 +149,8 @@ function LW:Refresh()
   button:Show()
   local id = selectedResultID()
   local info = resultInfo(id)
-  local leader = info and plain(info.leaderName)
-  local ok = type(leader) == "string" and leader ~= ""   -- 2.12.0: 파티장 이름이 빈 칸이면 버튼도 꺼 둠 (보내는 쪽과 같은 조건)
-  button:SetEnabled(ok and true or false)
+  local leader = validLeader(info)
+  button:SetEnabled(leader ~= nil)   -- 공백만 있는 이름도 전송·버튼 모두 차단
 end
 
 local function build()

@@ -212,5 +212,32 @@ L.execute('failRegister.GONE=true; g=NT.EventDispatcher:CreateProxy("G"); g:Regi
 L.eval('runAfter()')
 check('2.12.0 그 사이 필요 없어진 이벤트는 다시 등록 안 함', L.eval('nativeReg.GONE')==None and L.eval('NT.EventDispatcher:GetStats().registerRecovered')==1)
 
+# ---------- 2.12.0 추가 검수: 매크로 집기 실패 · 포에버 귓 공백 이름 ----------
+L=runtime(); load(L,'Modules/Kick/MacroOwner.lua'); load(L,'Modules/Kick/TricksMacro.lua')
+TM=L.eval('NT.TricksMacro')
+L.execute('GUID="Player-91-P"; TANK="탱A"')
+_ = tuple(TM.Update(TM,True))
+L.execute('PickupMacro=function() error("protected pickup") end')
+r=TM.PickUp(TM)
+check('2.12 단축바 매크로 집기 실패 → 성공 안내 금지', r==False and '집지 못했어요' in L.eval('NT.printed[#NT.printed]'))
+L.execute('pickedIndex=nil; PickupMacro=function(i) pickedIndex=i end')
+r=TM.PickUp(TM)
+check('2.12 단축바 매크로 집기 성공', r==True and L.eval('pickedIndex')==121)
+
+L=runtime()
+L.execute('''leader="   "; recipients={}; C_LFGList={GetSearchResultInfo=function(id) return {leaderName=leader} end};
+C_ChatInfo={SendChatMessage=function(text,mode,language,to) table.insert(recipients,to) end};
+UnitLevel=function() return 60 end; GetTime=function() return 100 end''')
+load(L,'Modules/Social/LFGWhisper.lua')
+LW=L.eval('NT.LFGWhisper')
+r=LW.Whisper(LW,1)
+check('2.12 포에버 귓 공백만 있는 파티장 차단', r==False and L.eval('#recipients')==0)
+L.execute('leader="  탱커  "')
+r=LW.Whisper(LW,1)
+check('2.12 포에버 귓 이름 앞뒤 공백 정리', r==True and L.eval('recipients[1]')=='탱커')
+LW.SetEnabled(LW,False)
+r=LW.Whisper(LW,1)
+check('2.12 포에버 귓 기능 OFF 시 전송 금지', r==False and L.eval('#recipients')==1)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
