@@ -124,7 +124,8 @@ end
 local function safeNum(v) if type(issecretvalue)=="function" and issecretvalue(v) then return nil end; local ok,n=pcall(tonumber,v); return ok and n or nil end
 local function safeBool(v)
   if type(issecretvalue)=="function" and issecretvalue(v) then return nil end
-  return type(v)=="boolean" and v or nil
+  if type(v)=="boolean" then return v end
+  return nil
 end
 local function safeText(v)
   if type(issecretvalue)=="function" and issecretvalue(v) then return nil end
@@ -1220,7 +1221,7 @@ local function show(rule,payload,textOverride,voiceOverride,iconOverride,voicePr
     tts="차단",
     color={0.00,0.81,1.00},
   }
-  local timerFlag=payload and safeBool(payload.timerKnown) or nil
+  local timerFlag=payload and safeBool(payload.timerKnown) -- false 값은 nil 로 바꾸지 않음
   local timerKnown=timerFlag~=false
   local dur=safeNum(payload and payload.totalDuration) or safeNum(rule.displayDuration) or db.duration
   if dur<.2 or dur>30 then dur=db.duration; timerKnown=false end

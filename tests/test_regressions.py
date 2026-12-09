@@ -239,5 +239,37 @@ LW.SetEnabled(LW,False)
 r=LW.Whisper(LW,1)
 check('2.12 포에버 귓 기능 OFF 시 전송 금지', r==False and L.eval('#recipients')==1)
 
+# ---------- 2.12.0 추가 검수: false 를 nil 로 바꾸지 않기 ----------
+src=rd('Modules/Kick/Core.lua')
+i=src.index('local function safeBool(v)'); j=src.index('\nlocal function safeText(v)',i)
+k=src.index('  local timerFlag=payload and safeBool(payload.timerKnown)')
+kk=src.index('\n  local dur=',k)
+L=lupa.LuaRuntime()
+L.execute('issecretvalue=function() return false end\n'+src[i:j]+'\nfunction EvalTimer(payload)\n'+src[k:kk]+'\nreturn timerKnown\nend')
+check('2.12 timerKnown=false → 쿨다운 원형 비표시', L.eval('EvalTimer({timerKnown=false})')==False)
+check('2.12 timerKnown=true · 미기록은 기존값 유지', L.eval('EvalTimer({timerKnown=true})')==True and L.eval('EvalTimer({})')==True)
+
+src=rd('Modules/NSR/TrashAoEFallback.lua')
+i=src.index('local function IsPlain(v)'); j=src.index('\nlocal function CurrentInstanceID()',i)
+L=lupa.LuaRuntime()
+L.execute('''issecretvalue=function() return false end
+UnitIsLieutenant=function() return false end
+UnitCreatureFamily=function() return nil end
+UnitShouldDisplaySpellTargetName=function() return false end
+''' + src[i:j] + '''
+CheckSafeLieutenant=SafeLieutenant
+CheckSafeFamilyPresence=SafeFamilyPresence
+CheckSafeTargetAPI=SafeTargetAPI
+''')
+check('2.12 쫄 식별 API false 를 false 로 유지',L.eval('CheckSafeLieutenant("nameplate1")')==False and L.eval('CheckSafeFamilyPresence("nameplate1")')==False and L.eval('CheckSafeTargetAPI("nameplate1")')==False)
+L.execute('''UnitIsLieutenant=function() return true end
+UnitCreatureFamily=function() return "늑대" end
+UnitShouldDisplaySpellTargetName=function() return true end''')
+check('2.12 쫄 식별 API true 유지',L.eval('CheckSafeLieutenant("nameplate1")')==True and L.eval('CheckSafeFamilyPresence("nameplate1")')==True and L.eval('CheckSafeTargetAPI("nameplate1")')==True)
+L.execute('''UnitIsLieutenant=function() error("unknown") end
+UnitCreatureFamily=function() error("unknown") end
+UnitShouldDisplaySpellTargetName=function() error("unknown") end''')
+check('2.12 쫄 식별 API 조회 실패는 nil 유지',L.eval('CheckSafeLieutenant("nameplate1")')==None and L.eval('CheckSafeFamilyPresence("nameplate1")')==None and L.eval('CheckSafeTargetAPI("nameplate1")')==None)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

@@ -237,18 +237,21 @@ end
 
 local function SafeLieutenant(unit)
     local v = SafeCall(UnitIsLieutenant, unit)
-    return type(v) == "boolean" and v or nil
+    if type(v) == "boolean" then return v end
+    return nil
 end
 
 local function SafeFamilyPresence(unit)
     if type(UnitCreatureFamily) ~= "function" then return nil end
     local ok, present = pcall(function() return UnitCreatureFamily(unit) ~= nil end)
-    return ok and type(present) == "boolean" and present or nil
+    if ok and type(present) == "boolean" then return present end
+    return nil
 end
 
 local function SafeTargetAPI(unit)
     local v = SafeCall(UnitShouldDisplaySpellTargetName, unit)
-    return type(v) == "boolean" and v or nil
+    if type(v) == "boolean" then return v end
+    return nil
 end
 
 local function CurrentInstanceID()
