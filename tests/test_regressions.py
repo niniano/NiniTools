@@ -387,6 +387,17 @@ D.execute('''local DR=NT.DungeonRun; DR:SetUnlocked(true); local p=DR:PanelFrame
 p.OnDragStop(p)''')
 x=D.eval('NiniToolsDB.modules.dungeonRun.x'); y=D.eval('NiniToolsDB.modules.dungeonRun.y')
 check('2.13 창 배율 115%에서 옮겨도 저장 위치가 맞음', x==round(600-960/1.15) and y==round(500-540/1.15))
+D=dash_runtime()
+D.execute('''_G.mouseLog={}
+local cf=CreateFrame
+CreateFrame=function(kind,name,...) local f=cf(kind,name,...); local orig=f.EnableMouse
+  rawset(f,"EnableMouse",function(s,v) s._mouse=v end); return f end
+local DR=NT.DungeonRun; DR:Begin("줄파락",209,"일반",nil); DR:RefreshPanel()''')
+check('2.13 대시보드 바탕은 클릭 안 받음 (버튼만)', D.eval('NiniToolsDungeonRunPanel._mouse')==False)
+D.execute('NT.DungeonRun:SetUnlocked(true)')
+on=D.eval('NiniToolsDungeonRunPanel._mouse')
+D.execute('NT.DungeonRun:SetUnlocked(false)')
+check('2.13 위치 이동 중에만 바탕이 마우스를 받음', on==True and D.eval('NiniToolsDungeonRunPanel._mouse')==False)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

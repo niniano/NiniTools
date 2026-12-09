@@ -102,7 +102,9 @@ local function build()
   p:SetFrameStrata("MEDIUM")
   p:SetClampedToScreen(true)
   p:SetMovable(true)
-  p:EnableMouse(true)
+  -- 창 바탕은 마우스를 안 받음 (뒤에 있는 것 클릭 가능) · 「미니」 · 「기록」 · 페이지 버튼만 클릭됨
+  -- 위치 이동 중(편집 모드 · 「패널 위치 이동」)에만 바탕도 마우스를 받아 끌 수 있음
+  p:EnableMouse(false)
   p:RegisterForDrag("LeftButton")
   if p.SetBackdrop then
     p:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
@@ -325,6 +327,7 @@ function DR:RefreshPanel()
   local want = unlocked or (db.enabled ~= false and db.panel ~= false and self:Inside())
   if not want then if ui then ui:Hide() end; return end
   local p = build()
+  p:EnableMouse(unlocked)
   p:Show()
   self:PaintPanel()
 end
