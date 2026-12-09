@@ -104,6 +104,7 @@ end
 
 local lastSent = {}
 function LW:Whisper(id)
+  if not self:IsEnabled() then return false end   -- 2.12.0: 설정이 꺼져 있으면 어느 경로로 불려도 안 보냄
   id = id or selectedResultID()
   local info = resultInfo(id)
   local leader = info and plain(info.leaderName)
@@ -140,7 +141,8 @@ function LW:Refresh()
   button:Show()
   local id = selectedResultID()
   local info = resultInfo(id)
-  local ok = info and type(plain(info.leaderName)) == "string"
+  local leader = info and plain(info.leaderName)
+  local ok = type(leader) == "string" and leader ~= ""   -- 2.12.0: 파티장 이름이 빈 칸이면 버튼도 꺼 둠 (보내는 쪽과 같은 조건)
   button:SetEnabled(ok and true or false)
 end
 

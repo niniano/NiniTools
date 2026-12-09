@@ -1,5 +1,5 @@
-# NiniTools 2.11.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
-# 실행: pip install lupa 후  python tests/test_2110_regressions.py
+# NiniTools 2.11.0 · 2.12.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
+# 실행: pip install lupa 후  python tests/test_regressions.py
 # 실제 WoW 클라이언트 테스트가 아님 — 매크로 소유권 · 이벤트 분배기 오류 격리 · 포에버 매크로 보호 · NSRT 전문화 순서만 확인
 import sys, lupa.lua51 as lupa
 import os
@@ -186,6 +186,31 @@ L.execute('GUID="Player-4-A"'); FM.LoadCharacterMarker(FM)
 check('징표 포에버: A 접속 → 7 · 매크로도 7', L.eval('NT.ForeverMacros:GetDB().marker')==7)
 L.execute('GUID="Player-4-B"'); FM.LoadCharacterMarker(FM); FM.Ensure(FM,True)
 check('징표 포에버: B 접속 → 4 · B 매크로 4', L.eval('NT.ForeverMacros:GetDB().marker')==4 and L.eval('body("NiniKickFocus")')==FM.FocusBody(FM,4))
+
+# ---------- 2.12.0 이벤트 등록 실패 → 추가 구독 없이 스스로 복구 ----------
+L=runtime()
+L.execute("""
+after={}
+C_Timer.After=function(d,fn) table.insert(after,{d=d,fn=fn}) end
+function runAfter() local a=after; after={}; for _,t in ipairs(a) do t.fn() end; return #a end
+failRegister.ONCE=true
+local p=NT.EventDispatcher:CreateProxy("P"); p:RegisterEvent("ONCE")
+failRegister.ONCE=nil
+""")
+check('2.12.0 첫 등록 실패 → 미등록 · 1초 뒤 재시도 예약', L.eval('nativeReg.ONCE')==None and L.eval('#after')==1 and L.eval('after[1].d')==1)
+L.eval('runAfter()')
+st=L.eval('NT.EventDispatcher:GetStats()')
+check('2.12.0 추가 구독 없이 복구 · 진단 숫자', L.eval('nativeReg.ONCE')==True and st.registerRecovered==1 and st.failedEvents==0 and L.eval('#after')==0)
+L.execute('failRegister.ALWAYS=true; local q=NT.EventDispatcher:CreateProxy("Q"); q:RegisterEvent("ALWAYS")')
+d=[]
+for _ in range(5):
+    if L.eval('#after')==0: break
+    d.append(L.eval('after[1].d')); L.eval('runAfter()')
+st=L.eval('NT.EventDispatcher:GetStats()')
+check('2.12.0 계속 실패하면 1·3·5초 세 번 뒤 포기', d==[1,3,5] and st.registerGaveUp==1 and st.failedEvents==1)
+L.execute('failRegister.GONE=true; g=NT.EventDispatcher:CreateProxy("G"); g:RegisterEvent("GONE"); g:UnregisterEvent("GONE"); failRegister.GONE=nil')
+L.eval('runAfter()')
+check('2.12.0 그 사이 필요 없어진 이벤트는 다시 등록 안 함', L.eval('nativeReg.GONE')==None and L.eval('NT.EventDispatcher:GetStats().registerRecovered')==1)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

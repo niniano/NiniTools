@@ -2,8 +2,15 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
+## 2.12.0 (12/09) — v2.11.0 태그(677b7da) 뒤 기능이라 가운데 숫자 올림
+- 차단 징표 캐릭터별 (본섭 Kick Core · 포에버) · 이벤트 등록 실패 1·3·5초 자동 재시도 · 파티 찾기 귓 꺼짐 · 빈 이름 검사
+- 테스트: tests/test_regressions.py (38개) · tests/check_lua51.py
+- 다음 시즌 할 일: DungeonSearch.lua 6~9행 쐐기 던전 8곳(Challenge MapID → Activity GroupID)이 고정 → 시즌 바뀌면 새 던전 넣고,
+  못 찾는 그룹은 지금처럼 꺼지기만 하니 새 던전 버튼이 안 생김 · C_ChallengeMode.GetMapTable 로 이번 시즌 목록과 대조하는 검사 넣기
+- 게임 확인 (추가 검수 E): 위 6개 + 포에버 귓 버튼 표시 · 대상 · 실제 전송 · 본섭 차단/BigWigs · NSRT · Naowh 연동 중 오염 · Secret Value 로그
+
 ## 2.11.0 전체 검수 반영 (12/09) — 남은 것
-- 외부 검수(H1~H4 · M1~M3 · P1~P3) 중 P2 빼고 반영 · 회귀 테스트: tests/test_2110_regressions.py · 구문: tests/check_lua51.py (Lua 5.1)
+- 외부 검수(H1~H4 · M1~M3 · P1~P3) 중 P2 빼고 반영 · 회귀 테스트: tests/test_regressions.py · 구문: tests/check_lua51.py (Lua 5.1)
 - P2 NaviChat 0.03초마다 Layout: 페이드 · 위치가 같이 묶여 있어 게임에서 /nt 성능(AddonPerf)으로 전후를 재고 나서 고치기
 - 본섭 차단 모듈(Modules/Kick/Core.lua)의 NiniKickFocus · NiniKickAuto 도 같은 이름 매크로를 소유권 확인 없이 고침 (포에버와 같은 문제)
   → 12/09 결정: 2.11.0 에는 안 넣고 2.11.1 (고치기) 후보. 게임 확인 없이 정식판 직전에 넣으면 길드원 기존 매크로가 「기록 없음」 으로 멈출 수 있음

@@ -9,7 +9,7 @@ _G.NiniTools = NT
 local ED = NT.EventDispatcher or {}
 NT.EventDispatcher = ED
 
-ED.VERSION = "1.1"
+ED.VERSION = "1.2"
 ED._native = ED._native or CreateFrame("Frame")
 ED._proxies = ED._proxies or {}
 ED._events = ED._events or {}
@@ -44,7 +44,28 @@ local function proxyWantsEvent(proxy,event)
   return proxy and proxy._events and proxy._events[event]~=nil and proxy._enabled~=false
 end
 
-local function recomputeNative(event)
+-- 2.12.0: a failed native registration retries by itself a few times
+-- (1s, 3s, 5s after the failure) without waiting for another subscription
+-- change.  Stops when the event is no longer wanted, or after the last try.
+local RETRY_DELAYS={1,3,5}
+local recomputeNative
+local function scheduleRetry(event,bucket)
+  local n=(bucket.retryCount or 0)+1
+  local delay=RETRY_DELAYS[n]
+  if not delay then
+    ED._stats.registerGaveUp=(ED._stats.registerGaveUp or 0)+1
+    return
+  end
+  bucket.retryCount=n
+  if not (C_Timer and C_Timer.After) then return end
+  C_Timer.After(delay,function()
+    local b=ED._events[event]
+    if b~=bucket or not b.failed or b.mode~=nil then return end
+    recomputeNative(event)
+  end)
+end
+
+recomputeNative=function(event)
   local bucket=ED._events[event]
   if not bucket then return end
 
@@ -132,8 +153,13 @@ local function recomputeNative(event)
     bucket.failed=tostring(err)
     ED._stats.registerFailures=(ED._stats.registerFailures or 0)+1
     ED._stats.lastRegisterFailure=event
+    scheduleRetry(event,bucket)
   else
+    if bucket.failed and desiredMode~="off" then
+      ED._stats.registerRecovered=(ED._stats.registerRecovered or 0)+1
+    end
     bucket.failed=nil
+    bucket.retryCount=nil
   end
 end
 
@@ -253,6 +279,13 @@ function ED:GetStats()
     nativeRebuilds=tonumber(self._stats.nativeRebuilds) or 0,
     callbackErrors=tonumber(self._stats.callbackErrors) or 0,
     registerFailures=tonumber(self._stats.registerFailures) or 0,
+    registerRecovered=tonumber(self._stats.registerRecovered) or 0,
+    registerGaveUp=tonumber(self._stats.registerGaveUp) or 0,
+    failedEvents=(function()
+      local n=0
+      for _,b in pairs(self._events) do if b.failed then n=n+1 end end
+      return n
+    end)(),
     lastRegisterFailure=self._stats.lastRegisterFailure,
   }
 end

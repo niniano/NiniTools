@@ -240,7 +240,7 @@ function FM:SetEnabled(flag)
   if flag then self:Ensure(false, false) end
 end
 
--- 2.11.0: 징표는 캐릭터마다 따로 기억 (db.charMarker[캐릭터 키]) · 처음 보는 캐릭터는 지금 값에서 시작
+-- 2.12.0: 징표는 캐릭터마다 따로 기억 (db.charMarker[캐릭터 키]) · 처음 보는 캐릭터는 지금 값에서 시작
 function FM:SaveCharacterMarker()
   local db, key = self:GetDB(), MO.CharKey()
   if not key then return false end
