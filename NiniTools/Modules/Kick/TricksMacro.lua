@@ -30,6 +30,7 @@ TM.ClassDef = classDef
 function TM:MacroName() local d = classDef(); return d and d.macro or "NiniTricks" end
 
 local pending, lastTargetKey, lastResult, retryTimer = false, nil, nil, nil
+local unreadableTries, UNREADABLE_MAX = 0, 6   -- 매크로 본문을 못 읽을 때 5초 간격 자동 재시도 상한 (30초)
 TM.state = { target = nil, label = nil, where = nil, restricted = false }
 
 function TM:GetDB()
@@ -242,6 +243,15 @@ local WHERE_TEXT = {
 TM.SPLIT_TEXT = { half = "12 · 34 (앞뒤 절반)", parity = "13 · 24 (홀짝)" }
 
 -- 반환: 성공 여부, 안내 문구
+-- 재시도 타이머는 하나만 (역할 정보 잠김 · 매크로 본문 못 읽음 공용)
+local function armRetry()
+  if retryTimer then return end
+  retryTimer = C_Timer.NewTimer(5, function()
+    retryTimer = nil
+    if pending and not InCombatLockdown() then TM:Update(true) end
+  end)
+end
+
 -- force = 「지금 갱신」 버튼에서만 true: 직접 고친 매크로 · 기록 없는 같은 이름 매크로도 니니툴 내용으로 바꿈
 function TM:Update(silent, force)
   local db = self:GetDB()
@@ -257,12 +267,7 @@ function TM:Update(silent, force)
     pending = true
     self.state.restricted = true
     lastResult = "지금은 역할 정보를 못 읽음 · 잠시 뒤 다시"
-    if not retryTimer then
-      retryTimer = C_Timer.NewTimer(5, function()
-        retryTimer = nil
-        if pending and not InCombatLockdown() then TM:Update(true) end
-      end)
-    end
+    armRetry()
     return false, lastResult
   end
   if retryTimer then retryTimer:Cancel(); retryTimer = nil end
@@ -280,9 +285,21 @@ function TM:Update(silent, force)
   if r == nil and STOP[err] then
     self.state.userEdited = (err ~= "unreadable")
     lastResult = STOP[err]
-    if err == "unreadable" then pending = true end
+    if err == "unreadable" then
+      -- 덮어쓰지 않고 멈춤 · 5초 뒤 다시 (최대 UNREADABLE_MAX 번) · 그 뒤에는 파티 변경 · 전투 종료 · 「지금 갱신」 때 다시
+      pending = true
+      unreadableTries = unreadableTries + 1
+      if unreadableTries <= UNREADABLE_MAX then
+        armRetry()
+      else
+        lastResult = "매크로 내용을 계속 못 읽어 갱신 멈춤 · 파티가 바뀌거나 「지금 갱신」 을 누르면 다시"
+      end
+    else
+      unreadableTries = 0
+    end
     return false, lastResult
   end
+  unreadableTries = 0
   self.state.userEdited = false
   if not r then
     lastResult = "만들기 실패 · " .. tostring(err)
