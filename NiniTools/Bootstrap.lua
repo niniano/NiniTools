@@ -26,9 +26,10 @@ NiniMediaDB.naviCursorRingEnabled=true   -- 2.7.1: 항상 켬
 NiniMediaDB.naviCursorGlowEnabled=true
 if NiniMediaDB.naviCursorScale==nil then NiniMediaDB.naviCursorScale=100 end
 if NiniMediaDB.naviChatEnabled==nil then NiniMediaDB.naviChatEnabled=true end
-if NiniMediaDB.naviChatFontSize==nil then NiniMediaDB.naviChatFontSize=14 end
-if NiniMediaDB.naviChatX==nil then NiniMediaDB.naviChatX=-488 end
-if NiniMediaDB.naviChatY==nil then NiniMediaDB.naviChatY=202 end
+-- 2.14.0: Navi 채팅 기본 배치 = 위크오라 원본 (가운데 x 0 · y -170 · 글자 13) · 예전 기본값(-488 · 202 · 14)은 NaviChat.lua 가 한 번 옮김
+if NiniMediaDB.naviChatFontSize==nil then NiniMediaDB.naviChatFontSize=13 end
+if NiniMediaDB.naviChatX==nil then NiniMediaDB.naviChatX=0 end
+if NiniMediaDB.naviChatY==nil then NiniMediaDB.naviChatY=-170 end
 if NiniMediaDB.naviChatUnlocked==nil then NiniMediaDB.naviChatUnlocked=false end
 
 NiniToolsDB.unified = type(NiniToolsDB.unified)=="table" and NiniToolsDB.unified or {}

@@ -4,6 +4,9 @@ if not NT then return end
 -- NiniTools NaviChat
 -- Reimplementation of the sparse "Chat Messages 3" feed.
 -- 출처: Untrue 님의 「UntrueUI - Navi Cursor」 위크오라 채팅 표시를 참고해 니니툴 코드로 새로 만든 것.
+-- 2.14.0: 배치를 원본(SoD판 「Chat Messages 3」 다이내믹 그룹)대로 — 화면 가운데에서 x 0 · y -170 을 아래쪽 가운데로,
+--         위로 쌓임 · 가운데 정렬 · 줄 간격 2 · 글자 13 외곽선. (예전 기본값 -488 · 202 · 왼쪽 정렬 · 아래로 쌓임 · 14 는 원본에 없던 값)
+--         위치를 직접 옮긴 사람은 그 위치 그대로 · 예전 기본값 그대로인 기록만 한 번 새 기본값으로 옮김.
 -- AFK state is intentionally never queried because WoW 12.x can expose it
 -- as a restricted/secret value. Resting / combat / alive checks are guarded
 -- with pcall so a rejected state check simply suppresses the ordinary line.
@@ -68,9 +71,18 @@ local function getDB()
   if type(db)~="table" then return nil end
 
   if db.naviChatEnabled==nil then db.naviChatEnabled=true end
-  if db.naviChatX==nil then db.naviChatX=-488 end
-  if db.naviChatY==nil then db.naviChatY=202 end
-  if db.naviChatFontSize==nil then db.naviChatFontSize=14 end
+  -- 2.14.0: 원본 배치로 한 번 옮김 — 옮긴 적 없는 기록(예전 기본값 -488 · 202 정확히)만 · 직접 옮기면 소수점 좌표라 겹치지 않음
+  if db.naviChatLayout~=2 then
+    if tonumber(db.naviChatX)==-488 and tonumber(db.naviChatY)==202 then
+      db.naviChatX, db.naviChatY = 0, -170
+      db.naviChatNormX, db.naviChatNormY = nil, nil
+    end
+    if tonumber(db.naviChatFontSize)==14 then db.naviChatFontSize=13 end
+    db.naviChatLayout=2
+  end
+  if db.naviChatX==nil then db.naviChatX=0 end
+  if db.naviChatY==nil then db.naviChatY=-170 end
+  if db.naviChatFontSize==nil then db.naviChatFontSize=13 end
   if db.naviChatUnlocked==nil then db.naviChatUnlocked=false end
   if db.naviChatNormX~=nil then db.naviChatNormX=tonumber(db.naviChatNormX) end
   if db.naviChatNormY~=nil then db.naviChatNormY=tonumber(db.naviChatNormY) end
@@ -133,8 +145,8 @@ local function MigrateLegacyPosition(db)
   if db.naviChatNormX~=nil and db.naviChatNormY~=nil then return true end
 
   local w,h=UIParent:GetWidth(),UIParent:GetHeight()
-  local x=tonumber(db.naviChatX) or -488
-  local y=tonumber(db.naviChatY) or 202
+  local x=tonumber(db.naviChatX) or 0
+  local y=tonumber(db.naviChatY) or -170
   db.naviChatNormX=(w*0.5+x)/w
   db.naviChatNormY=(h*0.5+y)/h
   return true
@@ -220,8 +232,8 @@ local function AcquireRow()
   if not row then
     row=CreateFrame("Frame",nil,root)
     local fs=row:CreateFontString(nil,"OVERLAY")
-    fs:SetPoint("LEFT",row,"LEFT",0,0)
-    fs:SetJustifyH("LEFT")
+    fs:SetPoint("CENTER",row,"CENTER",0,0)   -- 2.14.0: 원본처럼 가운데 정렬
+    fs:SetJustifyH("CENTER")
     fs:SetJustifyV("MIDDLE")
     fs:SetWordWrap(false)
     fs:SetShadowOffset(1,-1)
@@ -370,9 +382,11 @@ local function Layout(now)
   if not db or db.naviChatEnabled==false then return end
 
   local y=0
-  local baseSize=math.max(8,math.min(32,tonumber(db.naviChatFontSize) or 14))
+  local baseSize=math.max(8,math.min(32,tonumber(db.naviChatFontSize) or 13))
 
-  for _,m in ipairs(messages) do
+  -- 2.14.0: 원본 다이내믹 그룹처럼 기준점(아래쪽 가운데)에서 위로 쌓음 · 가장 새 메시지가 맨 아래
+  for i=#messages,1,-1 do
+    local m=messages[i]
     local row=AcquireRow()
     local fontSize=m.isCallMe and math.min(36,baseSize+4) or baseSize
     local outline=m.isCallMe and "THICKOUTLINE" or "OUTLINE"
@@ -390,9 +404,9 @@ local function Layout(now)
     local ok=pcall(row.text.SetText,row.text,m.text)
     if not ok then row.text:SetText("") end
 
-    -- Original dynamic group: LEFT aligned, grows DOWN, 2 px spacing.
+    -- 원본 다이내믹 그룹: 가운데 정렬 · 위로 쌓임 · 줄 간격 2px
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT",root,"CENTER",0,-y)
+    row:SetPoint("BOTTOM",root,"CENTER",0,y)
     y=y+rowHeight+SPACE
   end
 end
@@ -497,13 +511,13 @@ end
 
 function NT:GetNaviChatFontSize()
   local db=getDB()
-  return db and (tonumber(db.naviChatFontSize) or 14) or 14
+  return db and (tonumber(db.naviChatFontSize) or 13) or 13
 end
 
 function NT:SetNaviChatFontSize(size)
   local db=getDB()
   if not db then return false end
-  db.naviChatFontSize=math.max(8,math.min(32,math.floor((tonumber(size) or 14)+0.5)))
+  db.naviChatFontSize=math.max(8,math.min(32,math.floor((tonumber(size) or 13)+0.5)))
   layoutDirty=true
   return true
 end
@@ -531,8 +545,8 @@ end
 function NT:ResetNaviChatPosition()
   local db=getDB()
   if not db then return false end
-  db.naviChatX=-488
-  db.naviChatY=202
+  db.naviChatX=0
+  db.naviChatY=-170
   db.naviChatNormX=nil
   db.naviChatNormY=nil
   MigrateLegacyPosition(db)
@@ -560,7 +574,7 @@ function NT:ClearNaviChat()
 end
 
 root:ClearAllPoints()
-root:SetPoint("CENTER",UIParent,"CENTER",-488,202)
+root:SetPoint("CENTER",UIParent,"CENTER",0,-170)
 ApplyMover()
 
 chatEvents = _G.NiniTools.EventDispatcher:CreateProxy("Media.NaviChat")
@@ -673,5 +687,5 @@ SlashCmdList.NININAVICHAT=function(msg)
   end
 
   local db=getDB()
-  NT:Print(string.format("Navi 채팅 %s · %d px",db.naviChatEnabled~=false and "ON" or "OFF",db.naviChatFontSize or 14))
+  NT:Print(string.format("Navi 채팅 %s · %d px",db.naviChatEnabled~=false and "ON" or "OFF",db.naviChatFontSize or 13))
 end

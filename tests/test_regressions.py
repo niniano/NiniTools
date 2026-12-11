@@ -658,5 +658,52 @@ B2 = DR:BestRun(DR:Current())
 ''')
 check('2.14 날개: 날개 모르는 판은 비교 안 함', D.eval('B2')==None)
 
+# ---------- 2.14.0: Navi 채팅 원본 배치 (SoD판 「Chat Messages 3」 · 가운데 0,-170 · 위로 · 가운데 정렬 · 13) ----------
+NAVI_PTS = NAVI_MOCK.replace('if k=="GetFont"', 'if k=="SetPoint" then return function(self,...) rawset(self,"_pt",{...}) end end\n    if k=="SetJustifyH" then return function(self,v) rawset(self,"_just",v) end end\n    if k=="GetFont"')
+def navi_rt(media):
+    L=runtime(); L.execute(NAVI_PTS); L.execute('NiniToolsDB.modules.media=' + media); load(L,'Modules/Media/NaviChat.lua'); return L
+L=navi_rt('{naviChatEnabled=true, naviChatX=-488, naviChatY=202, naviChatFontSize=14, naviChatNormX=0.2458, naviChatNormY=0.687}')
+L.execute('NT:GetNaviChatFontSize(); M=NiniToolsDB.modules.media')
+check('2.14 Navi: 옮긴 적 없는 예전 기본값(-488·202·14) → 원본 0·-170·13 (한 번)',
+      L.eval('M.naviChatX')==0 and L.eval('M.naviChatY')==-170 and L.eval('M.naviChatFontSize')==13 and L.eval('M.naviChatNormX')==None and L.eval('M.naviChatLayout')==2)
+L=navi_rt('{naviChatEnabled=true, naviChatX=-471.3, naviChatY=188.25, naviChatFontSize=16, naviChatNormX=0.25, naviChatNormY=0.67}')
+L.execute('NT:GetNaviChatFontSize(); M=NiniToolsDB.modules.media')
+check('2.14 Navi: 직접 옮긴 위치 · 고른 글자 크기는 그대로',
+      L.eval('M.naviChatX')==-471.3 and L.eval('M.naviChatY')==188.25 and L.eval('M.naviChatFontSize')==16 and L.eval('M.naviChatNormX')==0.25)
+L.execute('NT:ResetNaviChatPosition()')
+check('2.14 Navi: 「처음 위치로」 = 원본 0·-170', L.eval('M.naviChatX')==0 and L.eval('M.naviChatY')==-170)
+L=navi_rt('{naviChatEnabled=true}')
+L.execute('''
+driver=FRAMES[1]; NOW=100
+NT:TestNaviChat(); NOW=NOW+0.04; driver._OnUpdate(driver,0.04)
+rows={}
+for _,f in ipairs(FRAMES) do local t=rawget(f,"text"); if t and rawget(f,"_pt") then rows[#rows+1]=f end end
+''')
+n=L.eval('#rows')
+pts=[(L.eval('rows[%d]._pt[1]'%i),L.eval('rows[%d]._pt[3]'%i),L.eval('rows[%d]._pt[5]'%i),L.eval('rows[%d].text._just'%i)) for i in range(1,n+1)]
+ys=sorted(p[2] for p in pts)
+check('2.14 Navi: 줄은 아래쪽 가운데 기준 · 위로 쌓임 · 가운데 정렬', n==4 and all(p[0]=='BOTTOM' and p[1]=='CENTER' and p[3]=='CENTER' for p in pts) and ys[0]==0 and ys==sorted(set(ys)))
+check('2.14 Navi: 새 설치 기본 글자 13', L.eval('NT:GetNaviChatFontSize()')==13 and 'naviChatFontSize=13' in rd('Bootstrap.lua').replace(' ',''))
+
+# ---------- 2.14.0: 기록 창 「최고」 도 날개 미확인이면 안 셈 (BestRun 과 같은 규칙) ----------
+D=dash_runtime()
+D.execute('''
+INST="party"
+GetInstanceInfo=function() return "붉은십자군 수도원",INST,1,"일반",5,0,false,189,5,0 end
+local DR=NT.DungeonRun
+NOW=900000; DR:CheckZone(true)
+local ids={{444,3983},{445,4543},{446,3974},{447,6487},{448,3975},{449,4542},{450,3977}}
+for i,e in ipairs(ids) do NOW=900000+i*60; DR:OnBoss(e[1],"s"..i,1,{e[2]}) end
+DR:Current().wing=nil
+NOW=900600; DR:Finish("new")
+NOW=910000; DR:CheckZone(true)
+DR:ToggleHistory(); DR:PaintHistory()
+''')
+txt=D.eval('NiniToolsDungeonHistoryPanel.best._text') or ''
+check('2.14 기록 창: 날개 모르는 판이면 날개 섞인 완주 기록을 「최고」 로 안 셈', '날개 확인 중' in txt and '10:00' not in txt)
+D.execute('NT.DungeonRun:BindWing(NT.DungeonRun:Current(),4542); NT.DungeonRun:PaintHistory()')
+txt2=D.eval('NiniToolsDungeonHistoryPanel.best._text') or ''
+check('2.14 기록 창: 대성당으로 정해지면 대성당 기록만 (아직 없음)', '아직 없음' in txt2)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

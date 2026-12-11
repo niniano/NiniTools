@@ -126,12 +126,16 @@ function DR:PaintHistory()
   local cur = self:Current()
   local compare = cur or runs[count]
   local same, cleared, best = 0, 0, nil
+  -- 2.14.0: 날개 있는 던전은 BestRun 과 같은 규칙 — 날개를 모르면 「최고」 를 안 셈 · 날개 모르는 기록은 「최고」 에서 뺌
+  local cdef = compare and NT.DungeonBossData and NT.DungeonBossData[compare.instanceID]
+  local multiWing = cdef and cdef.wings and true or false
+  local wingUnknown = multiWing and not compare.wing
   if compare then
     for _, r in ipairs(runs) do
       if sameDungeon(r, compare) then
         same = same + 1
         -- 2.13.0: 중간에 나온 판(보스 일부만)은 「최고」 에서 뺌 · 보스를 전부 잡은 판끼리만 비교
-        if fullClear(r) then
+        if not wingUnknown and (not multiWing or r.wing) and fullClear(r) then
           cleared = cleared + 1
           local elapsed = self:Elapsed(r)
           if elapsed > 0 and (not best or elapsed < best) then best = elapsed end
@@ -142,7 +146,7 @@ function DR:PaintHistory()
   frame.hint:SetText(string.format("완료된 판 %d개 · 최근 기록 순서 (최근 30판 유지)", count))
   if compare then
     frame.best:SetText(string.format("%s · 기록 %d판 · 전부 잡은 판 %d · 최고 %s", compare.name or "던전", same, cleared,
-      best and self.Clock(best) or "아직 없음"))
+      best and self.Clock(best) or (wingUnknown and "날개 확인 중" or "아직 없음")))
   else
     frame.best:SetText("던전에 들어가면 자동으로 기록합니다.")
   end
