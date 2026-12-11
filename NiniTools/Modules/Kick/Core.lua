@@ -282,7 +282,10 @@ local function scheduleFocusMacroEnsure(delay)
   if C_Timer and C_Timer.After then C_Timer.After(delay or .6,run) else run() end
 end
 
-ensureFocusMarkerMacro=function(silent)
+-- 2.13.1: force = 직접 누른 갱신(/nk focusmacro · 「주시 매크로 캐릭터용」 버튼)일 때만 true.
+-- 자동 갱신(로그인 · 징표 변경 · 브리핑 · 전투 종료)은 니니툴이 쓴 본문 그대로일 때만 고친다 (MacroOwner 캐릭터별 기록).
+-- 기록이 없는 기존 매크로는 니니툴이 만드는 본문(징표 1~8 · 무징표 전담 주시만)과 글자 하나까지 같을 때만 니니툴 것으로 인정.
+ensureFocusMarkerMacro=function(silent,force)
   if not db or db.focusMacroEnabled==false then return false,"disabled" end
   if InCombatLockdown and InCombatLockdown() then
     MS.focusMacroUpdatePending=true
@@ -314,13 +317,40 @@ ensureFocusMarkerMacro=function(silent)
   if index and index>0 then
     local infoOK,oldName,oldIcon,oldBody=pcall(GetMacroInfo,index)
     oldName=infoOK and safeText(oldName) or nil
-    oldBody=infoOK and safeText(oldBody) or nil
+    oldBody=infoOK and type(oldBody)=="string" and safeText(oldBody) or nil   -- 2.13.1: 못 읽으면 "nil" 글자가 아니라 nil
     local oldIconText=infoOK and safeText(oldIcon) or nil
     local iconText=safeText(icon)
+    local MO=_G.NiniTools and _G.NiniTools.MacroOwner
+    if oldBody~=body and not force and MO and MO.CanAutoEdit then
+      local why
+      if not oldBody then
+        why="unreadable"
+      else
+        local can,w=MO.CanAutoEdit(db,name,oldBody,function(b)
+          if b=="#showtooltip\n/focus [@mouseover,harm,nodead][harm,nodead]" then return true end   -- 무징표 전담 (주시만)
+          for m=1,8 do
+            if b==string.format("#showtooltip\n/focus [@mouseover,harm,nodead][harm,nodead]\n/tm [@mouseover,harm,nodead][harm,nodead] ~%d",m) then return true end
+          end
+          return false
+        end)
+        if not can then why=w or "notOwned" end
+      end
+      if why then
+        MS.focusMacroBlocked=why
+        if why=="unreadable" then MS.focusMacroUpdatePending=true; return false,why end
+        if not MS.focusMacroBlockedShown then
+          MS.focusMacroBlockedShown=true
+          P(name..(why=="userEdited" and " · 직접 고친 매크로라 자동 갱신을 멈췄습니다" or " · 니니툴이 만든 기록이 없는 같은 이름 매크로라 자동으로 안 바꿨습니다")
+            .." (징표를 바꿔도 이 매크로는 그대로) · 「주시 매크로 캐릭터용」 버튼을 누르면 니니툴 내용으로 바꿉니다")
+        end
+        return false,why
+      end
+    end
     if oldName~=name or oldBody~=body or oldIconText~=iconText then
       ok,result=pcall(EditMacro,index,name,icon,body)
       if not ok then lastError=safeText(result) or "캐릭터 전용 EditMacro 실패" end
     end
+    if ok and MO and MO.Set then MO.Set(db,name,body) end
   else
     local _,charCount=macroCounts()
     local charMax=safeNum(_G.MAX_CHARACTER_MACROS) or 18
@@ -333,6 +363,8 @@ ensureFocusMarkerMacro=function(silent)
       if ok then
         index=safeNum(result) or 0
         if index<=0 then lastError="CreateMacro가 유효한 개인 매크로 번호를 반환하지 않음" end
+        local MO=_G.NiniTools and _G.NiniTools.MacroOwner
+        if index>0 and MO and MO.Set then MO.Set(db,name,body) end
       else
         index=0
         lastError=safeText(result) or "캐릭터 전용 CreateMacro 실패"
@@ -361,6 +393,8 @@ ensureFocusMarkerMacro=function(silent)
   db.focusMacroName=configuredName
   MS.focusMacroUpdatePending=false
   MS.focusMacroFailureShown=false
+  MS.focusMacroBlocked=nil
+  MS.focusMacroBlockedShown=false
   if not silent then
     local macroMode=db.briefingUnmarkedSoloEnabled and "무징표 전담 보호 · 주시만" or "무징표 대상에만 담당 징표+주시"
     P("포커스 갱신 · "..(MARKER_NAMES[db.interruptMarker] or "징표").." · 캐릭터 전용 · "..macroMode)
@@ -391,7 +425,7 @@ local function migrateSharedFocusMacroToCharacter()
   local personal=findCharacterMacroByName(configuredName)
   if personal<=0 and configuredName~=LEGACY_FOCUS_MACRO_NAME then personal=findCharacterMacroByName(LEGACY_FOCUS_MACRO_NAME) end
   if personal>0 then
-    ensureFocusMarkerMacro(false)
+    ensureFocusMarkerMacro(false,true)   -- 「주시 매크로 캐릭터용」 버튼 = 직접 누른 갱신
     return true,"already-personal"
   end
 
@@ -508,7 +542,8 @@ RDE.ScheduleAutoInterruptMacroEnsure=function(delay)
   if C_Timer and C_Timer.After then C_Timer.After(delay or .6,run) else run() end
 end
 
-RDE.UpdateAutoInterruptMacro=function(silent)
+-- 2.13.1: force = 「오토 갱신」 버튼 · /nk automacro 일 때만 true. 자동 갱신은 니니툴이 쓴 본문 그대로일 때만 고침.
+RDE.UpdateAutoInterruptMacro=function(silent,force)
   if not db or db.autoInterruptMacroEnabled==false then return false,"disabled" end
   if InCombatLockdown and InCombatLockdown() then
     RDE._autoInterruptMacroUpdatePending=true
@@ -531,13 +566,41 @@ RDE.UpdateAutoInterruptMacro=function(silent)
   if index and index>0 then
     local infoOK,oldName,oldIcon,oldBody=pcall(GetMacroInfo,index)
     oldName=infoOK and safeText(oldName) or nil
-    oldBody=infoOK and safeText(oldBody) or nil
+    oldBody=infoOK and type(oldBody)=="string" and safeText(oldBody) or nil   -- 2.13.1: 못 읽으면 "nil" 글자가 아니라 nil
     local oldIconText=infoOK and safeText(oldIcon) or nil
     local iconText=safeText(icon)
+    local MO=_G.NiniTools and _G.NiniTools.MacroOwner
+    if oldBody~=body and not force and MO and MO.CanAutoEdit then
+      local why
+      if not oldBody then
+        why="unreadable"
+      else
+        -- 기록 없는 기존 매크로: 니니툴 오토 틀(어느 직업 차단 기술이든)과 글자 하나까지 같을 때만 니니툴 것
+        local can,w=MO.CanAutoEdit(db,name,oldBody,function(b)
+          local spell=b:match("^#showtooltip ([^\n]+)\n")
+          if not spell then return false end
+          return b==table.concat({"#showtooltip "..spell,"/cast [@focus,exists,nodead,harm] "..spell,
+            "/stopmacro [@focus,exists,nodead,harm]","/focus target","/cleartarget","/targetenemy",
+            "/cast "..spell,"/target focus","/clearfocus","/startattack"},"\n")
+        end)
+        if not can then why=w or "notOwned" end
+      end
+      if why then
+        RDE._autoInterruptMacroBlocked=why
+        if why=="unreadable" then RDE._autoInterruptMacroUpdatePending=true; return false,why end
+        if not RDE._autoInterruptMacroBlockedShown then
+          RDE._autoInterruptMacroBlockedShown=true
+          P(name..(why=="userEdited" and " · 직접 고친 매크로라 자동 갱신을 멈췄습니다" or " · 니니툴이 만든 기록이 없는 같은 이름 매크로라 자동으로 안 바꿨습니다")
+            .." · 「오토 갱신」 버튼을 누르면 니니툴 내용으로 바꿉니다")
+        end
+        return false,why
+      end
+    end
     if oldName~=name or oldBody~=body or oldIconText~=iconText then
       ok,result=pcall(EditMacro,index,name,icon,body)
       if not ok then lastError=safeText(result) or "오토 EditMacro 실패" end
     end
+    if ok and MO and MO.Set then MO.Set(db,name,body) end
   else
     local _,charCount=macroCounts()
     local charMax=safeNum(_G.MAX_CHARACTER_MACROS) or 18
@@ -549,6 +612,8 @@ RDE.UpdateAutoInterruptMacro=function(silent)
       if ok then
         index=safeNum(result) or 0
         if index<=0 then lastError="CreateMacro가 유효한 개인 매크로 번호를 반환하지 않음" end
+        local MO=_G.NiniTools and _G.NiniTools.MacroOwner
+        if index>0 and MO and MO.Set then MO.Set(db,name,body) end
       else
         index=0
         lastError=safeText(result) or "오토 CreateMacro 실패"
@@ -568,6 +633,8 @@ RDE.UpdateAutoInterruptMacro=function(silent)
   db.autoInterruptMacroName=name
   RDE._autoInterruptMacroUpdatePending=false
   RDE._autoInterruptMacroFailureShown=false
+  RDE._autoInterruptMacroBlocked=nil
+  RDE._autoInterruptMacroBlockedShown=false
   if not silent then
     P("오토 갱신 · 주시 우선 → 무리 자동 차단 → 원래 대상 복귀 · 캐릭터 전용")
   end
@@ -579,6 +646,8 @@ RDE.GetAutoInterruptMacroStatus=function()
   if db.autoInterruptMacroEnabled==false then return "OFF" end
   local name=safeText(db.autoInterruptMacroName) or "NiniKickAuto"
   local index=findCharacterMacroByName(name)
+  if index>0 and RDE._autoInterruptMacroBlocked=="userEdited" then return name.." 직접 고침 · 자동 갱신 멈춤" end
+  if index>0 and RDE._autoInterruptMacroBlocked=="notOwned" then return name.." 니니툴 기록 없음 · 자동 갱신 멈춤" end
   return index>0 and (name.." 준비됨") or (name.." 없음")
 end
 local function spellTexture(id) local info=C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(id); return info and info.iconID or 134400 end
@@ -2699,13 +2768,13 @@ SlashCmdList.NINIKICK=function(input)
   -- 2.5.5: /nk tracker · trackerreset · trackerdiag 제거 (추적바 모듈은 1.5.0부터 EXBoss가 담당, 함수 없음)
   elseif c=="kickstate" then P(RDE.GetKickStateSummary and RDE.GetKickStateSummary() or "차단 상태를 확인할 수 없습니다.")
   elseif c=="automacro" or c=="autokick" then
-    local ok,why=RDE.UpdateAutoInterruptMacro(false)
+    local ok,why=RDE.UpdateAutoInterruptMacro(false,true)
     if not ok and why=="combat" then P("전투 종료 후 오토를 자동 갱신합니다.") end
     if ok then P("매크로 창의 개인 탭에서 오토를 기존 발차기 단축키에 배치하세요.") end
   elseif c=="focusmacro" or c=="markmacro" then
     local sub=(a or ""):lower():match("^%s*(.-)%s*$")
     local ok
-    if sub=="migrate" or sub=="personal" then ok=migrateSharedFocusMacroToCharacter() else ok=ensureFocusMarkerMacro(false) end
+    if sub=="migrate" or sub=="personal" then ok=migrateSharedFocusMacroToCharacter() else ok=ensureFocusMarkerMacro(false,true) end
     if ok then P("매크로 창의 개인 탭에서 "..tostring(MS.activeFocusMacroName or db.focusMacroName or FOCUS_MACRO_NAME).."를 기존 주시 단축키에 배치하세요.") end
   elseif c=="combattime" or c=="ct" then
     local sub=(a or ""):lower():match("^%s*(.-)%s*$")

@@ -2303,7 +2303,7 @@ function UI:BuildKick()
   p.autoMacroRow.sub:SetJustifyH("LEFT")
   p.kickRows[#p.kickRows+1]=p.autoMacroRow
   p.autoMacroRefresh=self:Button(automation.body,"오토 갱신",112,28,function()
-    if _G.NiniKick and _G.NiniKick.UpdateAutoInterruptMacro then _G.NiniKick.UpdateAutoInterruptMacro(false) end
+    if _G.NiniKick and _G.NiniKick.UpdateAutoInterruptMacro then _G.NiniKick.UpdateAutoInterruptMacro(false,true) end   -- 2.13.1: 직접 누름 = 덮어쓰기 허용
     UI:RefreshVisiblePage()
   end)
   p.autoMacroRefresh:SetPoint("BOTTOMLEFT",22,12)

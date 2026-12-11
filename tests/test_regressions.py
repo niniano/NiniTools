@@ -1,4 +1,4 @@
-# NiniTools 2.11.0 ~ 2.13.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
+# NiniTools 2.11.0 ~ 2.13.1 회귀 테스트 (가짜 WoW API · Lua 5.1)
 # 실행: pip install lupa 후  python tests/test_regressions.py
 # 실제 WoW 클라이언트 테스트가 아님 — 매크로 소유권 · 이벤트 분배기 오류 격리 · 포에버 매크로 보호 · NSRT 전문화 순서만 확인
 import sys, lupa.lua51 as lupa
@@ -398,6 +398,83 @@ D.execute('NT.DungeonRun:SetUnlocked(true)')
 on=D.eval('NiniToolsDungeonRunPanel._mouse')
 D.execute('NT.DungeonRun:SetUnlocked(false)')
 check('2.13 위치 이동 중에만 바탕이 마우스를 받음', on==True and D.eval('NiniToolsDungeonRunPanel._mouse')==False)
+
+# ---------- 2.13.1: 본섭 차단 매크로(NiniKickFocus · NiniKickAuto) 소유권 보호 ----------
+src=rd('Modules/Kick/Core.lua')
+def kick_runtime():
+    L=runtime(); load(L,'Modules/Kick/MacroOwner.lua')
+    st=src.index('local function safeText(v)'); en=src.index('\n',src.index('return',src.index('local function safeText(v)')))
+    safe=src[st:src.index('\nend\n',st)+5]
+    a=src.index('local function focusMarkerMacroBody(marker)')
+    b=src.index('local function spellTexture(id)')
+    L.execute('_G.NiniTools=NT; RDE={}; printed={}\n'
+              'DEFAULT_CHAT_FRAME={AddMessage=function(_,m) table.insert(printed,m) end}\n'
+              'DeleteMacro=function(i) charMacros[GUID][i]=nil end\n'
+              'GetFileIDFromPath=function(p) return 9000+tonumber(p:match("(%d)$")) end\n'
+              'local function safeNum(v) local ok,n=pcall(tonumber,v); return ok and n or nil end\n'
+              'local function P(msg) DEFAULT_CHAT_FRAME:AddMessage(tostring(msg)) end\n'
+              'local MS={}; local FOCUS_MACRO_NAME="NiniKickFocus"; local LEGACY_FOCUS_MACRO_NAME="RogueDefFocus"; local MARKER_NAMES={"별","동그라미","다이아","세모","달","네모","가위표","해골"}\n'
+              'db={interruptMarker=7, focusMacroName="NiniKickFocus", autoInterruptMacroName="NiniKickAuto"}\n'
+              'local ensureFocusMarkerMacro\n'
+              + safe + '\n' + src[a:b] +
+              '\nFocus=function(s,f) return ensureFocusMarkerMacro(s,f) end\nKMS=MS\n'
+              'Migrate=migrateSharedFocusMacroToCharacter\n')
+    return L
+FOCUS7="#showtooltip\n/focus [@mouseover,harm,nodead][harm,nodead]\n/tm [@mouseover,harm,nodead][harm,nodead] ~7"
+FOCUS4=FOCUS7[:-1]+"4"
+
+L=kick_runtime(); L.execute('GUID="Player-9-K1"')
+L.execute('r1=Focus(true)')
+check('2.13.1 주시: 처음 만들고 기록', L.eval('r1')==True and L.eval('body("NiniKickFocus")')==FOCUS7 and L.eval('NT.MacroOwner.Get(db,"NiniKickFocus")')==FOCUS7)
+L.execute('db.interruptMarker=4; r2=Focus(true)')
+check('2.13.1 주시: 니니툴 본문이면 징표 바뀔 때 자동 갱신', L.eval('r2')==True and L.eval('body("NiniKickFocus")')==FOCUS4)
+L.execute('setbody("NiniKickFocus","#showtooltip\\n/focus [@mouseover]\\n/tm 4\\n/say 내 것"); db.interruptMarker=1; r3,w3=Focus(true)')
+check('2.13.1 주시: 직접 고친 매크로는 자동으로 안 덮음', L.eval('r3')==False and L.eval('w3')=='userEdited' and '내 것' in L.eval('body("NiniKickFocus")'))
+check('2.13.1 주시: 멈춤 안내는 한 번만', L.eval('(function() Focus(true); local n=0 for _,m in ipairs(printed) do if m:find("자동 갱신을 멈췄") then n=n+1 end end return n end)()')==1)
+L.execute('r4=Focus(false,true)')
+check('2.13.1 주시: 직접 누른 갱신(force)은 덮고 다시 기록', L.eval('r4')==True and L.eval('body("NiniKickFocus")')==FOCUS7[:-1]+"1" and L.eval('NT.MacroOwner.Get(db,"NiniKickFocus")')==FOCUS7[:-1]+"1")
+L.execute('setbody("NiniKickFocus","#showtooltip\\n/focus [@mouseover]\\n/say 내 것"); Migrate()')
+check('2.13.1 주시: 「주시 매크로 캐릭터용」 버튼도 force', L.eval('body("NiniKickFocus")')==FOCUS7[:-1]+"1")
+
+# 기록 없는 기존 매크로 (2.13.0 이전에 만든 것): 니니툴 본문과 똑같으면 인정, 아니면 보호
+for m,bodytxt,expect,label in [
+    (3, FOCUS7, True,  '기록 없음 + 니니툴 본문(징표 7) → 니니툴 것으로 인정, 징표 3으로 갱신'),
+    (3, "#showtooltip\n/focus [@mouseover,harm,nodead][harm,nodead]", True, '기록 없음 + 무징표 전담 본문 → 인정'),
+    (3, FOCUS7+"\n/run print(1)", False, '기록 없음 + 한 줄 더 붙인 본문 → 보호'),
+]:
+    L=kick_runtime(); L.execute('GUID="Player-9-OLD"')
+    L.eval('CreateMacro')("NiniKickFocus",1,bodytxt)
+    L.execute('db.interruptMarker=%d; rr,ww=Focus(true)'%m)
+    want=FOCUS7[:-1]+str(m)
+    ok=(L.eval('body("NiniKickFocus")')==want) if expect else (L.eval('body("NiniKickFocus")')==bodytxt and L.eval('ww')=='notOwned')
+    check('2.13.1 주시: '+label, ok)
+
+L=kick_runtime(); L.execute('GUID="Player-9-RD"; CreateMacro("NiniKickFocus",1,"x"); readFail=true; rr,ww=Focus(true); readFail=false')
+check('2.13.1 주시: 본문 못 읽으면 안 덮고 대기(전투 끝나고 다시)', L.eval('ww')=='unreadable' and L.eval('body("NiniKickFocus")')=='x' and L.eval('KMS.focusMacroUpdatePending')==True)
+
+# 캐릭터별 기록: 다른 캐릭터에서 쓴 기록으로 이 캐릭터 매크로를 판단하지 않음
+L=kick_runtime(); L.execute('GUID="Player-9-A"; Focus(true); GUID="Player-9-B"; CreateMacro("NiniKickFocus",1,"#showtooltip\\n/say B 캐릭 것"); rr,ww=Focus(true)')
+check('2.13.1 주시: 캐릭터별 기록 (A 기록으로 B 매크로 안 덮음)', L.eval('ww')=='notOwned' and L.eval('body("NiniKickFocus")')=='#showtooltip\n/say B 캐릭 것')
+
+# NiniKickAuto
+L=kick_runtime(); L.execute('GUID="Player-9-AU"; a1=RDE.UpdateAutoInterruptMacro(true)')
+AUTO=L.eval('(RDE.GetAutoInterruptMacroBody())')
+check('2.13.1 오토: 처음 만들고 기록', L.eval('a1')==True and L.eval('body("NiniKickAuto")')==AUTO and L.eval('NT.MacroOwner.Get(db,"NiniKickAuto")')==AUTO)
+L.execute('setbody("NiniKickAuto","#showtooltip 발차기\\n/cast 발차기"); a2,w2=RDE.UpdateAutoInterruptMacro(true)')
+check('2.13.1 오토: 직접 고친 매크로는 자동으로 안 덮음 + 상태 표시', L.eval('a2')==False and L.eval('w2')=='userEdited' and L.eval('body("NiniKickAuto")')=="#showtooltip 발차기\n/cast 발차기" and '자동 갱신 멈춤' in L.eval('RDE.GetAutoInterruptMacroStatus()'))
+L.execute('a3=RDE.UpdateAutoInterruptMacro(false,true)')
+check('2.13.1 오토: 「오토 갱신」(force)은 덮음 · 상태 준비됨', L.eval('a3')==True and L.eval('body("NiniKickAuto")')==AUTO and L.eval('RDE.GetAutoInterruptMacroStatus()')=='NiniKickAuto 준비됨')
+# 기록 없는 기존 오토: 다른 직업 차단 기술 틀이면 인정 (전사 → 도적 바꾼 경우 등)
+L=kick_runtime(); L.execute('GUID="Player-9-AO"')
+old=AUTO.replace('발차기','자루 공격')
+L.eval('CreateMacro')("NiniKickAuto",1,old)
+L.execute('a4=RDE.UpdateAutoInterruptMacro(true)')
+check('2.13.1 오토: 기록 없음 + 니니툴 틀 → 인정해서 갱신', L.eval('a4')==True and L.eval('body("NiniKickAuto")')==AUTO)
+L=kick_runtime(); L.execute('GUID="Player-9-AX"; CreateMacro("NiniKickAuto",1,"#showtooltip\\n/cast 내 차단"); a5,w5=RDE.UpdateAutoInterruptMacro(true)')
+check('2.13.1 오토: 기록 없음 + 다른 본문 → 보호', L.eval('w5')=='notOwned' and L.eval('body("NiniKickAuto")')=="#showtooltip\n/cast 내 차단")
+ui=rd('UI.lua')
+check('2.13.1 「오토 갱신」 버튼 = force', 'UpdateAutoInterruptMacro(false,true)' in ui)
+check('2.13.1 /nk focusmacro · /nk automacro = force', 'ok=ensureFocusMarkerMacro(false,true)' in src and 'RDE.UpdateAutoInterruptMacro(false,true)' in src)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
