@@ -11,7 +11,12 @@
 - 날개: 11/28 로그로 확인하니 수도원은 날개마다 instanceID 189 같음 → 15분 안 다른 날개 입장이 같은 판으로 이어져 도서관 판 하나에 5보스(70분)가 쌓였음
   → DR:SplitWing — 로딩 화면 입장 시각(CheckZone(true) markEntry)을 적어 두고 다른 날개 보스가 보이면 그 시각에서 판을 나눔 (처치 · 골드 · 경험치 · 죽음 같이 나눔)
   → AddLearnedExtras 가 다른 날개 보스를 「표에 없는 보스」 로 붙이던 것 (DR:InDataTable) · BestRun: 날개 모르는 판 · 기록은 비교 안 함
-- 게임 확인: 상세 · 미니 모양 · 처음 도는 던전 안내 · 두 번째 판부터 차이 · 다음 보스 늦음 빨강 · 수도원 도서관 → 무기고 → 대성당이 판 3개로 나뉘는지
+- 외부 검수: 기록 창 PaintHistory 「최고」 에도 날개 미확인 조건 (BestRun 과 같게 · 모르면 「날개 확인 중」)
+- Navi 채팅 원본 배치 (사용자 12/11 · UntrueUI - Navi Cursor 4판을 풀어서 확인 — 「Chat Messages 3」 은 SoD판에만 있음):
+  dynamicgroup x 0 · y -170 (바깥 그룹 y +3.2) · selfPoint BOTTOM · grow UP · align CENTER · space 2 · 자식 텍스트 13 OUTLINE · justify CENTER
+  · Forever판엔 채팅 그룹 없음 (Loot Scroll 만) · Cataclysm판 AFK 「Messages 10 3」 은 y -470 · -488/202 는 네 판 어디에도 없음
+  · 옮김 규칙: naviChatLayout ~= 2 이고 X/Y 가 정확히 -488/202(옮기면 소수점이라 안 겹침) → 0/-170 · Norm 지움 · 글자 14 → 13 · 가장 새 메시지 맨 아래
+- 게임 확인: Navi 채팅 위치 · 가운데 정렬 · 위로 쌓이는지 · 옮겨 둔 사람은 그대로인지 · 상세 · 미니 모양 · 처음 도는 던전 안내 · 두 번째 판부터 차이 · 다음 보스 늦음 빨강 · 수도원 도서관 → 무기고 → 대성당이 판 3개로 나뉘는지
 
 ## 2.13.1 (12/11) — 고치기만 (끝자리) · 외부 검수 P1
 - 본섭 차단 매크로 NiniKickFocus · NiniKickAuto 에 MacroOwner 연결: 니니툴이 쓴 본문 그대로일 때만 자동 갱신 · 직접 고친 것 / 기록 없는 같은 이름은 보호
