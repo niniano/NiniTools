@@ -476,6 +476,30 @@ ui=rd('UI.lua')
 check('2.13.1 「오토 갱신」 버튼 = force', 'UpdateAutoInterruptMacro(false,true)' in ui)
 check('2.13.1 /nk focusmacro · /nk automacro = force', 'ok=ensureFocusMarkerMacro(false,true)' in src and 'RDE.UpdateAutoInterruptMacro(false,true)' in src)
 
+# ---------- 2.13.1: 게임이 본문 끝에 줄바꿈 · \r 을 붙여 돌려줘도 「직접 고침」 으로 안 봄 ----------
+TRAIL_MOCK = """
+local ce,ee=CreateMacro,EditMacro
+CreateMacro=function(n,ic,b,...) return ce(n,ic,(b or "")..TRAIL,...) end
+EditMacro=function(i,n,ic,b) return ee(i,n,ic,(b or "")..TRAIL) end
+"""
+for trail,label in [('\\n','끝 줄바꿈'),('\\r\\n','\\r\\n')]:
+    L=kick_runtime(); L.execute('TRAIL="%s"'%trail); L.execute(TRAIL_MOCK)
+    L.execute('GUID="Player-9-TR"; t1=Focus(true); db.interruptMarker=4; t2,tw2=Focus(true); a1=RDE.UpdateAutoInterruptMacro(true); a2,aw2=RDE.UpdateAutoInterruptMacro(true)')
+    check('2.13.1 게임이 %s 붙여도 주시 매크로 자동 갱신 계속'%label, L.eval('t2')==True and L.eval('body("NiniKickFocus")').startswith(FOCUS4))
+    check('2.13.1 게임이 %s 붙여도 오토 매크로 「직접 고침」 아님'%label, L.eval('a2')==True and L.eval('aw2')!='userEdited')
+# 기록 없는 기존 매크로가 끝 줄바꿈과 함께 돌아와도 니니툴 것으로 인정
+L=kick_runtime(); L.execute('GUID="Player-9-TN"')
+L.eval('CreateMacro')("NiniKickFocus",1,FOCUS7+"\n")
+L.execute('db.interruptMarker=2; rr,ww=Focus(true)')
+check('2.13.1 기록 없음 + 니니툴 본문 + 끝 줄바꿈 → 인정해서 갱신', L.eval('rr')==True and L.eval('body("NiniKickFocus")')==FOCUS7[:-1]+"2")
+L=kick_runtime(); L.execute('GUID="Player-9-TX"')
+L.eval('CreateMacro')("NiniKickFocus",1,FOCUS7+"\n/say 내 줄")
+L.execute('rr,ww=Focus(true)')
+check('2.13.1 끝 공백만 봐 줌 · 줄을 더 붙인 건 여전히 보호', L.eval('ww')=='notOwned')
+L=runtime(); load(L,'Modules/Kick/MacroOwner.lua')
+check('2.13.1 MO.Same: \\r\\n · 끝 공백 무시 · 내용 다르면 다름',
+      L.eval('NT.MacroOwner.Same("a\\r\\nb \\n","a\\nb")')==True and L.eval('NT.MacroOwner.Same("a\\nb","a\\nc")')==False and L.eval('NT.MacroOwner.Same(nil,nil)')==False)
+
 # ---------- 2.13.1: 던전 검색 ↔ 이번 시즌 쐐기 던전 ----------
 DS_MOCK = """
 bit={bor=function(a,b,c) return (a or 0)+(b or 0)+(c or 0) end}

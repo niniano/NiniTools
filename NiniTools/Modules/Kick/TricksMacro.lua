@@ -204,7 +204,7 @@ TM.FindMacro = function() return findCharacterMacro(TM:MacroName()) end
 local MO = NT.MacroOwner
 local function legacyRecognize(db, name)
   return function(oldBody)
-    return type(db.written) == "table" and db.written[name] ~= nil and db.written[name] == oldBody
+    return type(db.written) == "table" and db.written[name] ~= nil and MO.Same(db.written[name], oldBody)
   end
 end
 
@@ -217,7 +217,7 @@ local function ensure(body, force)
   if index > 0 then
     local ok, _, _, oldBody = pcall(GetMacroInfo, index)
     oldBody = ok and plain(oldBody) or nil
-    if oldBody and oldBody == body then MO.Set(db, MACRO_NAME, body); return "same" end
+    if oldBody and MO.Same(oldBody, body) then MO.Set(db, MACRO_NAME, body); return "same" end
     if not force then
       -- 본문을 못 읽으면 덮어쓰지 않고 멈춤
       if not oldBody then return nil, "unreadable" end

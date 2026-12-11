@@ -321,7 +321,8 @@ ensureFocusMarkerMacro=function(silent,force)
     local oldIconText=infoOK and safeText(oldIcon) or nil
     local iconText=safeText(icon)
     local MO=_G.NiniTools and _G.NiniTools.MacroOwner
-    if oldBody~=body and not force and MO and MO.CanAutoEdit then
+    local sameBody=(MO and MO.Same and MO.Same(oldBody,body)) or oldBody==body
+    if not sameBody and not force and MO and MO.CanAutoEdit then
       local why
       if not oldBody then
         why="unreadable"
@@ -346,7 +347,7 @@ ensureFocusMarkerMacro=function(silent,force)
         return false,why
       end
     end
-    if oldName~=name or oldBody~=body or oldIconText~=iconText then
+    if oldName~=name or not sameBody or oldIconText~=iconText then
       ok,result=pcall(EditMacro,index,name,icon,body)
       if not ok then lastError=safeText(result) or "캐릭터 전용 EditMacro 실패" end
     end
@@ -570,7 +571,8 @@ RDE.UpdateAutoInterruptMacro=function(silent,force)
     local oldIconText=infoOK and safeText(oldIcon) or nil
     local iconText=safeText(icon)
     local MO=_G.NiniTools and _G.NiniTools.MacroOwner
-    if oldBody~=body and not force and MO and MO.CanAutoEdit then
+    local sameBody=(MO and MO.Same and MO.Same(oldBody,body)) or oldBody==body
+    if not sameBody and not force and MO and MO.CanAutoEdit then
       local why
       if not oldBody then
         why="unreadable"
@@ -596,7 +598,7 @@ RDE.UpdateAutoInterruptMacro=function(silent,force)
         return false,why
       end
     end
-    if oldName~=name or oldBody~=body or oldIconText~=iconText then
+    if oldName~=name or not sameBody or oldIconText~=iconText then
       ok,result=pcall(EditMacro,index,name,icon,body)
       if not ok then lastError=safeText(result) or "오토 EditMacro 실패" end
     end

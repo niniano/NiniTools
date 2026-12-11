@@ -14,7 +14,11 @@
     트리거는 bwtimer(BigWigs 막대 번호) → 전투 로그 시전 번호가 아니라 BigWigs · LittleWigs 모듈 번호와 대조: tools/check_bw_bindings.py <clone 폴더>
     12/11 결과: 레이드 19/19 BAR · 쐐기 68 BAR / 나머지는 피해·디버프 번호 짝 (시전 번호 확인된 것은 전부 시전 번호도 묶여 있음) → 바꾼 것 없음
     12/10 레이드 로그로 보면 레이드 줄 중 악성 촉매 · 악성 타액 · 사냥감 포위 등은 보스 「시전」 이 아니라 피해로만 찍힘 — BigWigs 가 그 번호를 막대 키로 씀 · 로그 시전 번호로 바꾸면 안 울림
-- 테스트: tests/test_regressions.py (87개)
+- 12/11 게임 확인(118073c): 손대지 않은 매크로에 「NiniKickFocus 기록 없음」 · 「NiniKickAuto 직접 고침」 이 뜸
+  → 본문을 글자 그대로 비교해서, 게임이 끝에 줄바꿈 등을 붙여 돌려주면 둘 다 잘못 판정 (테스트로 같은 두 문구 재현)
+  → MacroOwner MO.Norm / MO.Same (\r\n · 끝 공백 · 끝 줄바꿈 무시) · Kick · Tricks · Forever 비교 전부 교체
+  → 다시 확인: 접속 시 두 문구가 안 나와야 함 · 그래도 나오면 매크로 본문 그대로 받아서 비교
+- 테스트: tests/test_regressions.py (94개)
 
 ## 2.13.0 (12/09 밤) — 포에버 던전 기록 대시보드 (외부에서 만든 zip 을 검토 후 반영)
 - DungeonRunPanel.lua (미니/상세 · 8명씩 페이지 · 크기/불투명도) · DungeonRunHistory.lua (최근 30판 · 같은 던전 최고 = 보스 전부 잡은 판끼리)

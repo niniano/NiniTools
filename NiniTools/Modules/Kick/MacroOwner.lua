@@ -19,6 +19,19 @@ local function plain(v)
 end
 MO.Plain = plain
 
+-- 2.13.1: 본문 비교는 줄바꿈 모양(\r\n) · 끝 공백 · 끝 줄바꿈을 빼고 한다.
+-- 게임이 저장하면서 끝에 줄바꿈을 붙이거나 \r 을 섞어 돌려주면, 글자는 같은데 「직접 고침」 으로 잘못 보던 것 방지.
+function MO.Norm(v)
+  v = plain(v)
+  if not v then return nil end
+  v = v:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("[ \t]+\n", "\n"):gsub("%s+$", "")
+  return v
+end
+function MO.Same(a, b)
+  local x, y = MO.Norm(a), MO.Norm(b)
+  return x ~= nil and x == y
+end
+
 -- 캐릭터 키: GUID(가장 안정적) → 이름-서버 → 못 얻으면 nil (매크로를 쓸 때만 불러서 따로 저장해 두지 않음)
 function MO.CharKey()
   local key
@@ -72,11 +85,11 @@ end
 function MO.CanAutoEdit(db, name, oldBody, recognize)
   local rec = MO.Get(db, name)
   if rec ~= nil then
-    if rec == oldBody then return true end
+    if MO.Same(rec, oldBody) then return true end
     return false, "userEdited"
   end
   if type(recognize) == "function" then
-    local ok, yes = pcall(recognize, oldBody)
+    local ok, yes = pcall(recognize, MO.Norm(oldBody) or oldBody)
     if ok and yes then return true end
   end
   return false, "notOwned"

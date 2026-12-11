@@ -121,12 +121,12 @@ FM.FindCharacterMacro = findCharacterMacro
 
 -- 기록이 없을 때 「예전 니니툴이 만든 본문」 인지 (2.11.0 전에 만든 매크로 호환): 지금 만들 수 있는 본문과 똑같을 때만
 local function recognizeFocus(oldBody)
-  for m = 1, 8 do if oldBody == FM:FocusBody(m) then return true end end
+  for m = 1, 8 do if MO.Same(oldBody, FM:FocusBody(m)) then return true end end
   return false
 end
 local function recognizeAuto(oldBody)
   local spell = FM:InterruptSpell()
-  return spell ~= nil and oldBody == FM:AutoBody(spell)
+  return spell ~= nil and MO.Same(oldBody, FM:AutoBody(spell))
 end
 local RECOGNIZE = { [FOCUS_NAME] = recognizeFocus, [AUTO_NAME] = recognizeAuto }
 
@@ -138,7 +138,7 @@ local function ensure(name, icon, body, force)
   if index > 0 then
     local ok, oldName, oldIcon, oldBody = pcall(GetMacroInfo, index)
     oldBody = ok and safeText(oldBody) or nil
-    if oldBody and oldBody == body then
+    if oldBody and MO.Same(oldBody, body) then
       MO.Set(db, name, body)
       if tostring(oldIcon) == tostring(icon) then return "same" end
     elseif not force then
