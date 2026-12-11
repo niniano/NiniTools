@@ -198,6 +198,9 @@ local pool={}
 local used={}
 local messages={}
 local serial=0
+-- 2.13.1: 줄 배치(글꼴 · 글자 · 위치)는 메시지가 늘거나 줄 때 · 글자 크기를 바꿀 때만 다시 함.
+-- 그 사이 0.03초마다는 나타나기 · 사라지기 투명도만 바꿈 (예전엔 0.03초마다 모든 줄을 지우고 다시 만들었음).
+local layoutDirty=true
 
 local function ReleaseRows()
   for i=#used,1,-1 do
@@ -205,6 +208,8 @@ local function ReleaseRows()
     row:Hide()
     row:ClearAllPoints()
     row.text:SetText("")
+    row.msg=nil
+    row.lastAlpha=nil
     pool[#pool+1]=row
     used[i]=nil
   end
@@ -286,6 +291,7 @@ local function PushText(sourceEvent,text,color,duration,isCallMe,dedupeKey)
     serial=serial,
     dedupeKey=dedupeKey,
   }
+  layoutDirty=true
   StartChatDriver()
   return true
 end
@@ -310,6 +316,7 @@ local function PushChat(sourceEvent,message,author,isCallMe,duration)
       local m=messages[i]
       if m.dedupeKey==key and not m.isCallMe then
         table.remove(messages,i)
+        layoutDirty=true
         break
       end
     end
@@ -334,6 +341,7 @@ local function RemoveExpired(now)
       write=write+1
     end
   end
+  if write<=#messages then layoutDirty=true end
   for i=#messages,write,-1 do messages[i]=nil end
 end
 
@@ -346,6 +354,17 @@ local function AlphaFor(m,now)
 end
 
 local function Layout(now)
+  if not layoutDirty then
+    for _,row in ipairs(used) do
+      local m=row.msg
+      if m then
+        local a=AlphaFor(m,now)
+        if a~=row.lastAlpha then row.lastAlpha=a; row:SetAlpha(a) end
+      end
+    end
+    return
+  end
+  layoutDirty=false
   ReleaseRows()
   local db=getDB()
   if not db or db.naviChatEnabled==false then return end
@@ -364,7 +383,9 @@ local function Layout(now)
     FONT=GetFont()
     row.text:SetFont(FONT,fontSize,outline)
     row.text:SetTextColor(c[1],c[2],c[3],c[4])
-    row:SetAlpha(AlphaFor(m,now))
+    row.msg=m
+    row.lastAlpha=AlphaFor(m,now)
+    row:SetAlpha(row.lastAlpha)
 
     local ok=pcall(row.text.SetText,row.text,m.text)
     if not ok then row.text:SetText("") end
@@ -464,9 +485,11 @@ function NT:SetNaviChatEnabled(enabled)
   SyncChatEvents()
   if not db.naviChatEnabled then
     wipe(messages)
+    layoutDirty=true
     ReleaseRows()
     StopChatDriver()
   elseif #messages>0 then
+    layoutDirty=true
     StartChatDriver()
   end
   return true
@@ -481,6 +504,7 @@ function NT:SetNaviChatFontSize(size)
   local db=getDB()
   if not db then return false end
   db.naviChatFontSize=math.max(8,math.min(32,math.floor((tonumber(size) or 14)+0.5)))
+  layoutDirty=true
   return true
 end
 
@@ -530,6 +554,7 @@ end
 
 function NT:ClearNaviChat()
   wipe(messages)
+  layoutDirty=true
   ReleaseRows()
   StopChatDriver()
 end

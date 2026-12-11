@@ -476,5 +476,73 @@ ui=rd('UI.lua')
 check('2.13.1 「오토 갱신」 버튼 = force', 'UpdateAutoInterruptMacro(false,true)' in ui)
 check('2.13.1 /nk focusmacro · /nk automacro = force', 'ok=ensureFocusMarkerMacro(false,true)' in src and 'RDE.UpdateAutoInterruptMacro(false,true)' in src)
 
+# ---------- 2.13.1: 던전 검색 ↔ 이번 시즌 쐐기 던전 ----------
+DS_MOCK = """
+bit={bor=function(a,b,c) return (a or 0)+(b or 0)+(c or 0) end}
+Enum={LFGListFilter={CurrentSeason=1,CurrentExpansion=2,NotCurrentSeason=4,PvE=8}}
+C_LFGList={GetAvailableActivityGroups=function(cat,filter) if filter==9 then return GROUPS else return {} end end}
+C_ChallengeMode={GetMapTable=function() return MAPS end, GetMapUIInfo=function(id) return NAMES[id] end}
+NAMES={[999]="새 던전"}
+"""
+def ds_runtime(maps, groups):
+    L=runtime(); L.execute(DS_MOCK); L.execute("_G.NiniTools=NT")
+    L.execute('MAPS={%s}; GROUPS={%s}'%(','.join(map(str,maps)),','.join(map(str,groups))))
+    load(L,'DungeonSearch.lua')
+    return L
+SEASON=[588,249,586,584,250,585,587,399]; GROUPS=[420,141,392,382,139,398,396,306]
+L=ds_runtime(SEASON,GROUPS)
+check('2.13.1 던전 검색: 시즌과 버튼 8곳이 같으면 경고 없음', L.eval('#NT.DungeonSearch:SeasonCheck()')==0)
+L=ds_runtime([588,249,586,584,250,585,587,999],GROUPS)
+w=list(L.eval('NT.DungeonSearch:SeasonCheck()').values())
+check('2.13.1 던전 검색: 시즌에서 빠진 버튼 · 새 던전 알려 줌', len(w)==2 and '루비' in w[0] and '새 던전' in w[1] and '전체 던전' in w[1])
+L=ds_runtime(SEASON,[420,141,392,382,139,398,396])
+w=list(L.eval('NT.DungeonSearch:SeasonCheck()').values())
+check('2.13.1 던전 검색: 파티 찾기 그룹 번호가 안 맞는 버튼', len(w)==1 and '루비' in w[0] and '그룹 번호' in w[0])
+L=ds_runtime([],GROUPS)
+check('2.13.1 던전 검색: 시즌 정보 못 받았으면 경고 안 함', L.eval('#NT.DungeonSearch:SeasonCheck()')==0)
+check('2.13.1 /nini check 에 던전 검색 경고 연결', 'NT.DungeonSearch.SeasonCheck' in rd('Diagnostics.lua'))
+
+# ---------- 2.13.1: NaviChat 은 메시지가 늘거나 줄 때만 줄 배치 ----------
+NAVI_MOCK = """
+calls={SetFont=0,SetAlpha=0}
+local function mk()
+  return setmetatable({},{__index=function(t,k)
+    if k=="CreateFontString" then return function() return mk() end end
+    if k=="SetScript" then return function(self,n,fn) rawset(self,"_"..n,fn or false) end end
+    if calls[k] then return function() calls[k]=calls[k]+1 end end
+    if k=="GetFont" then return function() return "font" end end
+    return function() return nil end
+  end})
+end
+FRAMES={}
+CreateFrame=function() local f=mk(); table.insert(FRAMES,f); return f end
+UIParent=mk(); GameFontNormal=mk()
+NOW=100; GetTime=function() return NOW end
+wipe=function(t) for k in pairs(t) do t[k]=nil end return t end
+C_Timer={After=function() end}
+hooksecurefunc=function() end
+NiniToolsDB={modules={media={naviChatEnabled=true}}}
+SlashCmdList={}
+_G.NiniTools=NT
+"""
+NAVI_RUN = """
+driver=FRAMES[1]
+function tick(dt) NOW=NOW+dt; if driver._OnUpdate then driver._OnUpdate(driver,dt) end end
+NT:TestNaviChat()
+tick(0.04)
+afterPush=calls.SetFont
+for i=1,40 do tick(0.04) end      -- 1.6초: 아직 아무것도 안 사라짐 (보스 줄 2초)
+idleFont=calls.SetFont-afterPush
+"""
+L=runtime(); L.execute(NAVI_MOCK); load(L,'Modules/Media/NaviChat.lua'); L.execute(NAVI_RUN)
+check('2.13.1 NaviChat: 메시지 들어오면 줄 배치 (4줄 글꼴)', L.eval('afterPush')==4)
+check('2.13.1 NaviChat: 그 뒤 0.03초마다 다시 만들지 않음 (글꼴 0번)', L.eval('idleFont')==0)
+L.execute('a0=calls.SetAlpha; s0=calls.SetFont; for i=1,5 do tick(0.04) end; a1=calls.SetAlpha-a0; s1=calls.SetFont-s0')   # 1.64→1.84초: 보스 줄 사라지는 중
+check('2.13.1 NaviChat: 사라질 때는 투명도만 바꿈', L.eval('a1')>0 and L.eval('s1')==0)
+L.execute('f0=calls.SetFont; for i=1,6 do tick(0.04) end; f1=calls.SetFont-f0')   # 2초 지남: 보스 줄 사라짐
+check('2.13.1 NaviChat: 메시지가 줄면 남은 3줄만 다시 배치', L.eval('f1')==3)
+L.execute('for i=1,200 do tick(0.04) end')
+check('2.13.1 NaviChat: 다 사라지면 갱신 멈춤', L.eval('driver._OnUpdate')==False)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

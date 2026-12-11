@@ -110,6 +110,11 @@ function D:GetAdapterWarnings(states)
       warnings[#warnings + 1] = "Naowh Smart Reminders 담당 상태 확인 불가 · 안전하게 NiniTools 생존기 알림 유지"
     end
   end
+  -- 2.13.1: 던전 검색 버튼 ↔ 이번 시즌 쐐기 던전
+  if NT.DungeonSearch and type(NT.DungeonSearch.SeasonCheck)=="function" then
+    local ok,list=pcall(NT.DungeonSearch.SeasonCheck,NT.DungeonSearch)
+    if ok and type(list)=="table" then for _,w in ipairs(list) do warnings[#warnings+1]=w end end
+  end
   if NT.ExbossS2 and type(NT.ExbossS2.Warnings)=="function" then
     local ok,list=pcall(NT.ExbossS2.Warnings,NT.ExbossS2)
     if ok and type(list)=="table" then for _,w in ipairs(list) do warnings[#warnings+1]=w end end

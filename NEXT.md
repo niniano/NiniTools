@@ -7,8 +7,14 @@
 - 기록 없는 기존 매크로: 니니툴이 만드는 본문(주시 = 징표 1~8 · 무징표 전담 9가지 · 오토 = 직업 차단 기술 틀)과 글자 하나까지 같을 때만 인정 → 기존 사용자 매크로가 멈추지 않음
 - 강제 교체는 직접 누른 것만: 「주시 매크로 캐릭터용」 · 「오토 갱신」 · /nk focusmacro · /nk automacro
 - 본문을 못 읽으면 "nil" 글자로 비교하던 것 → 못 읽음으로 보고 안 덮고 전투 끝난 뒤 다시
-- 외부 검수 P2 · P3 는 이번에 안 함: DungeonSearch 시즌 대조(아래 2.12.0 메모 · 다음 시즌) · ImportantCast 보스 바인딩 ID(실전 로그로 확인 뒤) · NaviChat(/nt 성능 측정 뒤)
-- 테스트: tests/test_regressions.py (77개)
+- 외부 검수 P2 · P3 도 2.13.1 에 (사용자 「P2·P3 완료하고 릴리스」):
+  · DungeonSearch:SeasonCheck() — C_ChallengeMode.GetMapTable 과 버튼 8곳 대조 → 검색 창 열 때 채팅 한 번 + /nini check 경고 · 버튼 자동 추가는 안 함 (새 던전 그룹 번호는 게임 자료로 확인 뒤 손으로)
+  · NaviChat — layoutDirty: 메시지 추가 · 삭제 · 글자 크기 변경 때만 줄 배치, 그 사이엔 바뀐 투명도만 SetAlpha
+  · 보스 바인딩 = SmartRemindersProfile.lua abilityBindings(쐐기) + ROGUE_RAID_PROFILE_DEFAULTS(레이드) · ImportantCast.lua 와는 별개
+    트리거는 bwtimer(BigWigs 막대 번호) → 전투 로그 시전 번호가 아니라 BigWigs · LittleWigs 모듈 번호와 대조: tools/check_bw_bindings.py <clone 폴더>
+    12/11 결과: 레이드 19/19 BAR · 쐐기 68 BAR / 나머지는 피해·디버프 번호 짝 (시전 번호 확인된 것은 전부 시전 번호도 묶여 있음) → 바꾼 것 없음
+    12/10 레이드 로그로 보면 레이드 줄 중 악성 촉매 · 악성 타액 · 사냥감 포위 등은 보스 「시전」 이 아니라 피해로만 찍힘 — BigWigs 가 그 번호를 막대 키로 씀 · 로그 시전 번호로 바꾸면 안 울림
+- 테스트: tests/test_regressions.py (87개)
 
 ## 2.13.0 (12/09 밤) — 포에버 던전 기록 대시보드 (외부에서 만든 zip 을 검토 후 반영)
 - DungeonRunPanel.lua (미니/상세 · 8명씩 페이지 · 크기/불투명도) · DungeonRunHistory.lua (최근 30판 · 같은 던전 최고 = 보스 전부 잡은 판끼리)

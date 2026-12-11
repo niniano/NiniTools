@@ -72,6 +72,44 @@ function DS:StopMoving()
   self:Place()
 end
 
+-- 2.13.1: 이번 시즌 쐐기 던전(C_ChallengeMode.GetMapTable)과 위 8곳 버튼 대조.
+-- 버튼은 그대로 두고 알려 주기만 함 (새 던전의 파티 찾기 그룹 번호는 게임 자료로 확인한 뒤 손으로 넣음).
+-- 반환: 경고 문장 목록 (시즌 정보를 아직 못 받았거나 포에버처럼 API 가 없으면 빈 목록)
+local function mapName(id)
+  if C_ChallengeMode and C_ChallengeMode.GetMapUIInfo then
+    local ok,name=pcall(C_ChallengeMode.GetMapUIInfo,id)
+    if ok and type(name)=="string" and name~="" then return name end
+  end
+  return "MapID "..tostring(id)
+end
+
+function DS:SeasonCheck()
+  local out={}
+  if not (C_ChallengeMode and type(C_ChallengeMode.GetMapTable)=="function") then return out,"api" end
+  local ok,maps=pcall(C_ChallengeMode.GetMapTable)
+  if not ok or type(maps)~="table" or #maps==0 then return out,"empty" end
+  local season,mine={},{}
+  for _,id in ipairs(maps) do id=tonumber(id); if id then season[id]=true end end
+  for _,d in ipairs(dungeons) do mine[d[1]]=true end
+  local gone,new={},{}
+  for _,d in ipairs(dungeons) do if not season[d[1]] then gone[#gone+1]=d[3] end end
+  for _,id in ipairs(maps) do
+    id=tonumber(id)
+    if id and not mine[id] then new[#new+1]=mapName(id) end
+  end
+  if #gone>0 then out[#out+1]="던전 검색: 이번 시즌에 없는 던전 버튼 · "..table.concat(gone,", ").." · 니니툴 업데이트 필요" end
+  if #new>0 then out[#out+1]="던전 검색: 이번 시즌 던전인데 버튼 없음 · "..table.concat(new,", ").." · 「전체 던전」 으로는 검색됨" end
+  local groups,known=availableGroups()
+  if groups and #groups>0 then
+    local off={}
+    for _,d in ipairs(dungeons) do
+      if season[d[1]] and not known[d[2]] then off[#off+1]=d[3] end
+    end
+    if #off>0 then out[#out+1]="던전 검색: 파티 찾기 그룹 번호가 안 맞는 버튼 · "..table.concat(off,", ").." (눌러도 꺼져 있음)" end
+  end
+  return out
+end
+
 function DS:CanShow()
   return NT:GetDB().dungeonSearchEnabled~=false and searchPanel and searchPanel:IsShown()
     and searchPanel.categoryID==category
@@ -97,6 +135,14 @@ function DS:Refresh()
   end
   panel.status:SetText(ready and "클릭: 선택 / 해제 · 복수 선택" or
     (InCombatLockdown and InCombatLockdown() and "전투 종료 후 검색 가능" or "던전 정보를 불러오는 중"))
+  -- 2.13.1: 시즌과 버튼이 안 맞으면 접속당 한 번만 채팅으로 알림 (자세한 건 /nini check)
+  if ready and not self.seasonNoticeShown then
+    local warns=self:SeasonCheck()
+    if #warns>0 then
+      self.seasonNoticeShown=true
+      NT:Print("니니 던전 검색 버튼이 이번 시즌 던전과 다릅니다 · 「전체 던전」 은 그대로 검색됨 · /nini check 에 자세히")
+    end
+  end
 end
 
 function DS:Choose(groupID)
