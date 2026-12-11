@@ -1,4 +1,4 @@
-# NiniTools 2.11.0 ~ 2.13.1 회귀 테스트 (가짜 WoW API · Lua 5.1)
+# NiniTools 2.11.0 ~ 2.14.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
 # 실행: pip install lupa 후  python tests/test_regressions.py
 # 실제 WoW 클라이언트 테스트가 아님 — 매크로 소유권 · 이벤트 분배기 오류 격리 · 포에버 매크로 보호 · NSRT 전문화 순서만 확인
 import sys, lupa.lua51 as lupa
@@ -567,6 +567,41 @@ L.execute('f0=calls.SetFont; for i=1,6 do tick(0.04) end; f1=calls.SetFont-f0') 
 check('2.13.1 NaviChat: 메시지가 줄면 남은 3줄만 다시 배치', L.eval('f1')==3)
 L.execute('for i=1,200 do tick(0.04) end')
 check('2.13.1 NaviChat: 다 사라지면 갱신 멈춤', L.eval('driver._OnUpdate')==False)
+
+# ---------- 2.14.0: 던전 대시보드 페이스 (최고 판 · 보스별 차이 · 보스 칸 막대) ----------
+ZF=[8127,7272,7271,7796,7275,7795,7273,7267]
+def zf_run(D, times, end, start=100000):
+    D.execute('NOW=%d; NT.DungeonRun:Begin("줄파락",209,"일반",nil)'%start)
+    for i,t in enumerate(times):
+        D.execute('NOW=%d; NT.DungeonRun:OnBoss(%d,"보스%d",1,{%d})'%(start+t, 9000+i, i, ZF[i]))
+    if end: D.execute('NOW=%d; NT.DungeonRun:Finish("new")'%(start+end))
+D=dash_runtime()
+D.execute('NT.DungeonRun:Begin("줄파락",209,"일반",nil); NT.DungeonRun:RefreshPanel()')
+check('2.14 처음 도는 던전: 비교 판 없음 안내', '전부 잡은 판이 생기면' in (D.eval('NiniToolsDungeonRunPanel.paceInfo._text') or ''))
+D.execute('NT.DungeonRun:Finish("new")')
+zf_run(D,[200,400,600,800,1000,1200,1400,1600],1700,  200000)   # 전부 잡음 28:20
+zf_run(D,[180,360,560,740,920,1100,1260,1380],1400,   300000)   # 전부 잡음 23:20 ← 최고
+zf_run(D,[100,200,300],310,                           400000)   # 세 마리만 (더 빠르지만 비교에서 뺌)
+zf_run(D,[170,380,550],None,                          500000)   # 지금 판: 3마리
+D.execute('NOW=500800; NT.DungeonRun:RefreshPanel()')
+best=D.eval('select(2, NT.DungeonRun:BestRun(NT.DungeonRun:Current()))')
+check('2.14 최고 판 = 보스 전부 잡은 판 중 가장 빠른 판 (23:20 · 3마리 판 제외)', best==1400)
+P='NiniToolsDungeonRunPanel'
+info=D.eval(P+'.paceInfo._text')
+check('2.14 기준 줄: 최고 23:20 · 지금 -0:10', info=='최고 23:20 · 지금 -0:10')
+lines=[(D.eval(P+'.lines[%d].time._text'%i),D.eval(P+'.lines[%d].name._text'%i),D.eval(P+'.lines[%d].diff._text'%i)) for i in range(1,5)]
+check('2.14 처치 줄: 시각 · 보스별 차이 (-0:10 · +0:20 · -0:10)', [l[0] for l in lines[:3]]==['2:50','6:20','9:10'] and [l[2] for l in lines[:3]]==['-0:10','+0:20','-0:10'])
+check('2.14 다음 보스 줄: 최고 판은 이미 잡은 시각이면 +늦은 시간 (13:20 - 12:20 = +1:00)', lines[3][0]=='--:--' and lines[3][1].startswith('다음 ') and lines[3][2]=='+1:00')
+D.execute('NOW=500700; NT.DungeonRun:RefreshPanel()')
+check('2.14 다음 보스 줄: 아직이면 최고 판 그 보스 시각', D.eval(P+'.lines[4].diff._text')=='최고 12:20')
+check('2.14 보스 칸 막대 8칸', all(D.eval(P+'.seg.segs[%d]._shown'%i) for i in range(1,9)))
+D.execute('NT.DungeonRun:SetMode("mini")')
+mini=D.eval(P+'.mini.pace._text') or ''
+check('2.14 미니: 최고보다 차이 + 다음 보스', mini.startswith('최고보다 -0:10') and '다음 ' in mini)
+check('2.14 미니도 보스 칸 막대', all(D.eval(P+'.mini.seg.segs[%d]._shown'%i) for i in range(1,9)))
+D.execute('NT.DungeonRun:SetMode("full")')
+src_panel=rd('Modules/Combat/DungeonRunPanel.lua')
+check('2.14 2×2 칸은 그대로 (진행 시간 · 획득 경험치 · 획득 골드 · 시간당 경험치)', all(x in src_panel for x in ['"진행 시간"','"획득 경험치"','"획득 골드"','"시간당 경험치"']))
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

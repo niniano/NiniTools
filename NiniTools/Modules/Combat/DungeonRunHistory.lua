@@ -82,6 +82,35 @@ local function fullClear(r)
   return true
 end
 DR.IsFullClear = fullClear
+DR.SameDungeon = sameDungeon
+
+-- 2.14.0: 페이스 비교 기준 = 같은 던전(날개까지 같은)에서 보스를 전부 잡은 판 중 가장 빠른 판 (기록 창 「최고」 와 같은 판)
+-- 1초마다 다시 그리므로 지금 판 · 기록 수가 같으면 지난 계산을 씀
+local bestCache = {}
+function DR:BestRun(run)
+  if not run then return nil end
+  local runs = self:GetDB().runs or {}
+  if bestCache.run == run and bestCache.n == #runs and bestCache.wing == run.wing then return bestCache.best, bestCache.t end
+  local best, bestT
+  for _, r in ipairs(runs) do
+    if r ~= run and sameDungeon(r, run) and fullClear(r) then
+      local e = self:Elapsed(r)
+      if e > 0 and (not bestT or e < bestT) then best, bestT = r, e end
+    end
+  end
+  bestCache.run, bestCache.n, bestCache.wing, bestCache.best, bestCache.t = run, #runs, run.wing, best, bestT
+  return best, bestT
+end
+-- 최고 판에서 이 보스(표의 줄 · 없으면 잡은 기록)를 몇 초에 잡았나
+function DR:BestSplit(best, boss, kill)
+  if not best then return nil end
+  local probe = boss or kill
+  if not probe then return nil end
+  for _, k in ipairs(best.bosses or {}) do
+    if self:Matches(probe, k) or (kill and boss and self:Matches(kill, k)) then return k.t end
+  end
+  return nil
+end
 function DR:PaintHistory()
   if not frame then return end
   local db = self:GetDB()

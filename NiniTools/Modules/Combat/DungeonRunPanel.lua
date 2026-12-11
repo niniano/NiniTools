@@ -1,4 +1,6 @@
 -- NiniTools 2.13.0 / WoW Forever: 던전 기록 대시보드.
+-- 2.14.0: 맨 위에 보스 칸 진행 바 + 처치 시각 줄 (같은 던전 · 날개에서 보스를 전부 잡은 가장 빠른 판과 보스별 비교).
+--         2×2 칸 모양은 그대로 두고 그 아래로 내림. 미니는 아래 막대를 보스 칸으로 · 최고 판과 차이 한 줄.
 -- 기록 계산은 DungeonRun.lua, 최근 판은 DungeonRunHistory.lua.
 -- 게임 중: 상세/미니 전환. 기존 SavedVariables, 처치 판정, 입장 시각은 변경하지 않는다.
 local ADDON_NAME, NT = ...
@@ -7,18 +9,22 @@ local DR = NT.DungeonRun
 if not DR then return end
 
 local WIDTH, PAGE_SIZE = 336, 8
-local ROW_H, MINI_H = 27, 124
-local CARD_H, CARD_SECOND_Y, PROGRESS_Y, BOSS_TITLE_Y, BOSS_ROWS_Y = 50, -138, -208, -223, -247
+local ROW_H, MINI_H = 27, 134   -- 2.14.0: 미니 아래 최고 판 차이 한 줄 (124 → 134)
+-- 2.14.0: 페이스 칸(진행 바 + 처치 줄 4줄)이 -80 ~ -180 → 2×2 칸은 그 아래 (-186 · -242), 보스 목록은 -307 부터
+local PACE_Y, PACE_LINE_Y, PACE_LINE_H, PACE_LINES, SEG_MAX = -80, -110, 17, 4, 16
+local CARD_FIRST_Y, CARD_H, CARD_SECOND_Y, BOSS_TITLE_Y, BOSS_ROWS_Y = -186, 50, -242, -307, -331
 local ORIGIN_X, ORIGIN_Y = -420, 160
 local COLORS = {
   bg = { .058, .073, .092 }, top = { .078, .104, .128 }, card = { .105, .131, .155 },
   line = { .21, .27, .32 }, txt = { .96, .97, .98 }, muted = { .62, .69, .73 },
   subtle = { .43, .49, .53 }, accent = { .95, .69, .23 }, good = { .39, .83, .57 },
-  blue = { .29, .72, .9 },
+  blue = { .29, .72, .9 }, bad = { .9, .42, .36 },
 }
 local ui, unlocked, page, lastRun = nil, false, 1, nil
 local SAMPLE = { name = "줄파락 · 미리보기", start = 0, gold = 255300, xp = 3398,
   deaths = 0, outside = 0, bosses = { { id = 1, name = "안투술", t = 180 }, { id = 2, name = "순교자 데카", t = 300 } } }
+local SAMPLE_BEST = { bosses = { { id = 1, name = "안투술", t = 192 }, { id = 2, name = "순교자 데카", t = 318 },
+  { id = 3, name = "의술사 줌라", t = 610 }, { id = 4, name = "네크룸 거트츄어", t = 760 }, { id = 5, name = "어둠의사제 세즈지즈", t = 900 } } }
 local SAMPLE_LIST = {
   { id = 1, name = "안투술" }, { id = 2, name = "순교자 데카" }, { id = 3, name = "의술사 줌라" },
   { id = 4, name = "네크룸 거트츄어" }, { id = 5, name = "어둠의사제 세즈지즈" },
@@ -64,6 +70,48 @@ local function button(parent, w, label, callback)
   b:SetScript("OnEnter", function(self) self.bg:SetColorTexture(.19, .25, .29, 1) end)
   b:SetScript("OnLeave", function(self) local r, g, b = color("card"); self.bg:SetColorTexture(r, g, b, 1) end)
   return b
+end
+-- 2.14.0: 보스 수만큼 나눈 막대 (잡음 = 초록 · 다음 = 금색 · 남음 = 회색) · 보스가 SEG_MAX 보다 많으면 한 줄 비율 막대
+local function makeSegBar(parent, width, height)
+  local bar = CreateFrame("Frame", nil, parent)
+  bar:SetSize(width, height)
+  bar.w, bar.h = width, height
+  bar.segs = {}
+  bar.fill = rect(bar, "good", 1); bar.fill:SetPoint("TOPLEFT"); bar.fill:SetHeight(height)
+  bar.back = rect(bar, "line", 1); bar.back:SetAllPoints(); bar.back:SetDrawLayer("BACKGROUND", -1)
+  function bar:Paint(rows)
+    local n = #rows
+    local w, h = self.w, self.h
+    if n == 0 or n > SEG_MAX then
+      for _, t in ipairs(self.segs) do t:Hide() end
+      local done = 0
+      for _, r in ipairs(rows) do if r.done then done = done + 1 end end
+      self.back:Show(); self.fill:Show()
+      self.fill:SetWidth(math.max(.01, w * (n > 0 and done / n or 0)))
+      return
+    end
+    self.back:Hide(); self.fill:Hide()
+    local gap = 3
+    local sw = (w - gap * (n - 1)) / n
+    for i = 1, math.max(n, #self.segs) do
+      local t = self.segs[i]
+      if i <= n then
+        if not t then t = rect(self, "line", 1); self.segs[i] = t end
+        t:ClearAllPoints(); t:SetPoint("TOPLEFT", self, "TOPLEFT", (i - 1) * (sw + gap), 0); t:SetSize(sw, h)
+        local r = rows[i]
+        local tint = r.done and "good" or (r.next and "accent" or "line")
+        local cr, cg, cb = color(tint); t:SetColorTexture(cr, cg, cb, 1)
+        t:Show()
+      elseif t then t:Hide() end
+    end
+  end
+  return bar
+end
+-- 최고 판과의 차이 글자 · 색 (앞섬 = 초록 · 늦음 = 빨강)
+local function diffText(sec)
+  if not sec then return nil end
+  local sign = sec < 0 and "-" or "+"
+  return sign .. DR.Clock(math.abs(sec)), sec <= 0 and "good" or "bad"
 end
 local function makeCard(parent, x, y, label)
   local c = CreateFrame("Frame", nil, parent)
@@ -130,15 +178,24 @@ local function build()
   p.hour:SetPoint("TOPLEFT", 13, -61); p.hour:SetWidth(WIDTH - 25)
   p.detail = CreateFrame("Frame", nil, p)
   p.detail:SetAllPoints(p)
+  -- 2.14.0: 페이스 칸 = 보스 칸 막대 + 기준 한 줄 + 처치 줄 (최근 3 + 다음 1)
+  p.seg = makeSegBar(p.detail, WIDTH - 24, 8)
+  p.seg:SetPoint("TOPLEFT", 12, PACE_Y)
+  p.paceInfo = text(p.detail, 11, "muted")
+  p.paceInfo:SetPoint("TOPLEFT", 12, PACE_Y - 14); p.paceInfo:SetWidth(WIDTH - 24)
+  p.lines = {}
+  for i = 1, PACE_LINES do
+    local y = PACE_LINE_Y - (i - 1) * PACE_LINE_H
+    local l = {}
+    l.time = text(p.detail, 12, "good", true); l.time:SetPoint("TOPLEFT", 12, y); l.time:SetWidth(52)
+    l.diff = text(p.detail, 12, "good", true); l.diff:SetPoint("TOPRIGHT", -12, y); l.diff:SetWidth(76); l.diff:SetJustifyH("RIGHT")
+    l.name = text(p.detail, 12, "txt"); l.name:SetPoint("TOPLEFT", 66, y); l.name:SetPoint("RIGHT", l.diff, "LEFT", -6, 0)
+    p.lines[i] = l
+  end
   p.cards = {
-    makeCard(p.detail, 12, -82, "진행 시간"), makeCard(p.detail, 171, -82, "획득 경험치"),
+    makeCard(p.detail, 12, CARD_FIRST_Y, "진행 시간"), makeCard(p.detail, 171, CARD_FIRST_Y, "획득 경험치"),
     makeCard(p.detail, 12, CARD_SECOND_Y, "획득 골드"), makeCard(p.detail, 171, CARD_SECOND_Y, "시간당 경험치"),
   }
-  p.progressBg = rect(p.detail, "line", 1)
-  p.progressBg:SetPoint("TOPLEFT", 12, PROGRESS_Y); p.progressBg:SetSize(WIDTH - 24, 5)
-  p.progress = rect(p.detail, "blue", 1)
-  p.progress:SetPoint("TOPLEFT", p.progressBg, "TOPLEFT")
-  p.progress:SetHeight(5)
   p.bossHeader = text(p.detail, 13, "txt")
   p.bossHeader:SetPoint("TOPLEFT", 12, BOSS_TITLE_Y)
   p.source = text(p.detail, 11, "muted")
@@ -157,10 +214,10 @@ local function build()
   p.mini.experience:SetPoint("TOPRIGHT", -13, -61); p.mini.experience:SetJustifyH("RIGHT")
   p.mini.gold = text(p.mini, 11, "muted")
   p.mini.gold:SetPoint("TOPRIGHT", -13, -82); p.mini.gold:SetJustifyH("RIGHT")
-  p.mini.bg = rect(p.mini, "line", 1)
-  p.mini.bg:SetPoint("BOTTOMLEFT", 12, 11); p.mini.bg:SetSize(WIDTH - 24, 5)
-  p.mini.progress = rect(p.mini, "blue", 1)
-  p.mini.progress:SetPoint("TOPLEFT", p.mini.bg, "TOPLEFT"); p.mini.progress:SetHeight(5)
+  p.mini.seg = makeSegBar(p.mini, WIDTH - 24, 6)
+  p.mini.seg:SetPoint("BOTTOMLEFT", 12, 11)
+  p.mini.pace = text(p.mini, 11, "muted")
+  p.mini.pace:SetPoint("BOTTOMLEFT", 12, 22); p.mini.pace:SetWidth(WIDTH - 24)
   p:SetScript("OnDragStart", function(self) if unlocked then self:StartMoving() end end)
   p:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
@@ -190,7 +247,9 @@ end
 function DR:DashboardRows(run, sample)
   if sample then
     local rows = {}
-    for i, b in ipairs(SAMPLE_LIST) do rows[i] = { name = b.name, done = i <= 2, next = i == 3 } end
+    for i, b in ipairs(SAMPLE_LIST) do
+      rows[i] = { name = b.name, done = i <= 2, next = i == 3, boss = b, kill = SAMPLE.bosses[i] }
+    end
     return rows, "미리보기", true
   end
   local list, source = self:BossList(run)
@@ -203,7 +262,7 @@ function DR:DashboardRows(run, sample)
     end
     local name = b.name or (hit and hit.name) or "?"
     if hit and b.npc then name = self:BossName(b.npc, b.en or hit.name) end
-    rows[#rows + 1] = { name = name, done = hit ~= nil, kill = hit }
+    rows[#rows + 1] = { name = name, done = hit ~= nil, kill = hit, boss = b }
   end
   for _, k in ipairs(run.bosses or {}) do
     if not used[k] then
@@ -223,6 +282,65 @@ function DR:DashboardRows(run, sample)
   return rows, source, knownRoute
 end
 
+-- 2.14.0: 페이스 정보 — 최고 판 · 보스별 차이 · 최근 처치 3 · 다음 보스 기준 시각
+function DR:PaceModel(run, rows, dur, sample)
+  local best, bestT
+  if sample then best, bestT = SAMPLE_BEST, 1140 else best, bestT = self:BestRun(run) end
+  local kills, nextRow, last = {}, nil, nil
+  for _, row in ipairs(rows) do
+    if row.done and row.kill then
+      row.split = self:BestSplit(best, row.boss, row.kill)
+      row.diff = (row.split and row.kill.t) and (row.kill.t - row.split) or nil
+      kills[#kills + 1] = row
+    elseif row.next then
+      nextRow = row
+      row.split = self:BestSplit(best, row.boss, nil)
+    end
+  end
+  table.sort(kills, function(a, b) return (a.kill.t or 0) < (b.kill.t or 0) end)
+  last = kills[#kills]
+  return { best = best, bestT = bestT, kills = kills, next = nextRow, last = last, dur = dur }
+end
+
+function DR:PaintPace(m)
+  local info
+  if not m.best then
+    info = "보스를 전부 잡은 판이 생기면 그 판과 보스별로 비교합니다"
+  else
+    local d, tint = diffText(m.last and m.last.diff)
+    info = "최고 " .. self.Clock(m.bestT) .. (d and (" · 지금 " .. d) or "")
+    ui.paceInfo:SetTextColor(color("muted"))
+  end
+  ui.paceInfo:SetText(info)
+  local lines = {}
+  for i = math.max(1, #m.kills - 2), #m.kills do lines[#lines + 1] = m.kills[i] end
+  for i = 1, PACE_LINES do
+    local l, row = ui.lines[i], lines[i]
+    if row then
+      l.time:SetText(self.Clock(row.kill.t)); l.time:SetTextColor(color("good"))
+      l.name:SetText(row.name .. " 처치"); l.name:SetTextColor(color("txt"))
+      local d, tint = diffText(row.diff)
+      l.diff:SetText(d or ""); if d then l.diff:SetTextColor(color(tint)) end
+    elseif i == #lines + 1 and m.next then
+      local over = m.next.split and (m.dur - m.next.split) or nil
+      l.time:SetText("--:--"); l.time:SetTextColor(color("accent"))
+      l.name:SetText("다음 " .. m.next.name); l.name:SetTextColor(color("accent"))
+      if over and over > 0 then
+        l.diff:SetText("+" .. self.Clock(over)); l.diff:SetTextColor(color("bad"))   -- 최고 판은 벌써 잡은 시각
+      elseif m.next.split then
+        l.diff:SetText("최고 " .. self.Clock(m.next.split)); l.diff:SetTextColor(color("subtle"))
+      else
+        l.diff:SetText("")
+      end
+    elseif i == 1 and #lines == 0 then
+      l.time:SetText(""); l.diff:SetText("")
+      l.name:SetText("보스를 잡으면 처치 시각이 여기에 쌓입니다"); l.name:SetTextColor(color("subtle"))
+    else
+      l.time:SetText(""); l.name:SetText(""); l.diff:SetText("")
+    end
+  end
+end
+
 function DR:PaintPanel()
   if not ui or not ui:IsShown() then return end
   local db = self:GetDB()
@@ -237,7 +355,6 @@ function DR:PaintPanel()
   local rows, src = self:DashboardRows(run, sample)
   local total, done = #rows, 0
   for _, row in ipairs(rows) do if row.done then done = done + 1 end end
-  local frac = total > 0 and (done / total) or 0
   ui.title:SetText(run.name or "던전 기록")
   local mini = db.mode == "mini"
   -- 상세 화면은 보스 진행 제목에 이미 k/N이 나오므로 중복 수치 제거. 미니 모드에서는 남김.
@@ -258,7 +375,12 @@ function DR:PaintPanel()
     ui.mini.clock:SetText(self.Clock(dur))
     ui.mini.experience:SetText("XP " .. short(run.xp))
     ui.mini.gold:SetText("+ " .. self.Money(run.gold))
-    ui.mini.progress:SetWidth(math.max(.01, (WIDTH - 24) * frac))
+    ui.mini.seg:Paint(rows)
+    local m = self:PaceModel(run, rows, dur, sample)
+    local d, tint = diffText(m.last and m.last.diff)
+    local nx = m.next and ("다음 " .. m.next.name) or (done > 0 and done == total and "전부 처치" or "")
+    ui.mini.pace:SetText((d and ("최고보다 " .. d .. "   ") or "") .. nx)
+    ui.mini.pace:SetTextColor(color(d and tint or "muted"))
     return
   end
   local c = ui.cards
@@ -266,7 +388,8 @@ function DR:PaintPanel()
   c[2].value:SetText(short(run.xp) .. " XP")
   c[3].value:SetText("+ " .. self.Money(run.gold))
   c[4].value:SetText(dur > 60 and (short((run.xp or 0) / dur * 3600) .. " XP") or "-")
-  ui.progress:SetWidth(math.max(.01, (WIDTH - 24) * frac))
+  ui.seg:Paint(rows)
+  self:PaintPace(self:PaceModel(run, rows, dur, sample))
   ui.bossHeader:SetText(string.format("보스 진행 현황   %d/%d", done, total))
   ui.source:SetText(({ data = "", ej = "모험 안내서", lfg = "파티 찾기", learned = "지난 판 학습", ["wing?"] = "날개 확인 중" })[src] or src or "")
   local pages = math.max(1, math.ceil(total / PAGE_SIZE))
