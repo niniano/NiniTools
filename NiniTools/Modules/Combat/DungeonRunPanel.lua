@@ -308,7 +308,8 @@ function DR:PaintPace(m)
     info = "보스를 전부 잡은 판이 생기면 그 판과 보스별로 비교합니다"
   else
     local d, tint = diffText(m.last and m.last.diff)
-    info = "최고 " .. self.Clock(m.bestT) .. (d and (" · 지금 " .. d) or "")
+    -- 「현재 페이스」 = 가장 최근에 잡은 보스를 최고 판보다 몇 초 빨리 / 늦게 잡았나 (던전 전체 시간 차이가 아님)
+    info = "최고 " .. self.Clock(m.bestT) .. (d and (" · 현재 페이스 " .. d) or "")
     ui.paceInfo:SetTextColor(color("muted"))
   end
   ui.paceInfo:SetText(info)
@@ -379,7 +380,7 @@ function DR:PaintPanel()
     local m = self:PaceModel(run, rows, dur, sample)
     local d, tint = diffText(m.last and m.last.diff)
     local nx = m.next and ("다음 " .. m.next.name) or (done > 0 and done == total and "전부 처치" or "")
-    ui.mini.pace:SetText((d and ("최고보다 " .. d .. "   ") or "") .. nx)
+    ui.mini.pace:SetText((d and ("현재 페이스 " .. d .. "   ") or "") .. nx)
     ui.mini.pace:SetTextColor(color(d and tint or "muted"))
     return
   end

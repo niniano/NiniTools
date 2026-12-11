@@ -92,8 +92,15 @@ function DR:BestRun(run)
   local runs = self:GetDB().runs or {}
   if bestCache.run == run and bestCache.n == #runs and bestCache.wing == run.wing then return bestCache.best, bestCache.t end
   local best, bestT
+  -- 날개가 있는 던전: 지금 판 날개를 아직 모르면 비교 안 함 · 날개 모르는 지난 기록은 비교에서 뺌 (날개 섞임 방지)
+  local def = NT.DungeonBossData and NT.DungeonBossData[run.instanceID]
+  local multiWing = def and def.wings and true or false
+  if multiWing and not run.wing then
+    bestCache.run, bestCache.n, bestCache.wing, bestCache.best, bestCache.t = run, #runs, run.wing, nil, nil
+    return nil
+  end
   for _, r in ipairs(runs) do
-    if r ~= run and sameDungeon(r, run) and fullClear(r) then
+    if r ~= run and sameDungeon(r, run) and (not multiWing or r.wing) and fullClear(r) then
       local e = self:Elapsed(r)
       if e > 0 and (not bestT or e < bestT) then best, bestT = r, e end
     end

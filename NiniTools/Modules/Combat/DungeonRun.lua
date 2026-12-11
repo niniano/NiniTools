@@ -112,7 +112,12 @@ function DR:Begin(name, instanceID, difficultyName, lfgID)
 end
 
 -- 지금 있는 곳을 보고 판을 시작 · 이어 가기 · 잠시 나감으로 바꾼다.
-function DR:CheckZone()
+-- loading = 로딩 화면을 지난 입장 (PLAYER_ENTERING_WORLD) · 2.14.0: 그때 시각 · 누적값을 적어 둠 (날개가 바뀌면 여기서 나눔)
+local function markEntry(run)
+  run.entryAt = now()
+  run.entryGold, run.entrySpent, run.entryXP, run.entryDeaths = run.gold or 0, run.spent or 0, run.xp or 0, run.deaths or 0
+end
+function DR:CheckZone(loading)
   if not self:IsEnabled() or type(GetInstanceInfo) ~= "function" then return end
   local db = self:GetDB()
   local run = db.current
@@ -122,6 +127,7 @@ function DR:CheckZone()
     if run and run.instanceID == instanceID then
       if run.left then run.outside = (run.outside or 0) + math.max(0, now() - run.left); run.left = nil; snapshotPlayer() end
       if lfgID and lfgID ~= 0 then run.lfg = lfgID end
+      if loading then markEntry(run) end
     else
       self:Begin(name, instanceID, difficultyName, lfgID)
     end
@@ -393,10 +399,56 @@ function DR:PickWing(run, def)
   return nil
 end
 
+-- 2.14.0: 날개가 바뀜 (붉은십자군 수도원처럼 날개마다 전투 번호가 같아 15분 안에 다른 날개로 들어가면 같은 판으로 이어지던 것)
+-- 마지막 입장 시각에서 판을 나눔: 그 전 = 지난 날개 판 (끝난 기록) · 그 뒤 처치 · 골드 · 경험치 · 죽음 = 새 날개 판
+function DR:SplitWing(run, wingKey)
+  local db = self:GetDB()
+  if db.current ~= run then return run end
+  local at = run.entryAt or now()
+  local offset = math.max(0, at - (run.start or at))
+  local nr = {
+    name = run.name, instanceID = run.instanceID, diff = run.diff, lfg = run.lfg, level = run.level,
+    start = at, date = date("%m/%d %H:%M"), wing = wingKey, outside = 0,
+    gold = math.max(0, (run.gold or 0) - (run.entryGold or run.gold or 0)),
+    spent = math.max(0, (run.spent or 0) - (run.entrySpent or run.spent or 0)),
+    xp = math.max(0, (run.xp or 0) - (run.entryXP or run.xp or 0)),
+    deaths = math.max(0, (run.deaths or 0) - (run.entryDeaths or run.deaths or 0)),
+    bosses = {},
+  }
+  local keep = {}
+  for _, k in ipairs(run.bosses or {}) do
+    if (k.t or 0) >= offset then k.t = (k.t or 0) - offset; nr.bosses[#nr.bosses + 1] = k else keep[#keep + 1] = k end
+  end
+  run.bosses = keep
+  run.gold, run.spent, run.xp, run.deaths = run.entryGold or run.gold, run.entrySpent or run.spent, run.entryXP or run.xp, run.entryDeaths or run.deaths
+  run.ended, run.left, run.reason = at, nil, "wing"
+  run.entryAt, run.entryGold, run.entrySpent, run.entryXP, run.entryDeaths = nil, nil, nil, nil, nil
+  if (run.ended - (run.start or run.ended)) >= MIN_KEEP_SEC or #run.bosses > 0 then
+    table.insert(db.runs, run)
+    while #db.runs > KEEP do table.remove(db.runs, 1) end
+  end
+  markEntry(nr); nr.entryAt = at
+  db.current = nr
+  return nr
+end
+
 -- 이번 판에서 이 NPC 를 봤으면 날개를 정함 (+ 지금 지도 번호에 날개를 배워 둠)
+-- 2.14.0: 이미 정한 날개와 다른 날개 보스를 보면 판을 나눔 (SplitWing)
 function DR:BindWing(run, npc)
   local def = NT.DungeonBossData and run and NT.DungeonBossData[run.instanceID]
-  if not def or not def.wings or run.wing then return end
+  if not def or not def.wings then return end
+  if run.wing then
+    for _, w in ipairs(def.wings) do
+      for _, id in ipairs(w[4]) do
+        if id == npc and w[1] ~= run.wing then
+          self:SplitWing(run, w[1])
+          if self.PaintHistory then self:PaintHistory() end
+          return
+        end
+      end
+    end
+    return
+  end
   for _, w in ipairs(def.wings) do
     for _, id in ipairs(w[4]) do
       if id == npc then
@@ -457,15 +509,36 @@ function DR:Matches(b, k)
 end
 
 -- 표에 없는데 지난 판에 잡은 보스 (포에버에서 새로 생긴 보스 등) 를 뒤에 붙임
+-- 2.14.0: 보스 표의 다른 날개 보스인지 (날개 있는 던전에서 다른 날개 보스를 「표에 없는 보스」 로 붙이지 않게)
+function DR:InDataTable(instanceID, k)
+  local def = NT.DungeonBossData and NT.DungeonBossData[instanceID]
+  if not def or not k then return false end
+  local db = self:GetDB()
+  local learnedNpc = k.id and db.encNpc and db.encNpc[k.id] or nil
+  for _, e in ipairs(def.bosses) do
+    if (k.id and e[4] ~= 0 and k.id == e[4]) or (learnedNpc and learnedNpc == e[1]) or (k.name and k.name == e[2]) then return true end
+    if k.npcs then
+      for _, x in ipairs(k.npcs) do
+        if x == e[1] then return true end
+        for i = 5, #e do if x == e[i] then return true end end
+      end
+    end
+  end
+  return false
+end
+
 function DR:AddLearnedExtras(run, list)
   local learned = self:LearnedBosses(run.instanceID, run.name)
   if not learned then return list end
+  local def = NT.DungeonBossData and NT.DungeonBossData[run.instanceID]
   local prev   -- 배운 순서에서 바로 앞 보스가 표의 몇 번째 줄인지
   for _, k in ipairs(learned) do
     local at
     for i, b in ipairs(list) do if self:Matches(b, k) then at = i; break end end
     if at then
       prev = at
+    elseif def and def.wings and self:InDataTable(run.instanceID, k) then
+      -- 다른 날개 보스: 이 날개 목록에는 안 붙임
     else
       local pos = prev and prev + 1 or 1
       table.insert(list, pos, { name = k.name, id = k.id, npcs = k.npcs })
@@ -582,6 +655,7 @@ function DR:SeeUnit(unit)
     local nm = plain(UnitName(unit))
     if type(nm) == "string" and nm ~= "" and nm ~= UNKNOWNOBJECT then self:GetDB().npcNames[npc] = nm end
     self:BindWing(run, npc)
+    run = self:Current() or run   -- 2.14.0: 날개가 바뀌어 판이 나뉘었으면 새 판
     local dead = plain(UnitIsDead and UnitIsDead(unit))
     if dead == true then
       local list = self:BossList(run)
@@ -685,7 +759,7 @@ proxy:SetScript("OnEvent", function(_, event, ...)
   if not DR:IsEnabled() then return end
   if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
     if event == "PLAYER_ENTERING_WORLD" then snapshotPlayer() end
-    DR:CheckZone()
+    DR:CheckZone(event == "PLAYER_ENTERING_WORLD")
   elseif event == "PLAYER_MONEY" then
     DR:OnMoney()
   elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then

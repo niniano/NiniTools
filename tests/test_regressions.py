@@ -588,7 +588,7 @@ best=D.eval('select(2, NT.DungeonRun:BestRun(NT.DungeonRun:Current()))')
 check('2.14 최고 판 = 보스 전부 잡은 판 중 가장 빠른 판 (23:20 · 3마리 판 제외)', best==1400)
 P='NiniToolsDungeonRunPanel'
 info=D.eval(P+'.paceInfo._text')
-check('2.14 기준 줄: 최고 23:20 · 지금 -0:10', info=='최고 23:20 · 지금 -0:10')
+check('2.14 기준 줄: 최고 23:20 · 현재 페이스 -0:10', info=='최고 23:20 · 현재 페이스 -0:10')
 lines=[(D.eval(P+'.lines[%d].time._text'%i),D.eval(P+'.lines[%d].name._text'%i),D.eval(P+'.lines[%d].diff._text'%i)) for i in range(1,5)]
 check('2.14 처치 줄: 시각 · 보스별 차이 (-0:10 · +0:20 · -0:10)', [l[0] for l in lines[:3]]==['2:50','6:20','9:10'] and [l[2] for l in lines[:3]]==['-0:10','+0:20','-0:10'])
 check('2.14 다음 보스 줄: 최고 판은 이미 잡은 시각이면 +늦은 시간 (13:20 - 12:20 = +1:00)', lines[3][0]=='--:--' and lines[3][1].startswith('다음 ') and lines[3][2]=='+1:00')
@@ -597,11 +597,66 @@ check('2.14 다음 보스 줄: 아직이면 최고 판 그 보스 시각', D.eva
 check('2.14 보스 칸 막대 8칸', all(D.eval(P+'.seg.segs[%d]._shown'%i) for i in range(1,9)))
 D.execute('NT.DungeonRun:SetMode("mini")')
 mini=D.eval(P+'.mini.pace._text') or ''
-check('2.14 미니: 최고보다 차이 + 다음 보스', mini.startswith('최고보다 -0:10') and '다음 ' in mini)
+check('2.14 미니: 현재 페이스 + 다음 보스', mini.startswith('현재 페이스 -0:10') and '다음 ' in mini)
 check('2.14 미니도 보스 칸 막대', all(D.eval(P+'.mini.seg.segs[%d]._shown'%i) for i in range(1,9)))
 D.execute('NT.DungeonRun:SetMode("full")')
 src_panel=rd('Modules/Combat/DungeonRunPanel.lua')
 check('2.14 2×2 칸은 그대로 (진행 시간 · 획득 경험치 · 획득 골드 · 시간당 경험치)', all(x in src_panel for x in ['"진행 시간"','"획득 경험치"','"획득 골드"','"시간당 경험치"']))
+
+# ---------- 2.14.0: 날개 있는 던전 (붉은십자군 수도원) — 11/28 실제 로그 순서 그대로 ----------
+# 10:00:41 입장 도서관 · 록시 +7:00 · 도안 +19:38 · 10:22:46 나감 · 10:22:55 무기고 입장 · 헤로드 +17:00
+# 10:42:09 대성당 (나가지 않고 로딩) · 페어뱅크스 +20:34 · 화이트메인 +27:51
+D=dash_runtime()
+D.execute('''
+INST="party"
+GetInstanceInfo=function() return "붉은십자군 수도원",INST,1,"일반",5,0,false,189,5,0 end
+local DR=NT.DungeonRun
+T0=600000
+function at(s) NOW=T0+s end
+at(0); DR:CheckZone(true)
+DR:BindWing(DR:Current(),3974)
+at(420); DR:OnBoss(446,"사냥개조련사 록시",1,{3974})
+at(1178); DR:OnBoss(447,"신비술사 도안",1,{6487})
+DR:Current().gold=1000; DR:Current().xp=5000
+at(1325); INST="none"; DR:CheckZone(false)
+at(1334); INST="party"; DR:CheckZone(true)
+at(1400); DR:Current().gold=1300; DR:Current().xp=7000
+DR:BindWing(DR:Current(),3975)
+at(1334+1020); DR:OnBoss(448,"헤로드",1,{3975})
+at(2488); DR:CheckZone(true)
+DR:BindWing(DR:Current(),4542)
+at(2488+1234); DR:OnBoss(449,"종교재판관 페어뱅크스",1,{4542})
+at(2488+1671); DR:OnBoss(450,"종교재판관 화이트메인",1,{3977})
+''')
+runs=D.eval('NiniToolsDB.modules.dungeonRun and NiniToolsDB.modules.dungeonRun.runs or NT.DungeonRun:GetDB().runs')
+D.execute('R=NT.DungeonRun:GetDB().runs; C=NT.DungeonRun:Current()')
+lib=('R[1].wing','#R[1].bosses','NT.DungeonRun:Elapsed(R[1])','R[1].gold','R[1].xp')
+check('2.14 날개: 도서관 판 = 록시 · 도안만, 22:14 에서 끝 (무기고 입장 시각)',
+      D.eval('R[1].wing')=='library' and D.eval('#R[1].bosses')==2 and D.eval('NT.DungeonRun:Elapsed(R[1])')==1334)
+check('2.14 날개: 도서관 판 골드 · 경험치는 입장 전까지만', D.eval('R[1].gold')==1000 and D.eval('R[1].xp')==5000)
+check('2.14 날개: 무기고 판 = 헤로드 +17:00 · 무기고 안에서 번 골드 · 경험치',
+      D.eval('R[2].wing')=='armory' and D.eval('#R[2].bosses')==1 and D.eval('R[2].bosses[1].t')==1020
+      and D.eval('R[2].gold')==300 and D.eval('R[2].xp')==2000 and D.eval('NT.DungeonRun:Elapsed(R[2])')==1154)
+check('2.14 날개: 대성당 판 = 페어뱅크스 +20:34 · 화이트메인 +27:51 (지금 판)',
+      D.eval('C.wing')=='cathedral' and D.eval('C.bosses[1].t')==1234 and D.eval('C.bosses[2].t')==1671)
+# 대성당을 한 번 더: 지난 대성당 판(27:51 끝)이 최고 판이 되고 비교됨
+D.execute('''
+local DR=NT.DungeonRun
+at(2488+1800); DR:Finish("new")
+T0=700000; at(0); DR:CheckZone(true); DR:BindWing(DR:Current(),4542)
+at(1160); DR:OnBoss(449,"종교재판관 페어뱅크스",1,{4542})
+at(1200)
+B, BT = DR:BestRun(DR:Current())
+''')
+check('2.14 날개: 다음 대성당 판은 대성당 기록끼리 비교 (최고 30:00)', D.eval('BT')==1800 and D.eval('B.wing')=='cathedral')
+D.execute('NT.DungeonRun:RefreshPanel()')
+check('2.14 날개: 페어뱅크스 -1:14 (19:20 vs 20:34)', D.eval('NiniToolsDungeonRunPanel.paceInfo._text')=='최고 30:00 · 현재 페이스 -1:14')
+D.execute('''
+local DR=NT.DungeonRun
+DR:Finish("new"); T0=800000; at(0); DR:CheckZone(true)
+B2 = DR:BestRun(DR:Current())
+''')
+check('2.14 날개: 날개 모르는 판은 비교 안 함', D.eval('B2')==None)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
