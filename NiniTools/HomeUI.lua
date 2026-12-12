@@ -248,7 +248,7 @@ function UI:BuildHome()
       local fs = rows[i]
       if not fs then
         fs = self:Font(section, 9, "", C.text)
-        fs:SetPoint("TOPLEFT", 14, -50 - (i - 1) * LINE_H); fs:SetPoint("RIGHT", -14, 0)
+        fs:SetPoint("TOPLEFT", 14, -56 - (i - 1) * LINE_H)   -- 설명 줄과 6px 띄움; fs:SetPoint("RIGHT", -14, 0)
         fs:SetJustifyH("LEFT")
         if fs.SetWordWrap then fs:SetWordWrap(false) end
         if fs.SetMaxLines then fs:SetMaxLines(1) end
@@ -257,7 +257,7 @@ function UI:BuildHome()
       fs:SetText(text); fs:Show()
     end
     for i = #lines + 1, #rows do rows[i]:SetText(""); rows[i]:Hide() end
-    return 50 + #lines * LINE_H + 10   -- 제목·설명 50 + 줄 + 아래 여백 10
+    return 56 + #lines * LINE_H + 8   -- 제목·설명 56 + 줄 + 아래 여백 8
   end
   y = y - 102 - 10
   p.contentHeight = -y + 8
