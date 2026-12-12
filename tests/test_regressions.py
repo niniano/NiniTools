@@ -721,10 +721,19 @@ for name in ['BuildKick','BuildMedia','BuildQOL']:
     for i in ids:
         if i not in mapped: ok_map=False; missing.append(name+':'+i)
 check('2.15 세부 메뉴: 화면 · 차단 · 사운드 페이지의 모든 칸이 세부 메뉴에 들어 있음 (빠지면 안 보임) '+(' '.join(missing)), ok_map)
-check('2.15 창 기본 1020×680 · 최소 폭 960 · 기본 크기 복원도 기본값', 'UI.MIN_WIDTH = 960' in ui and 'UI.DEFAULT_WIDTH = 1020' in ui and 'UI.DEFAULT_HEIGHT = 680' in ui
+check('2.15 창 기본 1020×700 (2.14.0 과 같음) · 최소 폭 960 · 기본 크기 복원도 기본값', 'UI.MIN_WIDTH = 960' in ui and 'UI.DEFAULT_WIDTH = 1020' in ui and 'UI.DEFAULT_HEIGHT = 700' in ui
       and 'UI.frame:SetSize(UI.DEFAULT_WIDTH,UI.DEFAULT_HEIGHT)' in ui and 'f:SetResizeBounds(self.MIN_WIDTH,480,1600,1100)' in ui)
-check('2.15 시험판 1220 폭은 한 번만 1020 으로 (직접 바꾼 폭은 그대로)', 'if tonumber(db.windowWidth)==1220 then' in ui and 'db.compactLayoutVersion=1' in ui)
-check('2.15 세부 메뉴 쪽 최소 본문 폭 = 최소 창 폭 - 사이드바 - 스크롤바', 'UI.MIN_GROUP_BODY_WIDTH = 752' in ui and 'UI.SIDEBAR_OFFSET = 176' in ui)
+check('2.15 시험판에서 넓어진 창(1100 초과)은 한 번만 1020×700 으로', "if (tonumber(db.windowWidth) or 0)>1100 then" in ui and 'db.compactLayoutVersion=2' in ui)
+check('2.15 세부 메뉴 136 · 최소 본문 폭 = 최소 창 폭 - 148 - 32', 'UI.SIDEBAR_WIDTH = 136' in ui and 'UI.MIN_GROUP_BODY_WIDTH = 780' in ui and 'UI.SIDEBAR_OFFSET = 148' in ui)
+check('2.15 페이지 제목 · 설명 줄 숨김 · 페이지는 -8 부터', 'self.pageTitle:Hide(); self.pageHint:Hide(); headerLine:Hide()' in ui and 'host:SetPoint("TOPLEFT",0,-8)' in ui)
+check('2.15 상태 칸 색 통일 (강조색 · 문제만 빨강)', 'local color=(tone=="bad") and C.bad or C.accent' in ui)
+_q=builder('BuildQOL')
+_btn=['p.drunNew:SetPoint("TOPLEFT",22,-88)']+['%s:SetPoint("LEFT",%s,"RIGHT",5,0)'%(a,b) for a,b in [('p.drunMove','p.drunNew'),('p.drunReset','p.drunMove'),('p.drunClear','p.drunReset'),('p.drunView','p.drunClear'),('p.drunHistory','p.drunView'),('p.drunScale','p.drunHistory'),('p.drunOpacity','p.drunScale')]]
+_w=sum(int(x) for x in _re.findall(r'p\.drun(?:New|Move|Reset|Clear|View|History|Scale|Opacity)=self:Button\(drun\.body,"[^"]+",(\d+),26',_q))
+check('2.15 던전 기록 버튼 8개 한 줄 · 최소 창에서도 들어감 (%dpx)'%(_w+7*5), all(b in _q for b in _btn) and _w+7*5+22 <= 780-32-22)
+check('2.15 포에버 주시 징표: 8개 나열 (ChoiceRow)', 'p.fmacMarker=self:ChoiceRow(fmac.body,"주시 징표",-50,fmItems,' in _q)
+_t=builder('BuildTools')
+check('2.15 포에버 유지관리: 자가진단 같은 줄', 'if NT.FOREVER then chk:SetPoint("LEFT",back,"RIGHT",10,0)' in _t and 'NT.FOREVER and 104 or 146' in _t)
 import glob as _glob
 radii=set(_re.findall(r':Backdrop\([^\n]*?,(\d+)\)',ui+rd('HomeUI.lua')+rd('CommandsUI.lua')+rd('Modules/Calendar/CalendarUI.lua')))|{'6'}
 check('2.15 라운드: 쓰는 반지름마다 모서리 텍스처 있음 '+','.join(sorted(radii)), all(os.path.isfile(os.path.join(ROOT,'Media/UI/CornerBorder%s.tga'%r)) for r in radii) and os.path.isfile(os.path.join(ROOT,'Media/UI/CornerFill.tga')))

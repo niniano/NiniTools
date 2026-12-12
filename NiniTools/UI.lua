@@ -9,11 +9,11 @@ UI.navButtons = {}
 -- 2.15.0: 좁은 설정창 · 세부 메뉴에 맞춰 내용 폭도 줄인다.
 UI.MIN_WIDTH = 960
 UI.DEFAULT_WIDTH = 1020
-UI.DEFAULT_HEIGHT = 680
-UI.SIDEBAR_WIDTH = 160
-UI.SIDEBAR_OFFSET = 176
+UI.DEFAULT_HEIGHT = 700   -- 2.15.0: 사용자 「예전 사이즈가 좋음」 → 2.14.0 과 같은 1020×700
+UI.SIDEBAR_WIDTH = 136   -- 2.15.0: 세부 메뉴 칸이 너무 넓다는 의견 → 160 → 136
+UI.SIDEBAR_OFFSET = 148
 UI.MIN_BODY_WIDTH = 928
-UI.MIN_GROUP_BODY_WIDTH = 752
+UI.MIN_GROUP_BODY_WIDTH = 780   -- 최소 창 960 - 148 - 32
 -- 2.3.0: five primary tabs only.  Maintenance lives behind the title-bar gear.
 UI.pageOrder = {"HOME","GOLD","KICK","NSRT","QOL","MEDIA","CAL","CMD"}
 -- 2.8.0: 포에버에는 차단 · NSRT · 달력 모듈이 없다.
@@ -1286,8 +1286,8 @@ function UI:AccordionSection(page,id,title,subtitle,bodyHeight,defaultOpen)
     else
       self.state:SetPoint("RIGHT",-46,0)
     end
-    local color=C.muted
-    if tone=="good" then color=C.good elseif tone=="warn" then color=C.warn elseif tone=="bad" then color=C.bad elseif tone=="accent" then color=C.accent end
+    -- 2.15.0: 상태 칸 색 통일 (사용자 「색통일」) — 전부 강조색 · 문제(bad)만 빨강
+    local color=(tone=="bad") and C.bad or C.accent
     self.stateLabel:SetTextColor(color[1],color[2],color[3],1)
     self.state:SetBackdropBorderColor(color[1],color[2],color[3],0.55)
   end
@@ -1328,13 +1328,14 @@ function UI:Card(parent, title, value, hint, x, y, w, h)
   return f
 end
 
+-- 2.15.0: 시험판(최소 폭 1220)에서 넓어진 창을 한 번 예전 크기(1020×700)로. 저장값이 소수점(1220.4 등)이어도 잡히게 1100 초과로 봄.
 function UI:MigrateCompactWindow(db)
-  if db.compactLayoutVersion==1 then return end
-  if tonumber(db.windowWidth)==1220 then
+  if (tonumber(db.compactLayoutVersion) or 0)>=2 then return end
+  if (tonumber(db.windowWidth) or 0)>1100 then
     db.windowWidth=self.DEFAULT_WIDTH
-    if tonumber(db.windowHeight)==700 then db.windowHeight=self.DEFAULT_HEIGHT end
+    db.windowHeight=self.DEFAULT_HEIGHT
   end
-  db.compactLayoutVersion=1
+  db.compactLayoutVersion=2
 end
 function UI:BuildFrame()
   if self.frame then return self.frame end
@@ -1473,6 +1474,7 @@ function UI:BuildFrame()
   content:SetPoint("BOTTOMRIGHT",0,30)
   self.content=content
 
+  -- 2.15.0: 페이지 위 제목 · 설명 줄은 지움 (위쪽 대분류 · 왼쪽 세부 메뉴로 충분) — 글자 객체는 남겨 두되 숨김
   self.pageTitle=self:Font(content,16,"",C.text)
   self.pageTitle:SetPoint("TOPLEFT",18,-8)
   self.pageHint=self:Font(content,9,"",C.muted)
@@ -1483,6 +1485,7 @@ function UI:BuildFrame()
   headerLine:SetPoint("TOPLEFT",16,-47)
   headerLine:SetPoint("TOPRIGHT",-16,-47)
   headerLine:SetHeight(1)
+  self.pageTitle:Hide(); self.pageHint:Hide(); headerLine:Hide()
 
   self:BuildPages()
   local footer=self:Font(f,9,"우측 아래 드래그: 창 크기 · 마우스 휠: 스크롤",C.muted)
@@ -1737,7 +1740,7 @@ end
 
 function UI:NewPage(id)
   local host=CreateFrame("Frame",nil,self.content)
-  host:SetPoint("TOPLEFT",0,-50); host:SetPoint("BOTTOMRIGHT",0,0)
+  host:SetPoint("TOPLEFT",0,-8); host:SetPoint("BOTTOMRIGHT",0,0)   -- 2.15.0: 제목 줄 없앰 (-50 → -8)
   local view=CreateFrame("ScrollFrame",nil,host)
   view:SetPoint("TOPLEFT",0,0)
   view:SetPoint("BOTTOMRIGHT",-32,0)
@@ -2719,7 +2722,7 @@ function UI:BuildKick()
   end); p.ouchResetButton:SetPoint("LEFT",p.ouchMoveButton,"RIGHT",8,0)
   p.ouchSection=ouch
 
-  self:AccordionGroups(p,{{"interrupt","차단 & 브리핑"},{"alerts","중요몹 & 생존기"},{"combat","전투 표시"}},"KICK",{
+  self:AccordionGroups(p,{{"interrupt","차단·브리핑"},{"alerts","중요몹·생존기"},{"combat","전투 표시"}},"KICK",{
     assign="interrupt",automation="interrupt",important="alerts",defensive="alerts",combat="combat",ouch="combat",
   })
 
@@ -3443,7 +3446,7 @@ function UI:BuildMedia()
   local naviReset=self:Button(navi.body,"위치 초기화",112,28,function() NT:ResetNaviChatPosition(); UI:RefreshVisiblePage() end); naviReset:SetPoint("LEFT",naviTest,"RIGHT",8,0)
   local naviNote=self:Font(navi.body,8,"일반 채팅은 휴식/비전투에서 간헐 표시 · 이름/별명 호출은 항상 강조",C.muted); naviNote:SetPoint("TOPLEFT",382,-242-ND); naviNote:SetPoint("RIGHT",-18,0); naviNote:SetJustifyH("LEFT"); naviNote:SetWordWrap(true)
 
-  self:AccordionGroups(p,{{"sound","경고음 & 효과음"},{"callme","이름 호출"},{"navi","Navi 커서 & 채팅"}},"MEDIA",{
+  self:AccordionGroups(p,{{"sound","경고·효과음"},{"callme","이름 호출"},{"navi","Navi"}},"MEDIA",{
     gtfo="sound",effects="sound",callme="callme",navi="navi",
   })
 
@@ -3681,9 +3684,12 @@ function UI:BuildQOL()
   fmac.forceHidden=not FMM
   if FMM then
     p.fmacRow=self:Toggle(fmac.body,"매크로 자동 생성 · 갱신","enabled",function() return FMM:GetDB() end,function(v) FMM:SetEnabled(v); UI:RefreshVisiblePage() end,-12)
-    p.fmacMarker=self:AdjustRow(fmac.body,"주시 징표",-50,function()
-      local m=FMM:GetDB().marker; return string.format("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_%d:14|t %s",m,FMM.MARKER_NAMES[m] or m)
-    end,function(dir) local db=FMM:GetDB(); FMM:SetMarker(((db.marker-1+(dir>=0 and 1 or -1))%8)+1); UI:RefreshVisiblePage() end)
+    -- 2.15.0: −/+ 대신 징표 8개를 나열 (본섭 「담당 징표」 와 같은 줄)
+    local fmItems={}
+    for i=1,8 do fmItems[i]={text="",value=i,width=36,marker=i,tooltip=(FMM.MARKER_NAMES and FMM.MARKER_NAMES[i]) or tostring(i)} end
+    p.fmacMarker=self:ChoiceRow(fmac.body,"주시 징표",-50,fmItems,
+      function(v) return FMM:GetDB().marker==v end,
+      function(v) FMM:SetMarker(v) end)
     p.fmacMake=self:Button(fmac.body,"지금 만들기 / 갱신",150,26,function() FMM:Ensure(false,true); UI:RefreshVisiblePage() end)
     p.fmacMake:SetPoint("BOTTOMLEFT",22,12)
     p.fmacStatus=self:Font(fmac.body,8,"",C.muted)
@@ -3736,17 +3742,18 @@ function UI:BuildQOL()
 
   -- 2.8.12: 포에버 던전 기록 (판마다 시간 · 골드 · XP · 보스 스플릿)
   local DRM=NT.DungeonRun
-  local drun=self:AccordionSection(p,"drun","던전 기록","던전 대시보드 · 미니/상세 · 최근 기록 · 보스 진행",394,false)
+  local drun=self:AccordionSection(p,"drun","던전 기록","던전 대시보드 · 미니/상세 · 최근 기록 · 보스 진행",337,false)
   drun.forceHidden=not DRM
   if DRM then
     p.drunRow=self:Toggle(drun.body,"던전 기록 켜기","enabled",function() return DRM:GetDB() end,function(v) DRM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
     p.drunPanelRow=self:Toggle(drun.body,"던전 안에서 화면 패널 보이기","panel",function() return DRM:GetDB() end,function(v) DRM:SetPanel(v); UI:RefreshVisiblePage() end,-46)
-    p.drunNew=self:Button(drun.body,"새 판 시작",100,26,function() DRM:NewRun(); UI:RefreshVisiblePage() end)
+    -- 2.15.0: 버튼 8개 한 줄 (사용자 「한줄로」) · 폭을 글자에 맞춰 줄임
+    p.drunNew=self:Button(drun.body,"새 판 시작",74,26,function() DRM:NewRun(); UI:RefreshVisiblePage() end)
     p.drunNew:SetPoint("TOPLEFT",22,-88)
-    p.drunMove=self:Button(drun.body,"패널 위치 이동",120,26,function() DRM:SetUnlocked(not DRM:IsUnlocked()); UI:RefreshVisiblePage() end)
-    p.drunMove:SetPoint("LEFT",p.drunNew,"RIGHT",8,0)
-    p.drunReset=self:Button(drun.body,"위치 초기화",96,26,function() DRM:ResetPosition() end)
-    p.drunReset:SetPoint("LEFT",p.drunMove,"RIGHT",8,0)
+    p.drunMove=self:Button(drun.body,"패널 위치 이동",96,26,function() DRM:SetUnlocked(not DRM:IsUnlocked()); UI:RefreshVisiblePage() end)
+    p.drunMove:SetPoint("LEFT",p.drunNew,"RIGHT",5,0)
+    p.drunReset=self:Button(drun.body,"위치 초기화",80,26,function() DRM:ResetPosition() end)
+    p.drunReset:SetPoint("LEFT",p.drunMove,"RIGHT",5,0)
     local armed=false
     p.drunClear=self:Button(drun.body,"기록 지우기",96,26,function()
       if not armed then
@@ -3757,22 +3764,22 @@ function UI:BuildQOL()
       armed=false; p.drunClear.label:SetText("기록 지우기")
       DRM:ClearHistory(); UI:RefreshVisiblePage()
     end)
-    p.drunClear:SetPoint("LEFT",p.drunReset,"RIGHT",8,0)
+    p.drunClear:SetPoint("LEFT",p.drunReset,"RIGHT",5,0)
     -- 2.13.0: 대시보드 미니·상세 전환 / 최근 판 / 크기 / 배경 투명도
-    p.drunView=self:Button(drun.body,"미니 보기",100,26,function()
+    p.drunView=self:Button(drun.body,"미니 보기",72,26,function()
       local d=DRM:GetDB(); DRM:SetMode(d.mode=="mini" and "full" or "mini"); UI:RefreshVisiblePage()
     end)
-    p.drunView:SetPoint("TOPLEFT",22,-126)
-    p.drunHistory=self:Button(drun.body,"최근 기록",96,26,function() DRM:ToggleHistory() end)
-    p.drunHistory:SetPoint("LEFT",p.drunView,"RIGHT",8,0)
-    p.drunScale=self:Button(drun.body,"크기 변경",96,26,function() DRM:CycleScale(); UI:RefreshVisiblePage() end)
-    p.drunScale:SetPoint("LEFT",p.drunHistory,"RIGHT",8,0)
-    p.drunOpacity=self:Button(drun.body,"투명도 변경",105,26,function() DRM:CycleOpacity(); UI:RefreshVisiblePage() end)
-    p.drunOpacity:SetPoint("TOPLEFT",22,-164)
+    p.drunView:SetPoint("LEFT",p.drunClear,"RIGHT",5,0)
+    p.drunHistory=self:Button(drun.body,"최근 기록",72,26,function() DRM:ToggleHistory() end)
+    p.drunHistory:SetPoint("LEFT",p.drunView,"RIGHT",5,0)
+    p.drunScale=self:Button(drun.body,"크기 변경",72,26,function() DRM:CycleScale(); UI:RefreshVisiblePage() end)
+    p.drunScale:SetPoint("LEFT",p.drunHistory,"RIGHT",5,0)
+    p.drunOpacity=self:Button(drun.body,"투명도 변경",84,26,function() DRM:CycleOpacity(); UI:RefreshVisiblePage() end)
+    p.drunOpacity:SetPoint("LEFT",p.drunScale,"RIGHT",5,0)
     p.drunInfo=self:Font(drun.body,9,"",C.muted)
-    p.drunInfo:SetPoint("LEFT",p.drunOpacity,"RIGHT",12,0)
+    p.drunInfo:SetPoint("TOPLEFT",22,-124)
     p.drunText=self:Font(drun.body,9,"",C.text)
-    p.drunText:SetPoint("TOPLEFT",22,-203); p.drunText:SetPoint("RIGHT",-22,0)
+    p.drunText:SetPoint("TOPLEFT",22,-146); p.drunText:SetPoint("RIGHT",-22,0)
     p.drunText:SetJustifyH("LEFT"); p.drunText:SetJustifyV("TOP")
     if p.drunText.SetSpacing then p.drunText:SetSpacing(3) end
   end
@@ -3861,7 +3868,7 @@ function UI:BuildQOL()
 
   -- 2.8.12: 칸이 많아 길던 페이지를 세부 탭으로 나눔 (칸이 없는 탭은 숨김)
   self:AccordionGroups(p,{
-    {"screen","화면 표시"},{"combat","전투 & 던전"},{"party","파티 & 매크로"},{"nini","NiniTools 창"},
+    {"screen","화면 표시"},{"combat","전투·던전"},{"party","파티·매크로"},{"nini","NiniTools 창"},
   },"QOL",{
     graphics="screen",waypoint="screen",bubble="screen",uiscale="screen",
     ctimer="combat",drun="combat",
@@ -4001,7 +4008,7 @@ function UI:BuildTools()
   local addons=self:Section(p,"현재 환경","주요 연동 애드온 로드 상태",-98,172); leftCol(addons,-98)
   p.addonText=self:Font(addons,10,"",C.text); p.addonText:SetPoint("TOPLEFT",16,-58); p.addonText:SetPoint("RIGHT",-16,0); p.addonText:SetJustifyH("LEFT")
 
-  local actions=self:Section(p,"유지관리","자주 쓰는 공통 작업 · 명령어를 외우지 않아도 됩니다",-8,146); rightCol(actions,-8)
+  local actions=self:Section(p,"유지관리","자주 쓰는 공통 작업 · 명령어를 외우지 않아도 됩니다",-8,NT.FOREVER and 104 or 146); rightCol(actions,-8)
   local b1=self:Button(actions,"UI 다시 불러오기",130,32,function() ReloadUI() end); b1:SetPoint("TOPLEFT",16,-58)
   local back=self:Button(actions,"메인 설정으로",130,32,function() UI:ShowPage(NT:GetDB().lastPage or "HOME") end); back:SetPoint("LEFT",b1,"RIGHT",10,0)
   local exb=self:Button(actions,"EXBoss 프로필",130,32,function() if NT.ExbossS2 then NT.ExbossS2:OpenDialog() end end); exb:SetPoint("LEFT",back,"RIGHT",10,0)
@@ -4011,7 +4018,8 @@ function UI:BuildTools()
   local chk=self:Button(actions,"자가진단",130,32,function()
     if NT.Diagnostics and type(NT.Diagnostics.Run)=="function" then NT.Diagnostics:Run("") else NT:Print("자가진단 모듈을 찾지 못했습니다.") end
   end)
-  chk:SetPoint("TOPLEFT",b1,"BOTTOMLEFT",0,-10)
+  -- 2.15.0: 포에버는 EXBoss · /nui 버튼이 없어 자가진단을 같은 줄에 (사용자 「한줄로」)
+  if NT.FOREVER then chk:SetPoint("LEFT",back,"RIGHT",10,0) else chk:SetPoint("TOPLEFT",b1,"BOTTOMLEFT",0,-10) end
   -- 2.8.9: 명령어로만 되던 것 (/nk overlays · /nec test · /nk focusmacro migrate) → 버튼
   if not NT.FOREVER then
     local ov=self:Button(actions,"주문 경보 켜기",130,32,function() NT:CallSlash("NINIKICK","overlays") end)
@@ -4082,7 +4090,8 @@ function UI:BuildTools()
   end
 
   -- 2.8.9: 글꼴 — /nini font body · num · auto 대신 고르기 (SharedMedia 한글 글꼴만)
-  local fsec=self:Section(p,"글꼴","바꾸면 UI 다시 불러오기 후 적용 · 자동 = NaowhKR → EllesmereUI → 기본 순서",-162,108); rightCol(fsec,-162)
+  local fy=NT.FOREVER and -120 or -162
+  local fsec=self:Section(p,"글꼴","바꾸면 UI 다시 불러오기 후 적용 · 자동 = NaowhKR → EllesmereUI → 기본 순서",fy,108); rightCol(fsec,fy)
   local function fontItems()
     local items={{text="자동",value=false}}
     local lsm=LibStub and select(2,pcall(LibStub.GetLibrary,LibStub,"LibSharedMedia-3.0",true))
