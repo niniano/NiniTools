@@ -737,6 +737,8 @@ check('2.15 던전 기록 버튼 8개 (원래 이름) · 여백 14 · 간격 4 �
       and 'if x>0 and x+w>avail then x=0; extra=extra+31 end' in _q)
 check('2.15 던전 기록 칸 높이 = 최근 기록 글 길이에 맞춤', 'drun:SetBodyHeight(146+extra+(p.drunText:GetStringHeight() or 0)+18)' in _q
       and 'if self.drunLayoutSoon then self.drunLayoutSoon() end' in _q and 'C_Timer.After(0,function() p.drunLayout() end)' in _q and 'function f:SetBodyHeight(h)' in ui)
+check('2.15 기록 지우기 확인 문구가 바뀔 때마다 버튼 다시 배치', _q.count('p.drunClear.label:SetText(')==3 and _q.count('p.drunLayoutSoon() end end)')==1
+      and 'p.drunClear.label:SetText("한 번 더 누르기"); p.drunLayoutSoon()' in _q and 'p.drunClear.label:SetText("기록 지우기"); p.drunLayoutSoon()\n      DRM:ClearHistory()' in _q)
 check('2.15 GTFO 칸 아래 빈 줄 없음 (176 · 정보 상자 높이 고정)', '"바닥 위험 경고 종류 · BigWigs 발밑음 브리지",176,true)' in ui and 'gtfoInfo:SetHeight(108)' in ui)
 check('2.15 포에버 주시 징표: 8개 나열 (ChoiceRow)', 'p.fmacMarker=self:ChoiceRow(fmac.body,"주시 징표",-50,fmItems,' in _q)
 _t=builder('BuildTools')

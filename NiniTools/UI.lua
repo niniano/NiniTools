@@ -3763,12 +3763,13 @@ function UI:BuildQOL()
     p.drunReset=self:Button(drun.body,"위치 초기화",60,26,function() DRM:ResetPosition() end)
     local armed=false
     p.drunClear=self:Button(drun.body,"기록 지우기",60,26,function()
+      -- 문구가 바뀌면 버튼 폭도 바로 다시 계산 (간격을 좁혀서 옆 버튼과 겹칠 수 있음)
       if not armed then
-        armed=true; p.drunClear.label:SetText("한 번 더 누르기")
-        C_Timer.After(3,function() armed=false; if p.drunClear.label then p.drunClear.label:SetText("기록 지우기") end end)
+        armed=true; p.drunClear.label:SetText("한 번 더 누르기"); p.drunLayoutSoon()
+        C_Timer.After(3,function() armed=false; if p.drunClear.label then p.drunClear.label:SetText("기록 지우기"); p.drunLayoutSoon() end end)
         return
       end
-      armed=false; p.drunClear.label:SetText("기록 지우기")
+      armed=false; p.drunClear.label:SetText("기록 지우기"); p.drunLayoutSoon()
       DRM:ClearHistory(); UI:RefreshVisiblePage()
     end)
     -- 2.13.0: 대시보드 미니·상세 전환 / 최근 판 / 크기 / 배경 투명도
