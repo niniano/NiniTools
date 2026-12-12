@@ -3755,15 +3755,16 @@ function UI:BuildQOL()
   if DRM then
     p.drunRow=self:Toggle(drun.body,"던전 기록 켜기","enabled",function() return DRM:GetDB() end,function(v) DRM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
     p.drunPanelRow=self:Toggle(drun.body,"던전 안에서 화면 패널 보이기","panel",function() return DRM:GetDB() end,function(v) DRM:SetPanel(v); UI:RefreshVisiblePage() end,-46)
-    -- 2.15.0: 버튼 8개 한 줄 (사용자 「한줄로」) · 버튼은 글자 폭+24 로 늘어나므로 이름을 짧게
-    --         창이 좁아 안 들어가면 그때만 다음 줄로 · 칸 높이는 최근 기록 글 길이에 맞춤
+    -- 2.15.0: 버튼 8개 한 줄 (사용자 「한줄로」 · 「가로 간격 줄여서 창에 다 들어오게」)
+    --         이름은 그대로 · 버튼 안 여백 24 → 14 (모자라면 8) · 사이 간격 4 · 그래도 안 들어가면 그때만 다음 줄
+    --         칸 높이는 최근 기록 글 길이에 맞춤 (배경 안에 글)
     p.drunNew=self:Button(drun.body,"새 판 시작",60,26,function() DRM:NewRun(); UI:RefreshVisiblePage() end)
-    p.drunMove=self:Button(drun.body,"위치 이동",60,26,function() DRM:SetUnlocked(not DRM:IsUnlocked()); UI:RefreshVisiblePage() end)
+    p.drunMove=self:Button(drun.body,"패널 위치 이동",60,26,function() DRM:SetUnlocked(not DRM:IsUnlocked()); UI:RefreshVisiblePage() end)
     p.drunReset=self:Button(drun.body,"위치 초기화",60,26,function() DRM:ResetPosition() end)
     local armed=false
     p.drunClear=self:Button(drun.body,"기록 지우기",60,26,function()
       if not armed then
-        armed=true; p.drunClear.label:SetText("한 번 더")
+        armed=true; p.drunClear.label:SetText("한 번 더 누르기")
         C_Timer.After(3,function() armed=false; if p.drunClear.label then p.drunClear.label:SetText("기록 지우기") end end)
         return
       end
@@ -3775,8 +3776,8 @@ function UI:BuildQOL()
       local d=DRM:GetDB(); DRM:SetMode(d.mode=="mini" and "full" or "mini"); UI:RefreshVisiblePage()
     end)
     p.drunHistory=self:Button(drun.body,"최근 기록",60,26,function() DRM:ToggleHistory() end)
-    p.drunScale=self:Button(drun.body,"크기",52,26,function() DRM:CycleScale(); UI:RefreshVisiblePage() end)
-    p.drunOpacity=self:Button(drun.body,"투명도",60,26,function() DRM:CycleOpacity(); UI:RefreshVisiblePage() end)
+    p.drunScale=self:Button(drun.body,"크기 변경",52,26,function() DRM:CycleScale(); UI:RefreshVisiblePage() end)
+    p.drunOpacity=self:Button(drun.body,"투명도 변경",60,26,function() DRM:CycleOpacity(); UI:RefreshVisiblePage() end)
     p.drunButtons={p.drunNew,p.drunMove,p.drunReset,p.drunClear,p.drunView,p.drunHistory,p.drunScale,p.drunOpacity}
     p.drunInfo=self:Font(drun.body,9,"",C.muted)
     p.drunText=self:Font(drun.body,9,"",C.text)
@@ -3785,19 +3786,30 @@ function UI:BuildQOL()
     p.drunLayout=function()
       local avail=(drun.body:GetWidth() or 0)-44
       if avail<200 then avail=700 end
+      local function tw(btn) return (btn.label and btn.label:GetStringWidth()) or 60 end
+      local pad,gap=14,4
+      local total=0
+      for i,btn in ipairs(p.drunButtons) do total=total+tw(btn)+pad+(i>1 and gap or 0) end
+      if total>avail then pad,gap=8,3 end
       local x,extra=0,0
       for _,btn in ipairs(p.drunButtons) do
-        local w=btn:GetWidth() or 80
+        local w=math.max(48,tw(btn)+pad); btn:SetWidth(w)
         if x>0 and x+w>avail then x=0; extra=extra+31 end
         btn:ClearAllPoints(); btn:SetPoint("TOPLEFT",22+x,-88-extra)
-        x=x+w+5
+        x=x+w+gap
       end
       p.drunInfo:ClearAllPoints(); p.drunInfo:SetPoint("TOPLEFT",22,-124-extra)
       p.drunText:ClearAllPoints(); p.drunText:SetPoint("TOPLEFT",22,-146-extra); p.drunText:SetPoint("RIGHT",-22,0)
       drun:SetBodyHeight(146+extra+(p.drunText:GetStringHeight() or 0)+18)
     end
+    -- 줄바꿈 폭은 화면에 그려진 뒤에야 정해지므로 한 프레임 뒤에 한 번 더 잼
+    p.drunLayoutSoon=function()
+      p.drunLayout()
+      if C_Timer and C_Timer.After then C_Timer.After(0,function() p.drunLayout() end) end
+    end
     p.drunLayout()
     drun.body:HookScript("OnSizeChanged",function() p.drunLayout() end)
+    drun.body:HookScript("OnShow",function() p.drunLayoutSoon() end)
   end
 
   -- 2.8.12: 포에버 UI 배율 자동 (픽셀 퍼펙트)
@@ -3938,7 +3950,7 @@ function UI:BuildQOL()
       local ddb=DRM:GetDB()
       local on=ddb.enabled~=false
       drun:SetEnabledState(on)
-      if self.drunMove.label then self.drunMove.label:SetText(DRM:IsUnlocked() and "위치 고정" or "위치 이동") end
+      if self.drunMove.label then self.drunMove.label:SetText(DRM:IsUnlocked() and "패널 위치 고정" or "패널 위치 이동") end
       if self.drunView and self.drunView.label then self.drunView.label:SetText(ddb.mode == "mini" and "상세 보기" or "미니 보기") end
       if self.drunInfo then self.drunInfo:SetText(string.format("크기 %d%% · 불투명도 %d%%", math.floor((ddb.scale or 1)*100+.5), math.floor((ddb.opacity or .95)*100+.5))) end
       local lines={}
@@ -3954,7 +3966,7 @@ function UI:BuildQOL()
       end
       if #lines==0 then lines[1]=UI:ColorText("아직 기록이 없어요. 파티 던전에 들어가면 자동으로 시작합니다.",C.muted) end
       self.drunText:SetText(table.concat(lines,"\n"))
-      if self.drunLayout then self.drunLayout() end
+      if self.drunLayoutSoon then self.drunLayoutSoon() end
       drun:SetState(cur and (cur.left and "잠시 나감" or "기록 중") or (#ddb.runs.."판"),cur and "good" or "accent")
     end
     if LWM and self.lfgwRow then

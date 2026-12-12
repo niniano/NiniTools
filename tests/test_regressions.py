@@ -729,14 +729,14 @@ check('2.15 페이지 제목 · 설명 줄 숨김 · 페이지는 -8 부터', 's
 check('2.15 상태 칸 색 통일 (강조색 · 문제만 빨강)', 'local color=(tone=="bad") and C.bad or C.accent' in ui)
 _q=builder('BuildQOL')
 _labels=_re.findall(r'p\.drun(?:New|Move|Reset|Clear|View|History|Scale|Opacity)=self:Button\(drun\.body,"([^"]+)",(\d+),26',_q)
-def _bw(t,w):  # 버튼은 글자 폭+24 (게임 스샷: 한글 한 자 ≈ 15px, 빈칸 ≈ 4px)
-    return max(int(w), sum(15 if ord(c)>0x3000 else (4 if c==' ' else 8) for c in t)+24)
-_row=sum(_bw(t,w) for t,w in _labels)+7*5
+def _tw(t): return sum(15 if ord(c)>0x3000 else (4 if c==' ' else 8) for c in t)  # 게임 스샷: 한글 한 자 ≈ 15px
+_row=sum(_tw(t)+14 for t,w in _labels)+7*4
 _avail=1020-148-32-32-44   # 기본 창 - 세부 메뉴 - 스크롤 - 칸 여백 - 버튼 여백
-check('2.15 던전 기록 버튼 8개 · 기본 창에서 한 줄 (%d/%dpx) · 좁으면 줄바꿈'%(_row,_avail), len(_labels)==8 and _row<=_avail
-      and 'p.drunLayout=function()' in _q and 'if x>0 and x+w>avail then x=0; extra=extra+31 end' in _q)
+check('2.15 던전 기록 버튼 8개 (원래 이름) · 여백 14 · 간격 4 · 기본 창에서 한 줄 (%d/%dpx)'%(_row,_avail), len(_labels)==8 and _row<=_avail
+      and '"패널 위치 이동"' in _q and '"투명도 변경"' in _q and 'local pad,gap=14,4' in _q and 'if total>avail then pad,gap=8,3 end' in _q
+      and 'if x>0 and x+w>avail then x=0; extra=extra+31 end' in _q)
 check('2.15 던전 기록 칸 높이 = 최근 기록 글 길이에 맞춤', 'drun:SetBodyHeight(146+extra+(p.drunText:GetStringHeight() or 0)+18)' in _q
-      and 'if self.drunLayout then self.drunLayout() end' in _q and 'function f:SetBodyHeight(h)' in ui)
+      and 'if self.drunLayoutSoon then self.drunLayoutSoon() end' in _q and 'C_Timer.After(0,function() p.drunLayout() end)' in _q and 'function f:SetBodyHeight(h)' in ui)
 check('2.15 GTFO 칸 아래 빈 줄 없음 (176 · 정보 상자 높이 고정)', '"바닥 위험 경고 종류 · BigWigs 발밑음 브리지",176,true)' in ui and 'gtfoInfo:SetHeight(108)' in ui)
 check('2.15 포에버 주시 징표: 8개 나열 (ChoiceRow)', 'p.fmacMarker=self:ChoiceRow(fmac.body,"주시 징표",-50,fmItems,' in _q)
 _t=builder('BuildTools')
