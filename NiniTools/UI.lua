@@ -2136,7 +2136,7 @@ function UI:ShowPerfLog()
     tinsert(UISpecialFrames,"NiniToolsPerfLog")
     f.title=self:Font(f,13,"보스 풀 애드온 부하 기록",C.text); f.title:SetPoint("TOPLEFT",16,-14)
     f.sub=self:Font(f,8,"",C.muted); f.sub:SetPoint("TOPLEFT",16,-36); f.sub:SetPoint("RIGHT",-44,0); f.sub:SetJustifyH("LEFT")
-    local close=self:Button(f,"×",24,22,function() f:Hide() end); close:SetWidth(24); close:SetPoint("TOPRIGHT",-8,-8)
+    local close=self:Button(f,"×",24,24,function() f:Hide() end); close:SetWidth(24); close:SetPoint("TOPRIGHT",-8,-8)
     local box=CreateFrame("Frame",nil,f,"BackdropTemplate")
     box:SetPoint("TOPLEFT",14,-58); box:SetPoint("BOTTOMRIGHT",-14,14)
     self:Backdrop(box,C.panel,C.border)
@@ -2159,7 +2159,7 @@ function UI:ShowPerfLog()
     edit:Hide()
     f.edit=edit
     local copyBtn
-    copyBtn=self:Button(f,"복사용 글",96,22,function()
+    copyBtn=self:Button(f,"복사용 글",96,24,function()
       f.copyMode=not f.copyMode
       if f.copyMode then
         f.text:Hide(); scroll:SetScrollChild(edit); edit:Show()
@@ -2253,7 +2253,7 @@ function UI:ShowNoteRestore(list, profileName)
     tinsert(UISpecialFrames,"NiniToolsNoteRestore")
     f.title=self:Font(f,13,"NSRT 메모 넣기",C.text); f.title:SetPoint("TOPLEFT",16,-14)
     f.sub=self:Font(f,8,"",C.muted); f.sub:SetPoint("TOPLEFT",16,-36); f.sub:SetPoint("RIGHT",-16,0); f.sub:SetJustifyH("LEFT")
-    local close=self:Button(f,"×",24,22,function() f:Hide() end); close:SetWidth(24); close:SetPoint("TOPRIGHT",-8,-8)   -- 2.8.9
+    local close=self:Button(f,"×",24,24,function() f:Hide() end); close:SetWidth(24); close:SetPoint("TOPRIGHT",-8,-8)   -- 2.8.9
 
     local box=CreateFrame("Frame",nil,f,"BackdropTemplate")
     box:SetPoint("TOPLEFT",14,-58); box:SetPoint("BOTTOMRIGHT",-14,86)
@@ -2274,7 +2274,7 @@ function UI:ShowNoteRestore(list, profileName)
     f.allBtn:SetPoint("BOTTOMLEFT",14,52)
     f.count=self:Font(f,8,"",C.muted); f.count:SetPoint("LEFT",f.allBtn,"RIGHT",12,0)
 
-    f.okBtn=self:Button(f,"선택한 메모 넣기",200,30,function()
+    f.okBtn=self:Button(f,"선택한 메모 넣기",200,32,function()
       local chosen={}
       for i,item in ipairs(f.items or {}) do
         local r=f.rows[i]
@@ -2292,7 +2292,7 @@ function UI:ShowNoteRestore(list, profileName)
       if page and page.RefreshVault then page.RefreshVault() end
     end)
     f.okBtn:SetPoint("BOTTOMRIGHT",-14,14)
-    f.laterBtn=self:Button(f,"나중에",96,30,function() f:Hide() end)
+    f.laterBtn=self:Button(f,"나중에",96,32,function() f:Hide() end)
     f.laterBtn:SetPoint("RIGHT",f.okBtn,"LEFT",-8,0)
     f.hint=self:Font(f,7,"체크 해제한 메모는 이 프로필에서 다시 묻지 않아요 · 「나중에」는 다음 접속 때 다시 물어요",C.muted)
     f.hint:SetPoint("BOTTOMLEFT",14,20); f.hint:SetPoint("RIGHT",f.laterBtn,"LEFT",-8,0); f.hint:SetJustifyH("LEFT")
@@ -2384,11 +2384,11 @@ function UI:BuildKick()
   p.autoMacroRow.sub:SetPoint("RIGHT",p.autoMacroRow.switch,"LEFT",-14,0)
   p.autoMacroRow.sub:SetJustifyH("LEFT")
   p.kickRows[#p.kickRows+1]=p.autoMacroRow
-  p.autoMacroRefresh=self:Button(automation.body,"오토 갱신",112,28,function()
+  p.autoMacroRefresh=self:Button(automation.body,"오토 갱신",112,26,function()
     if _G.NiniKick and _G.NiniKick.UpdateAutoInterruptMacro then _G.NiniKick.UpdateAutoInterruptMacro(false,true) end   -- 2.13.1: 직접 누름 = 덮어쓰기 허용
     UI:RefreshVisiblePage()
   end)
-  p.autoMacroRefresh:SetPoint("BOTTOMLEFT",22,12)
+  p.autoMacroRefresh:SetPoint("BOTTOMLEFT",18,12)
   local autoNote=self:Font(automation.body,8,"차단음: NiniTools Naowh Kick 고정 · 액션바 배치는 변경하지 않습니다.",C.muted)
   autoNote:SetPoint("BOTTOMLEFT",216,18); autoNote:SetPoint("RIGHT",-18,0); autoNote:SetJustifyH("LEFT")
 
@@ -2449,7 +2449,7 @@ function UI:BuildKick()
     function(v) return select(2,NT:GetImportantCastStyle(get().importantCastMarkerStyle))==v end,
     function(v) get().importantCastMarkerStyle=v; refreshMarker() end)
   local impNote=self:Font(impLeft,8,"기본형=제자리 · 펄스형=박동 · 강조형=팽창",C.muted)
-  impNote:SetPoint("TOPLEFT",22,-330); impNote:SetPoint("RIGHT",-12,0); impNote:SetJustifyH("LEFT")
+  impNote:SetPoint("TOPLEFT",18,-330); impNote:SetPoint("RIGHT",-12,0); impNote:SetJustifyH("LEFT")
   p.importantHaloRow=self:Toggle(impLeft,"「!」 흰 외곽선 (아주 얇게 · 60%)","importantCastRim",get,function() refreshMarker() end,-348)
 
   -- 2.6.2: 추종자 던전에서도 표시 (차단 순번·음성은 쐐기에서만) + 이름표에 띄워 보는 테스트
@@ -2463,7 +2463,7 @@ function UI:BuildKick()
   local bangTest=self:Button(impLeft,"이름표에 띄워 보기 (10초)",186,24,function()
     NT:CallSlash("NINIKICK","bang test 10")
   end)
-  bangTest:SetPoint("TOPLEFT",22,-458)
+  bangTest:SetPoint("TOPLEFT",18,-458)
   local posReset=self:Button(impLeft,"위치 초기화",96,24,function()
     local d=get(); if not d then return end
     d.importantCastOffsetX,d.importantCastOffsetY=0,0
@@ -2576,8 +2576,8 @@ function UI:BuildKick()
   -- 4) Naowh Smart Reminders -----------------------------------------------------------
   local defensive=self:AccordionSection(p,"defensive","생존기 알림","Naowh Smart Reminders 연동 · 담당 자동 판정 / 필요 시 NiniTools 강제 유지 · 쐐기 격노 소리 · TTS 목소리",262,false)
   local modeTitle=self:Font(defensive.body,11,"EXBoss 있음: AOE → 도적 생존기   ·   EXBoss 없음: AoE18 → Sonar",C.text)
-  modeTitle:SetPoint("TOPLEFT",22,-18)
-  p.smartStatus=self:Font(defensive.body,9,"",C.muted); p.smartStatus:SetPoint("TOPLEFT",22,-48); p.smartStatus:SetPoint("RIGHT",-22,0); p.smartStatus:SetJustifyH("LEFT"); p.smartStatus:SetWordWrap(true)
+  modeTitle:SetPoint("TOPLEFT",18,-18)
+  p.smartStatus=self:Font(defensive.body,9,"",C.muted); p.smartStatus:SetPoint("TOPLEFT",18,-48); p.smartStatus:SetPoint("RIGHT",-18,0); p.smartStatus:SetJustifyH("LEFT"); p.smartStatus:SetWordWrap(true)
   p.keepNiniDefensiveRow=self:Toggle(defensive.body,"Naowh가 켜져 있어도 NiniTools 생존기 알림 유지","keepDefensiveWithNaowh",get,nil,-78)
   p.kickRows[#p.kickRows+1]=p.keepNiniDefensiveRow
   -- 2.8.26: 쐐기 격노가 걸린 순간 소리 (게임 AddAuraSound · 표 10개 · 해제 기술이 있는 직업만)
@@ -2600,12 +2600,12 @@ function UI:BuildKick()
     p.ttsVoiceRow=self:DropdownRow(defensive.body,"TTS 목소리 (생존기 음성)",-148,items,
       function() return NT:GetDB().ttsVoiceName or "" end,
       function(v) NT:GetDB().ttsVoiceName=v; if NT.SpeakTTS then NT:SpeakTTS("교란",true) end end,300)
-    local listen=self:Button(p.ttsVoiceRow,"미리 듣기",86,28,function() if NT.SpeakTTS then NT:SpeakTTS("교란. 회피",true) end end)
+    local listen=self:Button(p.ttsVoiceRow,"미리 듣기",86,26,function() if NT.SpeakTTS then NT:SpeakTTS("교란. 회피",true) end end)
     listen:SetPoint("RIGHT",p.ttsVoiceRow.button,"LEFT",-8,0)
   end
   local openNSR=self:Button(defensive.body,"Naowh 리마인더 열기",150,26,function()
     if NT.NSRBridge then NT.NSRBridge:OpenNaowh() end
-  end); openNSR:SetPoint("BOTTOMLEFT",22,12)
+  end); openNSR:SetPoint("BOTTOMLEFT",18,12)
   local reinstallNSR=self:Button(defensive.body,"니니 프로필 쓰기",130,26,function()
     if NT.NSRBridge then NT.NSRBridge:Reinstall() end
     UI:RefreshVisiblePage()
@@ -2694,7 +2694,7 @@ function UI:BuildKick()
     return ((NT.Ouch and NT.Ouch.GetFontSize and NT.Ouch:GetFontSize()) or 26).." px"
   end,function(dir) if NT.Ouch and NT.Ouch.AdjustFontSize then NT.Ouch:AdjustFontSize(dir) end end)
   p.ouchTestButton=self:Button(ouch.body,"따끔 미리보기",120,26,function() if NT.Ouch and NT.Ouch.Test then NT.Ouch:Test() end end)
-  p.ouchTestButton:SetPoint("BOTTOMLEFT",22,12)
+  p.ouchTestButton:SetPoint("BOTTOMLEFT",18,12)
   p.ouchMoveButton=self:Button(ouch.body,"위치 이동",94,26,function()
     if NT.Ouch and NT.Ouch.SetUnlocked then NT.Ouch:SetUnlocked(not NT.Ouch:IsUnlocked()) end; UI:RefreshVisiblePage()
   end); p.ouchMoveButton:SetPoint("LEFT",p.ouchTestButton,"RIGHT",8,0)
@@ -3044,7 +3044,7 @@ function UI:BuildGold()
     p.ledgerRows[i]=row
   end
   p.ledgerEmpty=self:Font(right,10,"",C.muted); p.ledgerEmpty:SetPoint("TOPLEFT",20,-198); p.ledgerEmpty:SetPoint("RIGHT",-18,0); p.ledgerEmpty:SetJustifyH("LEFT")
-  p.ledgerMore=self:Font(right,9,"",C.muted); p.ledgerMore:SetPoint("BOTTOMLEFT",16,12)
+  p.ledgerMore=self:Font(right,9,"",C.muted); p.ledgerMore:SetPoint("BOTTOMLEFT",14,12)
 
   list:SetScript("OnMouseWheel",function(_,delta)
     local total=p.ledgerTotal or 0
@@ -3234,11 +3234,11 @@ function UI:BuildMedia()
   p.mediaStatus=self:Font(gtfoInfo,10,"",C.text)
   p.mediaStatus:SetPoint("TOPLEFT",14,-14); p.mediaStatus:SetPoint("RIGHT",-14,0); p.mediaStatus:SetJustifyH("LEFT")
 
-  local b1=self:Button(gtfo.body,"발밑 소리 테스트",144,28,function()
+  local b1=self:Button(gtfo.body,"발밑 소리 테스트",144,26,function()
     if type(_G.NiniMedia_TestFloorSound)=="function" then _G.NiniMedia_TestFloorSound() end
     C_Timer.After(.15,function() UI:RefreshVisiblePage() end)
   end); b1:SetPoint("TOPLEFT",382,-130)
-  local b2=self:Button(gtfo.body,"GTFO 소리 재적용",144,28,function()
+  local b2=self:Button(gtfo.body,"GTFO 소리 재적용",144,26,function()
     if type(_G.NiniMedia_ReapplyGTFO)=="function" then _G.NiniMedia_ReapplyGTFO() end
     C_Timer.After(.15,function() UI:RefreshVisiblePage() end)
   end); b2:SetPoint("LEFT",b1,"RIGHT",10,0)
@@ -3251,7 +3251,7 @@ function UI:BuildMedia()
   voiceCard:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],0.52)
   local voiceTitle=self:Font(voiceCard,11,"뜌미 음성",C.text); voiceTitle:SetPoint("TOPLEFT",14,-14)
   p.voiceStatus=self:Font(voiceCard,9,"",C.muted); p.voiceStatus:SetPoint("TOPLEFT",14,-44); p.voiceStatus:SetPoint("RIGHT",-14,0)
-  local vb=self:Button(voiceCard,"승리 소리 테스트",140,28,function() NT:TestVictorySound() end); vb:SetPoint("BOTTOMLEFT",14,14)
+  local vb=self:Button(voiceCard,"승리 소리 테스트",140,26,function() NT:TestVictorySound() end); vb:SetPoint("BOTTOMLEFT",14,14)
 
   local jumpCard=CreateFrame("Frame",nil,effects.body,"BackdropTemplate")
   jumpCard:SetPoint("TOPLEFT",382,-16); jumpCard:SetPoint("TOPRIGHT",-18,-16); jumpCard:SetHeight(150)
@@ -3260,20 +3260,20 @@ function UI:BuildMedia()
   local jumpTitle=self:Font(jumpCard,11,"점프 효과음",C.text); jumpTitle:SetPoint("TOPLEFT",14,-14)
   p.jumpRow=self:Toggle(jumpCard,"점프 소리 사용","jumpSoundEnabled",mediaDB,function() NT:RefreshJumpSound() end,-42)
   p.jumpRow:ClearAllPoints(); p.jumpRow:SetPoint("TOPLEFT",10,-36); p.jumpRow:SetPoint("TOPRIGHT",-10,-36)
-  local jumpTest=self:Button(jumpCard,"점프 소리 테스트",140,28,function() NT:TestJumpSound() end); jumpTest:SetPoint("BOTTOMLEFT",14,14)
+  local jumpTest=self:Button(jumpCard,"점프 소리 테스트",140,26,function() NT:TestJumpSound() end); jumpTest:SetPoint("BOTTOMLEFT",14,14)
 
   -- 3) CallMe · 이름 호출 -------------------------------------------------------------
   local callme=self:AccordionSection(p,"callme","CallMe · 이름 호출","'니니' · 캐릭터 이름 · 등록 별명 감지 후 Navi Hey",224,false)
   p.callMeRow=self:Toggle(callme.body,"내 이름 / 별명 호출 알림","callMeEnabled",mediaDB,nil,-12)
   p.callMeRow:ClearAllPoints(); p.callMeRow:SetPoint("TOPLEFT",18,-10); p.callMeRow:SetPoint("TOPRIGHT",-180,-10); p.callMeRow:SetHeight(38)
-  local callTest=self:Button(callme.body,"Hey 소리 테스트",142,28,function() NT:TestCallMeSound() end); callTest:SetPoint("TOPRIGHT",-18,-14)
+  local callTest=self:Button(callme.body,"Hey 소리 테스트",142,26,function() NT:TestCallMeSound() end); callTest:SetPoint("TOPRIGHT",-18,-14)
 
   p.callMeVolumeRow=self:SliderRow(callme.body,"Hey 소리 크기",-54,50,250,10,
     function() return NT.GetCallMeVolume and NT:GetCallMeVolume() or (mediaDB().callMeVolume or 160) end,
     function(v) if NT.SetCallMeVolume then NT:SetCallMeVolume(v) else mediaDB().callMeVolume=math.floor(v+.5) end end,
     function(v) return math.floor(v+.5).."%" end)
 
-  local aliasLabel=self:Font(callme.body,10,"별명",C.text); aliasLabel:SetPoint("TOPLEFT",22,-106)
+  local aliasLabel=self:Font(callme.body,10,"별명",C.text); aliasLabel:SetPoint("TOPLEFT",18,-106)
   local aliasFrame=CreateFrame("Frame",nil,callme.body,"BackdropTemplate")
   aliasFrame:SetPoint("TOPLEFT",78,-100); aliasFrame:SetPoint("TOPRIGHT",-174,-100); aliasFrame:SetHeight(30)
   self:Backdrop(aliasFrame,C.panel2,C.border)
@@ -3290,13 +3290,13 @@ function UI:BuildMedia()
   end
   aliasEdit:SetScript("OnEnterPressed",saveAliases)
   aliasEdit:SetScript("OnEscapePressed",function(self) self:SetText(NT:GetCallMeAliasesText() or ""); self:ClearFocus() end)
-  local aliasSave=self:Button(callme.body,"별명 저장",128,28,saveAliases); aliasSave:SetPoint("TOPRIGHT",-18,-101)
+  local aliasSave=self:Button(callme.body,"별명 저장",128,26,saveAliases); aliasSave:SetPoint("TOPRIGHT",-18,-101)
   local callNote=self:Font(callme.body,9,"쉼표로 여러 개 등록 · '니니'와 현재 캐릭터 이름은 자동 포함",C.muted)
-  callNote:SetPoint("TOPLEFT",22,-143); callNote:SetPoint("RIGHT",-18,0)
+  callNote:SetPoint("TOPLEFT",18,-143); callNote:SetPoint("RIGHT",-18,0)
   local callNote2=self:Font(callme.body,9,"내가 직접 보낸 채팅은 제외 · 호출 시 Navi 채팅에도 ★ 강조 표시",C.muted)
-  callNote2:SetPoint("TOPLEFT",22,-170); callNote2:SetPoint("RIGHT",-18,0)
+  callNote2:SetPoint("TOPLEFT",18,-170); callNote2:SetPoint("RIGHT",-18,0)
   local callNote3=self:Font(callme.body,9,"Hey 음량은 50~250% · 기본 160% · Master 채널로 재생",C.muted)
-  callNote3:SetPoint("TOPLEFT",22,-197); callNote3:SetPoint("RIGHT",-18,0)
+  callNote3:SetPoint("TOPLEFT",18,-197); callNote3:SetPoint("RIGHT",-18,0)
 
   -- 4) Navi · 마우스 커서 -------------------------------------------------------------
   local ND=6   -- 2.9.0: 켜기/끄기 6줄 없앰 (가운데 효과 · 가운데 요정 · 어두운 받침만 남음)
@@ -3417,14 +3417,14 @@ function UI:BuildMedia()
   p.naviPreview=preview
 
   local sep=navi.body:CreateTexture(nil,"ARTWORK"); sep:SetColorTexture(C.border[1],C.border[2],C.border[3],.6); sep:SetPoint("TOPLEFT",18,-202-ND); sep:SetPoint("TOPRIGHT",-18,-202-ND); sep:SetHeight(1)
-  local chatTitle=self:Font(navi.body,10,"Navi 채팅",C.text); chatTitle:SetPoint("TOPLEFT",22,-220-ND)
+  local chatTitle=self:Font(navi.body,10,"Navi 채팅",C.text); chatTitle:SetPoint("TOPLEFT",18,-220-ND)
   p.naviChatRow=self:Toggle(navi.body,"Navi 채팅창 사용","naviChatEnabled",mediaDB,function(v) NT:SetNaviChatEnabled(v) end,-236-ND)
   p.naviChatRow:ClearAllPoints(); p.naviChatRow:SetPoint("TOPLEFT",18,-234-ND); p.naviChatRow:SetSize(348,36)
   p.naviFontRow=self:SliderRow(navi.body,"채팅 글자 크기",-276-ND,8,32,1,function() return NT:GetNaviChatFontSize() end,function(v) NT:SetNaviChatFontSize(v) end,function(v) return math.floor(v+.5).." px" end)
   p.naviFontRow:ClearAllPoints(); p.naviFontRow:SetPoint("TOPLEFT",18,-272-ND); p.naviFontRow:SetSize(348,34)
-  p.naviMove=self:Button(navi.body,"채팅 위치 이동",130,28,function() NT:SetNaviChatUnlocked(not NT:IsNaviChatUnlocked()); UI:RefreshVisiblePage() end); p.naviMove:SetPoint("TOPLEFT",22,-314-ND)
-  local naviTest=self:Button(navi.body,"채팅 테스트",112,28,function() NT:TestNaviChat() end); naviTest:SetPoint("LEFT",p.naviMove,"RIGHT",8,0)
-  local naviReset=self:Button(navi.body,"위치 초기화",112,28,function() NT:ResetNaviChatPosition(); UI:RefreshVisiblePage() end); naviReset:SetPoint("LEFT",naviTest,"RIGHT",8,0)
+  p.naviMove=self:Button(navi.body,"채팅 위치 이동",130,26,function() NT:SetNaviChatUnlocked(not NT:IsNaviChatUnlocked()); UI:RefreshVisiblePage() end); p.naviMove:SetPoint("TOPLEFT",18,-314-ND)
+  local naviTest=self:Button(navi.body,"채팅 테스트",112,26,function() NT:TestNaviChat() end); naviTest:SetPoint("LEFT",p.naviMove,"RIGHT",8,0)
+  local naviReset=self:Button(navi.body,"위치 초기화",112,26,function() NT:ResetNaviChatPosition(); UI:RefreshVisiblePage() end); naviReset:SetPoint("LEFT",naviTest,"RIGHT",8,0)
   local naviNote=self:Font(navi.body,8,"일반 채팅은 휴식/비전투에서 간헐 표시 · 이름/별명 호출은 항상 강조",C.muted); naviNote:SetPoint("TOPLEFT",382,-242-ND); naviNote:SetPoint("RIGHT",-18,0); naviNote:SetJustifyH("LEFT"); naviNote:SetWordWrap(true)
 
   self:AccordionGroups(p,{{"sound","경고·효과음"},{"callme","이름 호출"},{"navi","Navi"}},"MEDIA",{
@@ -3508,7 +3508,7 @@ function UI:BuildQOL()
   -- 1) Graphics / display -------------------------------------------------------------
   local graphics=self:AccordionSection(p,"graphics","그래픽 / 표시","그래픽 최적화 · 전투 CVar 프리셋과 현재값 백업",116,false)
   p.optimizeStatus=self:Font(graphics.body,9,"",C.muted)
-  p.optimizeStatus:SetPoint("TOPLEFT",22,-12)
+  p.optimizeStatus:SetPoint("TOPLEFT",18,-12)
   p.optimizeStatus:SetPoint("RIGHT",-22,0)
   p.optimizeStatus:SetJustifyH("LEFT")
 
@@ -3516,7 +3516,7 @@ function UI:BuildQOL()
     if _G.NiniKick and _G.NiniKick.ApplyNaowhGraphicsPreset then _G.NiniKick.ApplyNaowhGraphicsPreset() end
     C_Timer.After(.1,function() UI:RefreshVisiblePage() end)
   end)
-  g1:SetPoint("TOPLEFT",22,-42)
+  g1:SetPoint("TOPLEFT",18,-42)
   local g2=self:Button(graphics.body,"전투 옵션 적용",145,32,function()
     if _G.NiniKick and _G.NiniKick.ApplyNaowhCombatPreset then _G.NiniKick.ApplyNaowhCombatPreset() end
     C_Timer.After(.1,function() UI:RefreshVisiblePage() end)
@@ -3533,7 +3533,7 @@ function UI:BuildQOL()
   end)
   g4:SetPoint("LEFT",g3,"RIGHT",10,0)
   local optNote=self:Font(graphics.body,8,"100% 렌더 · D3D12 · 저지연 3 · 레이드 그래픽 최적화 / 전투 옵션은 별도 적용",C.muted)
-  optNote:SetPoint("BOTTOMLEFT",22,10); optNote:SetPoint("RIGHT",-22,0)
+  optNote:SetPoint("BOTTOMLEFT",18,10); optNote:SetPoint("RIGHT",-18,0)
   graphics.forceHidden=NT.FOREVER   -- 2.8.0: 그래픽 프리셋은 차단 모듈(본섭) 기능
 
   -- 2) Waypoint guide ----------------------------------------------------------------
@@ -3559,7 +3559,7 @@ function UI:BuildQOL()
     and "NaowhForever 웨이포인트 핀과 겹칠 수 있어요 (Naowh가 있으면 처음엔 꺼짐). 전투 중 처음 켜면 전투 종료 후 표시됩니다."
     or "WilduTools의 같은 기능과는 한쪽만 켜세요. 전투 중 처음 켜면 전투 종료 후 표시됩니다."
   local wayHelp=self:Font(wayLeft,8,wayHelpText,C.muted)
-  wayHelp:SetPoint("BOTTOMLEFT",22,14); wayHelp:SetPoint("RIGHT",-10,0); wayHelp:SetJustifyH("LEFT")
+  wayHelp:SetPoint("BOTTOMLEFT",18,14); wayHelp:SetPoint("RIGHT",-10,0); wayHelp:SetJustifyH("LEFT")
 
   local wayPreview=CreateFrame("Frame",nil,waypoint.body,"BackdropTemplate")
   wayPreview:SetPoint("TOPRIGHT",-16,-12); wayPreview:SetSize(274,258)
@@ -3642,7 +3642,7 @@ function UI:BuildQOL()
     p.ctimerRow=self:Toggle(ctimer.body,"전투 시간 표시","enabled",function() return CTM:GetDB() end,function(v) CTM:SetEnabled(v) end,-12)
     p.ctimerSize=self:AdjustRow(ctimer.body,"글자 크기",-50,function() return CTM:GetSize().." px" end,function(dir) CTM:AdjustSize(dir); UI:RefreshVisiblePage() end)
     p.ctimerMove=self:Button(ctimer.body,"위치 이동",94,26,function() CTM:SetUnlocked(not CTM:IsUnlocked()); UI:RefreshVisiblePage() end)
-    p.ctimerMove:SetPoint("BOTTOMLEFT",22,12)
+    p.ctimerMove:SetPoint("BOTTOMLEFT",18,12)
     p.ctimerReset=self:Button(ctimer.body,"초기화",78,26,function() CTM:ResetPosition() end)
     p.ctimerReset:SetPoint("LEFT",p.ctimerMove,"RIGHT",8,0)
     p.ctimerTest=self:Button(ctimer.body,"테스트",78,26,function() CTM:Test() end)
@@ -3656,7 +3656,7 @@ function UI:BuildQOL()
   if PGM then
     p.greetRow=self:Toggle(greet.body,"파티 입장 인사 · 안녕하세요.","enabled",function() return PGM:GetDB() end,function(v) PGM:SetEnabled(v); UI:RefreshVisiblePage() end,-12)
     local greetNote=self:Font(greet.body,8,"내가 초대해서 만든 파티(내가 파티장)는 인사 안 함 · 던전 찾기 그룹은 인사 · /reload · 지역 이동으로는 다시 안 함",C.muted)
-    greetNote:SetPoint("BOTTOMLEFT",22,12); greetNote:SetPoint("RIGHT",-22,0); greetNote:SetJustifyH("LEFT")
+    greetNote:SetPoint("BOTTOMLEFT",18,12); greetNote:SetPoint("RIGHT",-18,0); greetNote:SetJustifyH("LEFT")
   end
 
   -- 2.8.4: 포에버 주시 · 차단 매크로 자동 생성 (본섭은 차단 모듈이 관리)
@@ -3672,7 +3672,7 @@ function UI:BuildQOL()
       function(v) return FMM:GetDB().marker==v end,
       function(v) FMM:SetMarker(v) end)
     p.fmacMake=self:Button(fmac.body,"지금 만들기 / 갱신",150,26,function() FMM:Ensure(false,true); UI:RefreshVisiblePage() end)
-    p.fmacMake:SetPoint("BOTTOMLEFT",22,12)
+    p.fmacMake:SetPoint("BOTTOMLEFT",18,12)
     p.fmacStatus=self:Font(fmac.body,8,"",C.muted)
     p.fmacStatus:SetPoint("LEFT",p.fmacMake,"RIGHT",12,0); p.fmacStatus:SetPoint("RIGHT",-22,0); p.fmacStatus:SetJustifyH("LEFT")
   end
@@ -3689,7 +3689,7 @@ function UI:BuildQOL()
       return TMM.SPLIT_TEXT[TMM:GetDB().split] or "12 · 34"
     end,function() TMM:CycleSplit(); UI:RefreshVisiblePage() end)
     p.tricksMake=self:Button(tricks.body,"지금 갱신",100,26,function() TMM:Update(false,true); UI:RefreshVisiblePage() end)
-    p.tricksMake:SetPoint("BOTTOMLEFT",22,12)
+    p.tricksMake:SetPoint("BOTTOMLEFT",18,12)
     p.tricksPick=self:Button(tricks.body,"단축바에 놓기",116,26,function() TMM:PickUp(); UI:RefreshVisiblePage() end)
     p.tricksPick:SetPoint("LEFT",p.tricksMake,"RIGHT",8,0)
     p.tricksStatus=self:Font(tricks.body,8,"",C.muted)
@@ -3702,9 +3702,9 @@ function UI:BuildQOL()
   lfgw.forceHidden=not LWM
   if LWM then
     p.lfgwRow=self:Toggle(lfgw.body,"파티 찾기 창에 「귓」 버튼","enabled",function() return LWM:GetDB() end,function(v) LWM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
-    local lbl=self:Font(lfgw.body,9,"보낼 문구 (Enter 로 저장)",C.muted); lbl:SetPoint("TOPLEFT",22,-52)
+    local lbl=self:Font(lfgw.body,9,"보낼 문구 (Enter 로 저장)",C.muted); lbl:SetPoint("TOPLEFT",18,-52)
     local bg=CreateFrame("Frame",nil,lfgw.body,"BackdropTemplate")
-    bg:SetPoint("TOPLEFT",22,-68); bg:SetPoint("RIGHT",-110,0); bg:SetHeight(26)
+    bg:SetPoint("TOPLEFT",18,-68); bg:SetPoint("RIGHT",-110,0); bg:SetHeight(26)
     self:Backdrop(bg,C.panel2,C.border)
     local box=CreateFrame("EditBox",nil,bg)
     box:SetPoint("TOPLEFT",6,-2); box:SetPoint("BOTTOMRIGHT",-6,2)
@@ -3716,9 +3716,9 @@ function UI:BuildQOL()
     p.lfgwDefault=self:Button(lfgw.body,"기본 문구",84,26,function() LWM:SetText(LWM.DEFAULT_TEXT); box:SetText(LWM:GetDB().text); UI:RefreshVisiblePage() end)
     p.lfgwDefault:SetPoint("LEFT",bg,"RIGHT",8,0)
     p.lfgwPreview=self:Font(lfgw.body,9,"",C.text)
-    p.lfgwPreview:SetPoint("TOPLEFT",22,-104); p.lfgwPreview:SetPoint("RIGHT",-22,0); p.lfgwPreview:SetJustifyH("LEFT")
+    p.lfgwPreview:SetPoint("TOPLEFT",18,-104); p.lfgwPreview:SetPoint("RIGHT",-18,0); p.lfgwPreview:SetJustifyH("LEFT")
     local lfgwNote=self:Font(lfgw.body,8,"{레벨} {직업} {역할} {던전} 을 채워 넣음 · 누를 때만 보냄 · 같은 파티장에게 20초 안에 다시 안 보냄",C.muted)
-    lfgwNote:SetPoint("BOTTOMLEFT",22,12); lfgwNote:SetPoint("RIGHT",-22,0); lfgwNote:SetJustifyH("LEFT")
+    lfgwNote:SetPoint("BOTTOMLEFT",18,12); lfgwNote:SetPoint("RIGHT",-18,0); lfgwNote:SetJustifyH("LEFT")
   end
 
   -- 2.8.12: 포에버 던전 기록 (판마다 시간 · 골드 · XP · 보스 스플릿)
@@ -3758,7 +3758,7 @@ function UI:BuildQOL()
     p.drunText:SetJustifyH("LEFT"); p.drunText:SetJustifyV("TOP")
     if p.drunText.SetSpacing then p.drunText:SetSpacing(3) end
     p.drunLayout=function()
-      local avail=(drun.body:GetWidth() or 0)-44
+      local avail=(drun.body:GetWidth() or 0)-36
       if avail<200 then avail=700 end
       local function tw(btn) return (btn.label and btn.label:GetStringWidth()) or 60 end
       local pad,gap=14,4
@@ -3769,11 +3769,11 @@ function UI:BuildQOL()
       for _,btn in ipairs(p.drunButtons) do
         local w=math.max(48,tw(btn)+pad); btn:SetWidth(w)
         if x>0 and x+w>avail then x=0; extra=extra+31 end
-        btn:ClearAllPoints(); btn:SetPoint("TOPLEFT",22+x,-88-extra)
+        btn:ClearAllPoints(); btn:SetPoint("TOPLEFT",18+x,-88-extra)
         x=x+w+gap
       end
-      p.drunInfo:ClearAllPoints(); p.drunInfo:SetPoint("TOPLEFT",22,-124-extra)
-      p.drunText:ClearAllPoints(); p.drunText:SetPoint("TOPLEFT",22,-146-extra); p.drunText:SetPoint("RIGHT",-22,0)
+      p.drunInfo:ClearAllPoints(); p.drunInfo:SetPoint("TOPLEFT",18,-124-extra)
+      p.drunText:ClearAllPoints(); p.drunText:SetPoint("TOPLEFT",18,-146-extra); p.drunText:SetPoint("RIGHT",-18,0)
       drun:SetBodyHeight(146+extra+(p.drunText:GetStringHeight() or 0)+18)
     end
     -- 줄바꿈 폭은 화면에 그려진 뒤에야 정해지므로 한 프레임 뒤에 한 번 더 잼
@@ -3793,9 +3793,9 @@ function UI:BuildQOL()
   if USM then
     p.uiscaleRow=self:Toggle(uiscale.body,"UI 배율 자동 맞추기","enabled",function() return USM:GetDB() end,function(v) USM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
     p.uiscaleText=self:Font(uiscale.body,9,"",C.muted)
-    p.uiscaleText:SetPoint("TOPLEFT",22,-52); p.uiscaleText:SetPoint("RIGHT",-22,0); p.uiscaleText:SetJustifyH("LEFT")
+    p.uiscaleText:SetPoint("TOPLEFT",18,-52); p.uiscaleText:SetPoint("RIGHT",-18,0); p.uiscaleText:SetJustifyH("LEFT")
     local usNote=self:Font(uiscale.body,8,"끄면 켜기 전 배율로 되돌립니다 · QHD 는 글자 · 창이 작아 보일 수 있어요",C.muted)
-    usNote:SetPoint("TOPLEFT",22,-74); usNote:SetPoint("RIGHT",-22,0); usNote:SetJustifyH("LEFT")
+    usNote:SetPoint("TOPLEFT",18,-74); usNote:SetPoint("RIGHT",-18,0); usNote:SetJustifyH("LEFT")
   end
 
   -- 3) Chat bubbles -------------------------------------------------------------------
@@ -3808,19 +3808,19 @@ function UI:BuildQOL()
     if type(_G.NiniMedia_SetBubbleFontSize)=="function" then _G.NiniMedia_SetBubbleFontSize(size) end
   end,function(v) return math.floor((tonumber(v) or 10)+.5).." px" end)
   local bubbleNote=self:Font(bubble.body,8,"필드 · 쐐기 · 레이드 존 진입 시 저장된 크기를 다시 적용합니다.",C.muted)
-  bubbleNote:SetPoint("BOTTOMLEFT",22,18); bubbleNote:SetPoint("RIGHT",-22,0)
+  bubbleNote:SetPoint("BOTTOMLEFT",18,18); bubbleNote:SetPoint("RIGHT",-18,0)
 
   -- 4) Dungeon search -----------------------------------------------------------------
   local finder=self:AccordionSection(p,"finder","던전 검색","참가 신청 창 아래에 한글 던전 선택 패널 표시",106,false)
   p.finderRow=self:Toggle(finder.body,"한글 던전 검색 패널","dungeonSearchEnabled",mainDB,function()
     if NT.DungeonSearch then NT.DungeonSearch:Initialize(); NT.DungeonSearch:Refresh() end
   end,-12)
-  p.finderReset=self:Button(finder.body,"검색 패널 위치 초기화",176,28,function()
+  p.finderReset=self:Button(finder.body,"검색 패널 위치 초기화",176,26,function()
     local db=NT:GetDB(); db.dungeonSearchPosition=nil
     if NT.DungeonSearch and NT.DungeonSearch.Place then NT.DungeonSearch:Place() end
     UI:RefreshVisiblePage()
   end)
-  p.finderReset:SetPoint("BOTTOMLEFT",22,16)
+  p.finderReset:SetPoint("BOTTOMLEFT",18,16)
   local finderNote=self:Font(finder.body,8,"기본 검색 필터는 유지하고, 던전 선택만 빠르게 바꿉니다.",C.muted)
   finderNote:SetPoint("LEFT",p.finderReset,"RIGHT",14,0); finderNote:SetPoint("RIGHT",-20,0); finderNote:SetJustifyH("LEFT")
   finder.forceHidden=NT.FOREVER     -- 2.8.0: 던전 검색 패널은 본섭 파티 찾기용
@@ -3833,12 +3833,12 @@ function UI:BuildQOL()
   })
   p.miniRow=self:Toggle(mini.body,"NiniTools 미니맵 버튼","visible",function() return miniProxy end,function() UI:RefreshVisiblePage() end,-12)
   local miniNote=self:Font(mini.body,8,"왼쪽 클릭: NiniTools 열기 · 오른쪽 클릭: 화면 & 편의 바로 열기",C.muted)
-  miniNote:SetPoint("BOTTOMLEFT",22,16); miniNote:SetPoint("RIGHT",-22,0)
+  miniNote:SetPoint("BOTTOMLEFT",18,16); miniNote:SetPoint("RIGHT",-18,0)
 
   -- 6) NiniTools window ---------------------------------------------------------------
   local window=self:AccordionSection(p,"window","NiniTools 창 설정","설정창 배율 · 창 크기는 960×670 고정",136,false)
   local scale=CreateFrame("Slider",nil,window.body,"OptionsSliderTemplate")
-  scale:SetPoint("TOPLEFT",22,-54); scale:SetWidth(330); scale:SetMinMaxValues(65,150); scale:SetValueStep(5)
+  scale:SetPoint("TOPLEFT",18,-54); scale:SetWidth(330); scale:SetMinMaxValues(65,150); scale:SetValueStep(5)
   if scale.SetObeyStepOnDrag then scale:SetObeyStepOnDrag(true) end
   if scale.Low then scale.Low:SetText("65%") end; if scale.High then scale.High:SetText("150%") end; if scale.Text then scale.Text:SetText("") end
   p.windowScaleSlider=scale
@@ -3860,10 +3860,10 @@ function UI:BuildQOL()
   end
   scale:SetScript("OnMouseUp",commitScale); scale:SetScript("OnHide",commitScale)
   scale:SetScript("OnUpdate",function(s) if s.adjusting and IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then commitScale(s) end end)
-  p.windowReset=self:Button(window.body,"배율 100%로",120,30,function()
+  p.windowReset=self:Button(window.body,"배율 100%로",120,26,function()
     scale:SetValue(100); UI:ApplyWindowScale(1); UI:RefreshVisiblePage()
   end)
-  p.windowReset:SetPoint("BOTTOMLEFT",22,14)
+  p.windowReset:SetPoint("BOTTOMLEFT",18,14)
   p.windowSize=self:Font(window.body,9,"",C.muted); p.windowSize:SetPoint("LEFT",p.windowReset,"RIGHT",16,0)
 
   -- 2.8.12: 칸이 많아 길던 페이지를 세부 탭으로 나눔 (칸이 없는 탭은 숨김)
@@ -4004,13 +4004,13 @@ function UI:BuildTools()
   local function rightCol(sec,y) sec:ClearAllPoints(); sec:SetPoint("TOPLEFT",16+LEFT_W+8,y); sec:SetPoint("TOPRIGHT",-16,y) end
 
   local versions=self:Section(p,"버전","현재 NiniTools 버전",-8,82); leftCol(versions,-8)
-  p.versionText=self:Font(versions,12,"",C.text); p.versionText:SetPoint("TOPLEFT",16,-58); p.versionText:SetPoint("RIGHT",-16,0); p.versionText:SetJustifyH("LEFT")
+  p.versionText=self:Font(versions,12,"",C.text); p.versionText:SetPoint("TOPLEFT",14,-58); p.versionText:SetPoint("RIGHT",-14,0); p.versionText:SetJustifyH("LEFT")
 
   local addons=self:Section(p,"현재 환경","주요 연동 애드온 로드 상태",-98,172); leftCol(addons,-98)
-  p.addonText=self:Font(addons,10,"",C.text); p.addonText:SetPoint("TOPLEFT",16,-58); p.addonText:SetPoint("RIGHT",-16,0); p.addonText:SetJustifyH("LEFT")
+  p.addonText=self:Font(addons,10,"",C.text); p.addonText:SetPoint("TOPLEFT",14,-58); p.addonText:SetPoint("RIGHT",-14,0); p.addonText:SetJustifyH("LEFT")
 
   local actions=self:Section(p,"유지관리","자주 쓰는 공통 작업 · 명령어를 외우지 않아도 됩니다",-8,NT.FOREVER and 104 or 146); rightCol(actions,-8)
-  local b1=self:Button(actions,"UI 다시 불러오기",130,32,function() ReloadUI() end); b1:SetPoint("TOPLEFT",16,-58)
+  local b1=self:Button(actions,"UI 다시 불러오기",130,32,function() ReloadUI() end); b1:SetPoint("TOPLEFT",14,-58)
   local back=self:Button(actions,"메인 설정으로",130,32,function() UI:ShowPage(NT:GetDB().lastPage or "HOME") end); back:SetPoint("LEFT",b1,"RIGHT",10,0)
   local exb=self:Button(actions,"EXBoss 프로필",130,32,function() if NT.ExbossS2 then NT.ExbossS2:OpenDialog() end end); exb:SetPoint("LEFT",back,"RIGHT",10,0)
   local nui=self:Button(actions,"/nui install",130,32,function() if NT.NaowhUILink then NT.NaowhUILink:OpenInstaller() end end); nui:SetPoint("LEFT",exb,"RIGHT",10,0)
@@ -4044,7 +4044,7 @@ function UI:BuildTools()
   local recRows={}
   local function confirmButton(parent,text,fn)
     local b
-    b=self:Button(parent,text,150,28,function()
+    b=self:Button(parent,text,150,26,function()
       if b.armed then
         b.armed=nil; b.label:SetText(text); fn()
         UI:RefreshVisiblePage()
@@ -4083,7 +4083,7 @@ function UI:BuildTools()
     lastBtn=clr2
   end
   if AP then   -- 2.8.9: 풀별 부하 기록을 게임 안에서 보기
-    local view=self:Button(rec,"부하 기록 보기",150,28,function() UI:ShowPerfLog() end)
+    local view=self:Button(rec,"부하 기록 보기",150,26,function() UI:ShowPerfLog() end)
     if lastBtn then view:SetPoint("LEFT",lastBtn,"RIGHT",10,0) else view:SetPoint("BOTTOMLEFT",18,14) end
   end
   if not AP and not NC then
@@ -4122,10 +4122,10 @@ function UI:BuildTools()
   p.fontBody=self:DropdownRow(fsec,"본문 글꼴",-50,fitems,fontGet("body"),fontPick("body"),164)
   p.fontNum=self:DropdownRow(fsec,"숫자 글꼴",-50,fitems,fontGet("num"),fontPick("num"),164)
   -- 한 줄에 나란히: 본문은 왼쪽 절반, 숫자는 오른쪽 절반
-  p.fontBody:ClearAllPoints(); p.fontBody:SetPoint("TOPLEFT",18,-50); p.fontBody:SetPoint("RIGHT",fsec,"CENTER",-10,0)
-  p.fontNum:ClearAllPoints(); p.fontNum:SetPoint("TOPLEFT",fsec,"TOP",10,-50); p.fontNum:SetPoint("RIGHT",-18,0)
+  p.fontBody:ClearAllPoints(); p.fontBody:SetPoint("TOPLEFT",14,-50); p.fontBody:SetPoint("RIGHT",fsec,"CENTER",-10,0)
+  p.fontNum:ClearAllPoints(); p.fontNum:SetPoint("TOPLEFT",fsec,"TOP",10,-50); p.fontNum:SetPoint("RIGHT",-14,0)
   p.fontNow=self:Font(fsec,8,"",C.muted)
-  p.fontNow:SetPoint("BOTTOMLEFT",22,9); p.fontNow:SetPoint("RIGHT",-22,0); p.fontNow:SetJustifyH("LEFT")
+  p.fontNow:SetPoint("BOTTOMLEFT",14,9); p.fontNow:SetPoint("RIGHT",-14,0); p.fontNow:SetJustifyH("LEFT")
   p.contentHeight=p.recShort and 282 or (-y+224+12)
 
   p.Refresh=function(self)
@@ -4134,13 +4134,14 @@ function UI:BuildTools()
     if NT.Adapters and type(NT.Adapters.GetAllStates)=="function" then
       for _,state in ipairs(NT.Adapters:GetAllStates()) do
         local word=NT.Adapters:StatusWord(state)
-        local color=(word=="READY" and "|cff59e58c") or (word=="LOADED*" and "|cffffc857") or (word=="ENABLED" and "|cff7ec8ff") or "|cff73808a"
+        local hex=function(c) return string.format("|cff%02x%02x%02x",math.floor(c[1]*255+.5),math.floor(c[2]*255+.5),math.floor(c[3]*255+.5)) end
+        local color=(word=="READY" and hex(C.accent)) or (word=="LOADED*" and hex(C.warn)) or (word=="ENABLED" and hex(C.text)) or hex(C.muted)   -- 2.15.0: 상태 색 통일
         lines[#lines+1]=string.format("%-24s %s%s|r",state.label,color,word)
       end
     else
       local names={"BigWigs","LittleWigs","NorthernSkyRaidTools","EllesmereUI","EXBoss"}
       for _,name in ipairs(names) do
-        lines[#lines+1]=string.format("%-24s %s",name,NT:IsAddonLoaded(name) and "|cff59e58c로드됨|r" or "|cff73808a미로드|r")
+        lines[#lines+1]=string.format("%-24s %s",name,NT:IsAddonLoaded(name) and UI:ColorText("로드됨",C.accent) or UI:ColorText("미로드",C.muted))
       end
     end
     self.addonText:SetText(table.concat(lines,"\n"))

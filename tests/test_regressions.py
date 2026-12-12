@@ -739,6 +739,14 @@ check('2.15 던전 기록 칸 높이 = 최근 기록 글 길이에 맞춤', 'dru
       and 'if self.drunLayoutSoon then self.drunLayoutSoon() end' in _q and 'C_Timer.After(0,function() p.drunLayout() end)' in _q and 'function f:SetBodyHeight(h)' in ui)
 check('2.15 기록 지우기 확인 문구가 바뀔 때마다 버튼 다시 배치', _q.count('p.drunClear.label:SetText(')==3 and _q.count('p.drunLayoutSoon() end end)')==1
       and 'p.drunClear.label:SetText("한 번 더 누르기"); p.drunLayoutSoon()' in _q and 'p.drunClear.label:SetText("기록 지우기"); p.drunLayoutSoon()\n      DRM:ClearHistory()' in _q)
+_home=rd('HomeUI.lua')
+check('2.15 홈 최근 던전 · 새 소식: 줄마다 따로 그림 (첫 줄만 보이고 칸이 비던 문제)', 'local function fillRows(section, rows, lines)' in _home
+      and 'local rh=fillRows(recent, self.recentRows, lines)' in _home and 'local nh=fillRows(news, self.newsRows, newsLines)' in _home and 'recentText' not in _home)
+_allui=ui+_home+rd('CommandsUI.lua')
+_hs=sorted(set(int(h) for h in _re.findall(r'[:.]Button\(\s*[^,\n]+,[^,\n]+,\s*[0-9]+,\s*([0-9]+)\s*[,)]',_allui)))
+check('2.15 버튼 높이: 칩 24 · 칸 안 26 · 큰 동작 32 (목록 줄 안 17 · 머리줄 20 만 예외) %s'%_hs, set(_hs)<={17,20,24,26,32})
+check('2.15 칸 안 여백: 접는 칸 본문 18 · 일반 칸 14 (22 없음)', not _re.search(r'"(TOPLEFT|BOTTOMLEFT)",22,',ui) and 'SetPoint("TOPLEFT",18+x,-88-extra)' in ui)
+check('2.15 애드온 상태 READY = 테마 강조색', 'word=="READY" and hex(C.accent)' in ui and '로드됨|r' not in ui)
 check('2.15 GTFO 칸 아래 빈 줄 없음 (176 · 정보 상자 높이 고정)', '"바닥 위험 경고 종류 · BigWigs 발밑음 브리지",176,true)' in ui and 'gtfoInfo:SetHeight(108)' in ui)
 check('2.15 포에버 주시 징표: 8개 나열 (ChoiceRow)', 'p.fmacMarker=self:ChoiceRow(fmac.body,"주시 징표",-50,fmItems,' in _q)
 _t=builder('BuildTools')
