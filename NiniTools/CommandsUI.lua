@@ -96,7 +96,6 @@ end
 
 function UI:BuildCommands()
   local p = self:NewPage("CMD")
-  local W = 470
   local colY = { -8, -8 }
 
   for _, g in ipairs(GROUPS) do
@@ -109,9 +108,9 @@ function UI:BuildCommands()
       local sec = self:Section(p, g.title, g.sub, colY[g.col], h)
       sec:ClearAllPoints()
       if g.col == 1 then
-        sec:SetPoint("TOPLEFT", 16, colY[1]); sec:SetWidth(W)
+        sec:SetPoint("TOPLEFT", 16, colY[1]); sec:SetPoint("TOPRIGHT", p, "TOP", -5, colY[1])
       else
-        sec:SetPoint("TOPLEFT", 16 + W + 10, colY[2]); sec:SetPoint("TOPRIGHT", -16, colY[2])
+        sec:SetPoint("TOPLEFT", p, "TOP", 5, colY[2]); sec:SetPoint("TOPRIGHT", -16, colY[2])
       end
       colY[g.col] = colY[g.col] - h - 10
 
@@ -136,12 +135,12 @@ function UI:BuildCommands()
         btn:SetWidth(62)
 
         local cmd = self:Font(row, 9, r[4], C.muted)
-        cmd:SetPoint("RIGHT", btn, "LEFT", -10, 0)
+        cmd:SetPoint("RIGHT", btn, "LEFT", -6, 0)
         cmd:SetJustifyH("RIGHT")
 
         local desc = self:Font(row, 11, r[1], C.text)
         desc:SetPoint("LEFT", 6, 0)
-        desc:SetPoint("RIGHT", cmd, "LEFT", -8, 0)
+        desc:SetPoint("RIGHT", cmd, "LEFT", -6, 0)
         desc:SetJustifyH("LEFT")
         if UI.SingleLine then UI:SingleLine(desc) end
 

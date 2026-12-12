@@ -6,12 +6,14 @@ NT.UI = UI
 
 UI.pages = {}
 UI.navButtons = {}
--- 2.15.0: 세로 세부 메뉴 — 왼쪽 고정 사이드바(176) 옆에서도 예전 설정 폭(984)을 지키려고 창 최소 폭 1220
-UI.MIN_WIDTH = 1220
-UI.DEFAULT_HEIGHT = 700
-UI.SIDEBAR_WIDTH = 176
-UI.SIDEBAR_OFFSET = 192
-UI.MIN_BODY_WIDTH = 984
+-- 2.15.0: 좁은 설정창 · 세부 메뉴에 맞춰 내용 폭도 줄인다.
+UI.MIN_WIDTH = 960
+UI.DEFAULT_WIDTH = 1020
+UI.DEFAULT_HEIGHT = 680
+UI.SIDEBAR_WIDTH = 160
+UI.SIDEBAR_OFFSET = 176
+UI.MIN_BODY_WIDTH = 928
+UI.MIN_GROUP_BODY_WIDTH = 752
 -- 2.3.0: five primary tabs only.  Maintenance lives behind the title-bar gear.
 UI.pageOrder = {"HOME","GOLD","KICK","NSRT","QOL","MEDIA","CAL","CMD"}
 -- 2.8.0: 포에버에는 차단 · NSRT · 달력 모듈이 없다.
@@ -80,14 +82,58 @@ function UI:ColorText(text, color)
   return string.format("|cff%02x%02x%02x%s|r", r*255,g*255,b*255,tostring(text))
 end
 
-function UI:Backdrop(frame, color, border)
-  frame:SetBackdrop({
-    bgFile="Interface\\Buttons\\WHITE8x8",
-    edgeFile="Interface\\Buttons\\WHITE8x8",
-    edgeSize=1,
-  })
-  frame:SetBackdropColor(color[1],color[2],color[3],0.96)
-  frame:SetBackdropBorderColor(border[1],border[2],border[3],0.9)
+-- Radius is measured in UI units and does not stretch when a panel resizes.
+-- Four antialiased corner masks plus straight strips work on both retail and Forever.
+local ROUND_MEDIA="Interface\\AddOns\\NiniTools\\Media\\UI\\"
+local function roundPieces(frame,radius,border,layer,level)
+  local parts={}
+  local function piece(point,other,x,y,w,h,corner,flipX,flipY)
+    local t=frame:CreateTexture(nil,layer,nil,level)
+    t:SetPoint(point,frame,point,x,y)
+    if other then t:SetPoint(other[1],frame,other[1],other[2],other[3]) end
+    if w then t:SetWidth(w) end; if h then t:SetHeight(h) end
+    if corner then
+      t:SetTexture(ROUND_MEDIA..(border and ("CornerBorder"..radius) or "CornerFill")..".tga")
+      t:SetTexCoord(flipX and 1 or 0,flipX and 0 or 1,flipY and 1 or 0,flipY and 0 or 1)
+    else t:SetTexture("Interface\\Buttons\\WHITE8x8") end
+    if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+    if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+    parts[#parts+1]=t
+  end
+  local r=radius
+  piece("TOPLEFT",nil,0,0,r,r,true,false,false)
+  piece("TOPRIGHT",nil,0,0,r,r,true,true,false)
+  piece("BOTTOMLEFT",nil,0,0,r,r,true,false,true)
+  piece("BOTTOMRIGHT",nil,0,0,r,r,true,true,true)
+  piece("TOPLEFT",{"TOPRIGHT",-r,0},r,0,nil,border and 1 or r)
+  piece("BOTTOMLEFT",{"BOTTOMRIGHT",-r,0},r,0,nil,border and 1 or r)
+  if border then
+    piece("TOPLEFT",{"BOTTOMLEFT",0,r},0,-r,1,nil)
+    piece("TOPRIGHT",{"BOTTOMRIGHT",0,r},0,-r,1,nil)
+  else
+    piece("TOPLEFT",{"BOTTOMRIGHT",0,r},0,-r,nil,nil)
+  end
+  return parts
+end
+local function tintPieces(parts,r,g,b,a)
+  for _,t in ipairs(parts) do t:SetVertexColor(r,g,b,a or 1) end
+end
+function UI:Backdrop(frame,color,border,radius)
+  if not frame.niniRound then
+    radius=radius or 6
+    frame:SetBackdrop(nil)
+    frame.niniRound={fill=roundPieces(frame,radius,false,"BACKGROUND",-8),edge=roundPieces(frame,radius,true,"BORDER",-1),radius=radius}
+    frame.SetBackdropColor=function(f,r,g,b,a)
+      f.niniRound.bgColor={r,g,b,a or 1}; tintPieces(f.niniRound.fill,r,g,b,a)
+    end
+    frame.SetBackdropBorderColor=function(f,r,g,b,a)
+      f.niniRound.edgeColor={r,g,b,a or 1}; tintPieces(f.niniRound.edge,r,g,b,a)
+    end
+    frame.GetBackdropColor=function(f) return unpack(f.niniRound.bgColor or {1,1,1,1}) end
+    frame.GetBackdropBorderColor=function(f) return unpack(f.niniRound.edgeColor or {1,1,1,1}) end
+  end
+  frame:SetBackdropColor(color[1],color[2],color[3],.96)
+  frame:SetBackdropBorderColor(border[1],border[2],border[3],.90)
 end
 
 function UI:GoldColor(amount)
@@ -333,7 +379,7 @@ end
 function UI:Button(parent, text, width, height, fn)
   local b=CreateFrame("Button",nil,parent,"BackdropTemplate")
   b:SetSize(width or 130,height or 30)
-  self:Backdrop(b,C.panel2,C.border)
+  self:Backdrop(b,C.panel2,C.border,4)
   b:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],0.72)
   b:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],0.82)
 
@@ -1095,12 +1141,9 @@ function UI:AccordionGroups(page,groups,dbKey,map)
   page.viewport:ClearAllPoints()
   page.viewport:SetPoint("TOPLEFT",page.host,"TOPLEFT",self.SIDEBAR_OFFSET,0)
   page.viewport:SetPoint("BOTTOMRIGHT",page.host,"BOTTOMRIGHT",-32,0)
+  if page.Layout then page:Layout() end
 
-  local caption=self:Font(bar,10,"세부 설정",C.navText)
-  caption:SetPoint("TOPLEFT",14,-12)
-  local rule=bar:CreateTexture(nil,"ARTWORK")
-  rule:SetColorTexture(C.border[1],C.border[2],C.border[3],1)
-  rule:SetPoint("TOPLEFT",12,-35); rule:SetPoint("TOPRIGHT",-12,-35); rule:SetHeight(1)
+  local icons={screen=0,combat=1,party=2,nini=3,interrupt=4,alerts=5,sound=6,callme=7,navi=8}
   local function saved()
     local db=NT:GetDB()
     db.subTabs=type(db.subTabs)=="table" and db.subTabs or {}
@@ -1109,20 +1152,24 @@ function UI:AccordionGroups(page,groups,dbKey,map)
   function page:SaveGroup() saved()[dbKey]=self.currentGroup end
   page.currentGroup=saved()[dbKey] or groups[1][1]
   for _,g in ipairs(groups) do
-    local b=CreateFrame("Button",nil,bar)
+    local b=CreateFrame("Button",nil,bar,"BackdropTemplate")
     b.id=g[1]; page.groupNames[g[1]]=g[2]
-    b:SetHeight(40)
-    b.bg=b:CreateTexture(nil,"BACKGROUND"); b.bg:SetAllPoints()
+    b:SetHeight(38)
+    self:Backdrop(b,C.panel2,C.border,4)
+    b:SetBackdropBorderColor(0,0,0,0)
+    b.icon=b:CreateTexture(nil,"ARTWORK")
+    b.icon:SetTexture(ROUND_MEDIA.."MenuIcons.tga"); b.icon:SetSize(18,18); b.icon:SetPoint("LEFT",11,0)
+    local idx=icons[b.id] or 3; local col,rr=idx%4,math.floor(idx/4)
+    b.icon:SetTexCoord(col/4,(col+1)/4,rr/4,(rr+1)/4)
     b.label=self:Font(b,10,g[2],C.navText)
-    b.label:SetPoint("LEFT",14,0); b.label:SetPoint("RIGHT",-22,0); b.label:SetJustifyH("LEFT")
+    b.label:SetPoint("LEFT",34,0); b.label:SetPoint("RIGHT",-4,0); b.label:SetJustifyH("LEFT")
     self:SingleLine(b.label)
     b.line=b:CreateTexture(nil,"ARTWORK")
-    b.line:SetPoint("TOPLEFT",0,-2); b.line:SetPoint("BOTTOMLEFT",0,2); b.line:SetWidth(4)
-    b.arrow=self:Font(b,9,">",C.muted); b.arrow:SetPoint("RIGHT",-10,0)
+    b.line:SetPoint("TOPLEFT",1,-6); b.line:SetPoint("BOTTOMLEFT",1,6); b.line:SetWidth(3)
     b:SetScript("OnClick",function(self) page:ShowGroup(self.id) end)
     b:SetScript("OnEnter",function(self)
       if page.currentGroup~=self.id then
-        self.bg:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],1)
+        self:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],1)
         self.label:SetTextColor(C.text[1],C.text[2],C.text[3],1)
       end
     end)
@@ -1139,22 +1186,22 @@ function UI:AccordionGroups(page,groups,dbKey,map)
     if not hasVisible(self.currentGroup) then
       for _,g in ipairs(self.groups) do if hasVisible(g[1]) then self.currentGroup=g[1]; break end end
     end
-    local y=-44
+    local y=-8
     for _,b in ipairs(self.groupButtons) do
       local show=hasVisible(b.id)
       b:SetShown(show)
       if show then
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT",bar,"TOPLEFT",6,y); b:SetPoint("TOPRIGHT",bar,"TOPRIGHT",-6,y)
-        y=y-44
+        y=y-42
         local active=b.id==self.currentGroup
         b.line:SetShown(active)
         b.line:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],1)
-        if active then b.bg:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],.17)
-        else b.bg:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],.38) end
+        if active then b:SetBackdropColor(C.accent[1],C.accent[2],C.accent[3],.17)
+        else b:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],.38) end
         local c=active and C.accent or C.navText
         b.label:SetTextColor(c[1],c[2],c[3],1)
-        b.arrow:SetTextColor(c[1],c[2],c[3],1)
+        b.icon:SetVertexColor(c[1],c[2],c[3],1)
       end
     end
   end
@@ -1186,9 +1233,9 @@ function UI:AccordionSection(page,id,title,subtitle,bodyHeight,defaultOpen)
   f.header=header
 
   local base=header:CreateTexture(nil,"BACKGROUND",nil,-1)
-  base:SetAllPoints(); f.headerBase=base
+  base:SetPoint("TOPLEFT",4,-3); base:SetPoint("BOTTOMRIGHT",-4,3); f.headerBase=base
   local hover=header:CreateTexture(nil,"BACKGROUND")
-  hover:SetAllPoints()
+  hover:SetPoint("TOPLEFT",4,-3); hover:SetPoint("BOTTOMRIGHT",-4,3)
   hover:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],0)
   f.headerHover=hover
 
@@ -1219,7 +1266,7 @@ function UI:AccordionSection(page,id,title,subtitle,bodyHeight,defaultOpen)
 
   local divider=f:CreateTexture(nil,"ARTWORK")
   divider:SetColorTexture(C.border[1],C.border[2],C.border[3],0.58)
-  divider:SetPoint("TOPLEFT",0,-f.headerHeight); divider:SetPoint("TOPRIGHT",0,-f.headerHeight); divider:SetHeight(1)
+  divider:SetPoint("TOPLEFT",5,-f.headerHeight); divider:SetPoint("TOPRIGHT",-5,-f.headerHeight); divider:SetHeight(1)
 
   local body=CreateFrame("Frame",nil,f)
   body:SetPoint("TOPLEFT",0,-f.headerHeight)
@@ -1273,7 +1320,7 @@ function UI:Card(parent, title, value, hint, x, y, w, h)
 
   local top=f:CreateTexture(nil,"ARTWORK")
   top:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],0.82)
-  top:SetPoint("TOPLEFT",0,0); top:SetPoint("TOPRIGHT",0,0); top:SetHeight(2)
+  top:SetPoint("TOPLEFT",7,-1); top:SetPoint("TOPRIGHT",-7,-1); top:SetHeight(2)
 
   f.title=self:Font(f,10,title,C.muted); f.title:SetPoint("TOPLEFT",14,-14)
   f.value=self:Font(f,18,value,C.text); f.value:SetPoint("TOPLEFT",14,-38)
@@ -1281,24 +1328,33 @@ function UI:Card(parent, title, value, hint, x, y, w, h)
   return f
 end
 
+function UI:MigrateCompactWindow(db)
+  if db.compactLayoutVersion==1 then return end
+  if tonumber(db.windowWidth)==1220 then
+    db.windowWidth=self.DEFAULT_WIDTH
+    if tonumber(db.windowHeight)==700 then db.windowHeight=self.DEFAULT_HEIGHT end
+  end
+  db.compactLayoutVersion=1
+end
 function UI:BuildFrame()
   if self.frame then return self.frame end
 
-  local BASE_W=self.MIN_WIDTH
-  local TITLE_H=40
-  local NAV_H=44
+  local BASE_W=self.DEFAULT_WIDTH
+  local TITLE_H=36
+  local NAV_H=40
 
   local f=CreateFrame("Frame","NiniToolsMainFrame",UIParent,"BackdropTemplate")
   local db=NT:GetDB()
-  f:SetSize(clamp(db.windowWidth or BASE_W,BASE_W,1600),clamp(db.windowHeight or self.DEFAULT_HEIGHT,480,1100))
+  self:MigrateCompactWindow(db)
+  f:SetSize(clamp(db.windowWidth or BASE_W,self.MIN_WIDTH,1600),clamp(db.windowHeight or self.DEFAULT_HEIGHT,480,1100))
   f:SetPoint("CENTER")
   f:SetScale(1)
   f:SetFrameStrata("HIGH")
   f:SetClampedToScreen(true)
   f:SetMovable(true); f:EnableMouse(true)
   f:SetResizable(true)
-  f:SetResizeBounds(BASE_W,480,1600,1100)
-  self:Backdrop(f,C.bg,C.border)
+  f:SetResizeBounds(self.MIN_WIDTH,480,1600,1100)
+  self:Backdrop(f,C.bg,C.border,10)
   f:SetBackdropColor(C.bg[1],C.bg[2],C.bg[3],0.985)
   f:Hide()
   self.frame=f
@@ -1316,7 +1372,7 @@ function UI:BuildFrame()
   end)
 
   local titleBar=CreateFrame("Frame",nil,f,"BackdropTemplate")
-  titleBar:SetPoint("TOPLEFT",0,0); titleBar:SetPoint("TOPRIGHT",0,0); titleBar:SetHeight(TITLE_H)
+  titleBar:SetPoint("TOPLEFT",5,-4); titleBar:SetPoint("TOPRIGHT",-5,-4); titleBar:SetHeight(TITLE_H-4)
   self:Backdrop(titleBar,C.sidebar,C.border)
   titleBar:SetBackdropColor(C.sidebar[1],C.sidebar[2],C.sidebar[3],0.99)
   titleBar:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],0.70)
@@ -1368,15 +1424,15 @@ function UI:BuildFrame()
 
   -- Main navigation is horizontal, matching the layout direction the user prefers.
   local navBar=CreateFrame("Frame",nil,f,"BackdropTemplate")
-  navBar:SetPoint("TOPLEFT",0,-TITLE_H)
-  navBar:SetPoint("TOPRIGHT",0,-TITLE_H)
+  navBar:SetPoint("TOPLEFT",5,-TITLE_H)
+  navBar:SetPoint("TOPRIGHT",-5,-TITLE_H)
   navBar:SetHeight(NAV_H)
   self:Backdrop(navBar,C.sidebar,C.border)
   navBar:SetBackdropColor(C.sidebar[1],C.sidebar[2],C.sidebar[3],0.92)
   navBar:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],0.55)
   self.navBar=navBar
 
-  local widths={HOME=72,GOLD=108,KICK=128,NSRT=138,QOL=118,MEDIA=132,CAL=108,CMD=88}   -- 2.8.25: 명령어 탭 자리 (오른쪽 검색칸과 안 겹치게 탭 폭을 조금씩 줄임)
+  local widths={HOME=46,GOLD=83,KICK=99,NSRT=116,QOL=99,MEDIA=107,CAL=85,CMD=70}   -- 2.8.25: 명령어 탭 자리 (오른쪽 검색칸과 안 겹치게 탭 폭을 조금씩 줄임)
   local x=8
   for _,id in ipairs(self.pageOrder) do
     local b=CreateFrame("Button",nil,navBar)
@@ -1433,7 +1489,7 @@ function UI:BuildFrame()
   footer:SetPoint("BOTTOMLEFT",16,9)
   local grip=CreateFrame("Button",nil,f)
   grip:SetSize(26,26)
-  grip:SetPoint("BOTTOMRIGHT",-2,2)
+  grip:SetPoint("BOTTOMRIGHT",-5,5)
   grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
   grip:SetScript("OnMouseDown",function(_,button)
@@ -1539,7 +1595,7 @@ function UI:CollectSearchEntries()
         end
       end
       for _,section in ipairs(p.searchSections or {}) do
-        entries[#entries+1]={page=id,frame=section,title=section.searchTitle or "",sub=section.searchSub or ""}
+        if not section.forceHidden then entries[#entries+1]={page=id,frame=section,title=section.searchTitle or "",sub=section.searchSub or ""} end
       end
     end
   end
@@ -1595,7 +1651,7 @@ end
 
 function UI:BuildSearchBox(navBar)
   local bg=CreateFrame("Frame",nil,navBar,"BackdropTemplate")
-  bg:SetPoint("RIGHT",-12,0); bg:SetSize(188,30)   -- 본섭 메뉴 6개(약 840px) 오른쪽 빈자리에 맞춤
+  bg:SetPoint("RIGHT",-12,0); bg:SetSize(156,26)   -- 본섭 메뉴 6개(약 840px) 오른쪽 빈자리에 맞춤
   self:Backdrop(bg,C.panel2,C.border)
   local icon=bg:CreateTexture(nil,"ARTWORK"); icon:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
   icon:SetSize(14,14); icon:SetPoint("LEFT",7,-1); icon:SetVertexColor(.7,.74,.8,1)
@@ -1687,7 +1743,7 @@ function UI:NewPage(id)
   view:SetPoint("BOTTOMRIGHT",-32,0)
   view:EnableMouseWheel(true)
   local p=CreateFrame("Frame",nil,view)
-  p:SetSize(self.MIN_BODY_WIDTH,700)
+  p:SetSize(self.MIN_BODY_WIDTH,self.DEFAULT_HEIGHT)
   view:SetScrollChild(p)
   p.viewport=view
   p.host=host
@@ -1720,8 +1776,8 @@ function UI:NewPage(id)
     b:SetScript("OnClick",function() wheel(nil,direction) end)
   end
   local function layout()
-    p:SetWidth(math.max(UI.MIN_BODY_WIDTH,view:GetWidth()))
-    p:SetHeight(math.max(p.contentHeight or 700,view:GetHeight()))
+    p:SetWidth(math.max(p.groups and UI.MIN_GROUP_BODY_WIDTH or UI.MIN_BODY_WIDTH,view:GetWidth()))
+    p:SetHeight(math.max(p.contentHeight or 1,view:GetHeight()))
     local maximum=math.max(0,p:GetHeight()-view:GetHeight())
     bar:SetMinMaxValues(0,maximum)
     bar:SetValue(clamp(bar:GetValue(),0,maximum))
@@ -1794,7 +1850,7 @@ function UI:BuildNSRT()
   scroll:SetPoint("TOPLEFT",10,-10); scroll:SetPoint("BOTTOMRIGHT",-26,26)
   local edit=CreateFrame("EditBox",nil,scroll)
   edit:SetMultiLine(true); edit:SetAutoFocus(false); edit:SetFontObject(ChatFontNormal)
-  edit:SetWidth(900); edit:SetHeight(176); edit:SetTextInsets(4,4,4,4)
+  edit:SetWidth(820); scroll:HookScript("OnSizeChanged",function(self) edit:SetWidth(math.max(1,self:GetWidth())) end); edit:SetHeight(176); edit:SetTextInsets(4,4,4,4)
   edit:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
   scroll:SetScrollChild(edit)
   p.nsrtPaste=edit
@@ -1805,10 +1861,10 @@ function UI:BuildNSRT()
 
   -- Primary action button: intentionally large because this page has one main action.
   local applyBtn=CreateFrame("Button",nil,sec,"BackdropTemplate")
-  applyBtn:SetPoint("TOPLEFT",18,-306); applyBtn:SetSize(390,66)
+  applyBtn:SetPoint("TOPLEFT",18,-306); applyBtn:SetSize(310,66)
   self:Backdrop(applyBtn,C.panel2,C.border)
   applyBtn.bg=applyBtn:CreateTexture(nil,"BACKGROUND")
-  applyBtn.bg:SetAllPoints(); applyBtn.bg:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],0.18)
+  applyBtn.bg:SetPoint("TOPLEFT",4,-3); applyBtn.bg:SetPoint("BOTTOMRIGHT",-4,3); applyBtn.bg:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],0.18)
   applyBtn.title=self:Font(applyBtn,14,"NSRT 개인 메모에 적용",C.text)
   applyBtn.title:SetPoint("CENTER",0,8)
   applyBtn.sub=self:Font(applyBtn,8,"붙여넣기 → 자동 판별 → 개인 메모 저장",C.muted)
@@ -1825,7 +1881,7 @@ function UI:BuildNSRT()
 
   -- Live detection card.  This does not write anything to NSRT; it only parses.
   local result=CreateFrame("Frame",nil,sec,"BackdropTemplate")
-  result:SetPoint("TOPLEFT",424,-306); result:SetPoint("TOPRIGHT",-18,-306); result:SetHeight(66)
+  result:SetPoint("TOPLEFT",344,-306); result:SetPoint("TOPRIGHT",-18,-306); result:SetHeight(66)
   self:Backdrop(result,C.panel2,C.border)
   result:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],0.72)
   p.nsrtResultCard=result
@@ -1836,14 +1892,14 @@ function UI:BuildNSRT()
   local labels={"보스","난이도","전문화","적용 상태"}
   local fields={}
   for i,label in ipairs(labels) do
-    local x=12+(i-1)*132
+    local x=12+(i-1)*120
     local l=self:Font(result,7,label,C.muted); l:SetPoint("TOPLEFT",x,-23)
-    local v=self:Font(result,9,"-",C.text); v:SetPoint("TOPLEFT",x,-41); v:SetWidth(i==4 and 96 or 112); v:SetJustifyH("LEFT")
+    local v=self:Font(result,9,"-",C.text); v:SetPoint("TOPLEFT",x,-41); v:SetWidth(i==4 and 96 or 100); v:SetJustifyH("LEFT")
     fields[i]=v
     if i<4 then
       local line=result:CreateTexture(nil,"ARTWORK")
       line:SetColorTexture(C.border[1],C.border[2],C.border[3],0.48)
-      line:SetPoint("TOPLEFT",x+120,-24); line:SetSize(1,32)
+      line:SetPoint("TOPLEFT",x+110,-24); line:SetSize(1,32)
     end
   end
   p.nsrtFields=fields
@@ -1918,7 +1974,7 @@ function UI:BuildNSRT()
   p.nsrtPickBoss, p.nsrtPickDiff = pickBoss, pickDiff
 
   p.nsrtResultText=self:Font(sec,8,"",C.muted)
-  p.nsrtResultText:SetPoint("TOPLEFT",424,-376)
+  p.nsrtResultText:SetPoint("TOPLEFT",344,-376)
   p.nsrtResultText:SetPoint("RIGHT",-18,0)
   p.nsrtResultText:SetJustifyH("LEFT")
 
@@ -2355,7 +2411,7 @@ function UI:BuildKick()
   -- 3) Important mob marker -------------------------------------------------------------
   local important=self:AccordionSection(p,"important","중요몹 ! 표시","쐐기 · 추종자 던전 · 레이드 중요 시전을 이름표 느낌표로 강조",494,false)
   local impLeft=CreateFrame("Frame",nil,important.body)
-  impLeft:SetPoint("TOPLEFT",0,0); impLeft:SetPoint("BOTTOMLEFT",0,0); impLeft:SetWidth(570)
+  impLeft:SetPoint("TOPLEFT",0,0); impLeft:SetPoint("BOTTOMLEFT",0,0); impLeft:SetWidth(450)
   p.importantRow=self:Toggle(impLeft,"중요몹 ! 표시 사용","importantCastMarkerEnabled",get,function(v)
     if _G.NiniKick and _G.NiniKick.SetDisplayOption then _G.NiniKick.SetDisplayOption("importantCastMarkerEnabled",v) end
   end,-8)
@@ -2408,7 +2464,7 @@ function UI:BuildKick()
   p.importantStyleRow=self:StyleCardRow(impLeft,"표시 스타일",-248,styleItems,
     function(v) return select(2,NT:GetImportantCastStyle(get().importantCastMarkerStyle))==v end,
     function(v) get().importantCastMarkerStyle=v; refreshMarker() end)
-  local impNote=self:Font(impLeft,8,"색은 둘 다 주황↔핫핑크 · 기본형=제자리 · 펄스형=두근두근 · 강조형=크게 부풀기",C.muted)
+  local impNote=self:Font(impLeft,8,"기본형=제자리 · 펄스형=박동 · 강조형=팽창",C.muted)
   impNote:SetPoint("TOPLEFT",22,-330); impNote:SetPoint("RIGHT",-12,0); impNote:SetJustifyH("LEFT")
   p.importantHaloRow=self:Toggle(impLeft,"「!」 흰 외곽선 (아주 얇게 · 60%)","importantCastRim",get,function() refreshMarker() end,-348)
 
@@ -2431,11 +2487,11 @@ function UI:BuildKick()
     UI:RefreshVisiblePage()
   end)
   posReset:SetPoint("LEFT",bangTest,"RIGHT",8,0)
-  local bangHint=self:Font(impLeft,8,"타겟 이름표에 띄움 · 띄운 동안 X·Y를 움직여 맞추세요",C.muted)
-  bangHint:SetPoint("LEFT",posReset,"RIGHT",10,0); bangHint:SetPoint("RIGHT",impLeft,"RIGHT",-12,0); bangHint:SetJustifyH("LEFT"); bangHint:SetWordWrap(true)
+  local bangHint=self:Font(impLeft,8,"X·Y로 위치 조절",C.muted)
+  bangHint:SetPoint("LEFT",posReset,"RIGHT",8,0); bangHint:SetPoint("RIGHT",impLeft,"RIGHT",-8,0); bangHint:SetJustifyH("LEFT"); bangHint:SetWordWrap(true)
 
   local preview=CreateFrame("Frame",nil,important.body,"BackdropTemplate")
-  preview:SetPoint("TOPRIGHT",-16,-12); preview:SetSize(336,260)
+  preview:SetPoint("TOPRIGHT",-16,-12); preview:SetSize(242,260)
   self:Backdrop(preview,C.sidebar,C.border)
   preview:SetBackdropColor(C.sidebar[1],C.sidebar[2],C.sidebar[3],0.88)
   preview.title=self:Font(preview,8,"실시간 애니메이션 미리보기",C.muted); preview.title:SetPoint("TOPLEFT",12,-10)
@@ -2563,10 +2619,10 @@ function UI:BuildKick()
     local listen=self:Button(p.ttsVoiceRow,"미리 듣기",86,28,function() if NT.SpeakTTS then NT:SpeakTTS("교란. 회피",true) end end)
     listen:SetPoint("RIGHT",p.ttsVoiceRow.button,"LEFT",-8,0)
   end
-  local openNSR=self:Button(defensive.body,"Naowh 리마인더 열기",160,26,function()
+  local openNSR=self:Button(defensive.body,"Naowh 리마인더 열기",150,26,function()
     if NT.NSRBridge then NT.NSRBridge:OpenNaowh() end
   end); openNSR:SetPoint("BOTTOMLEFT",22,12)
-  local reinstallNSR=self:Button(defensive.body,"니니 프로필 쓰기",138,26,function()
+  local reinstallNSR=self:Button(defensive.body,"니니 프로필 쓰기",130,26,function()
     if NT.NSRBridge then NT.NSRBridge:Reinstall() end
     UI:RefreshVisiblePage()
   end); reinstallNSR:SetPoint("LEFT",openNSR,"RIGHT",8,0)
@@ -2586,10 +2642,10 @@ function UI:BuildKick()
   -- 5) Combat overlays -----------------------------------------------------------------
   local combat=self:AccordionSection(p,"combat","전투 시간 / 주변 적 숫자","전투 중 필요한 정보만 화면에 간단히 표시",206,false)
   local left=CreateFrame("Frame",nil,combat.body,"BackdropTemplate")
-  left:SetPoint("TOPLEFT",14,-10); left:SetPoint("BOTTOMLEFT",14,12); left:SetWidth(446)
+  left:SetPoint("TOPLEFT",14,-10); left:SetPoint("BOTTOMLEFT",14,12); left:SetPoint("TOPRIGHT",combat.body,"TOP",-5,-10)
   self:Backdrop(left,C.sidebar,C.border); left:SetBackdropColor(C.sidebar[1],C.sidebar[2],C.sidebar[3],.45)
   local right=CreateFrame("Frame",nil,combat.body,"BackdropTemplate")
-  right:SetPoint("TOPRIGHT",-14,-10); right:SetPoint("BOTTOMRIGHT",-14,12); right:SetWidth(446)
+  right:SetPoint("TOPRIGHT",-14,-10); right:SetPoint("BOTTOMRIGHT",-14,12); right:SetPoint("TOPLEFT",combat.body,"TOP",5,-10)
   self:Backdrop(right,C.sidebar,C.border); right:SetBackdropColor(C.sidebar[1],C.sidebar[2],C.sidebar[3],.45)
 
   local leftTitle=self:Font(left,9,"전투시간",C.accent); leftTitle:SetPoint("TOPLEFT",14,-10)
@@ -2610,7 +2666,7 @@ function UI:BuildKick()
     return main.modules.enemyCount
   end
   local rightTitle=self:Font(right,9,"주변 적 숫자",C.accent); rightTitle:SetPoint("TOPLEFT",14,-10)
-  p.enemyCountRow=self:Toggle(right,"주변 적 숫자 표시 (암살: 목조르기/적 수 · 8야드)","enabled",enemyDB,function(v)
+  p.enemyCountRow=self:Toggle(right,"주변 적 숫자 표시 · 8야드","enabled",enemyDB,function(v)
     if _G.NiniEnemyCount and _G.NiniEnemyCount.SetEnabled then _G.NiniEnemyCount.SetEnabled(v) end
   end,-32)
   p.enemyCountSize=self:AdjustRow(right,"적 숫자 크기",-74,function()
@@ -2792,15 +2848,24 @@ function UI:BuildGold()
     return card
   end
 
-  local cardW=228
+  local cardW=216
   p.cardToday=makeCard(16,cardW,"오늘 순증감")
   p.cardWeek=makeCard(16+(cardW+10),cardW,"최근 7일")
   p.cardMonth=makeCard(16+(cardW+10)*2,cardW,"이번 달")
   p.cardTotal=makeCard(16+(cardW+10)*3,cardW,"총 보유 골드")
+  local function layoutGoldCards()
+    local w=math.floor((math.max(UI.MIN_BODY_WIDTH,p:GetWidth())-32-30)/4)
+    for i,c in ipairs({p.cardToday,p.cardWeek,p.cardMonth,p.cardTotal}) do
+      c:ClearAllPoints(); c:SetPoint("TOPLEFT",16+(i-1)*(w+10),-8); c:SetWidth(w)
+    end
+  end
+  p.viewport:HookScript("OnSizeChanged",layoutGoldCards)
+  p.viewport:HookScript("OnShow",layoutGoldCards)
+  layoutGoldCards()
 
   local left=CreateFrame("Frame",nil,p,"BackdropTemplate")
   left:SetPoint("TOPLEFT",16,-121)
-  left:SetSize(382,408)
+  left:SetSize(326,408)
   self:Backdrop(left,C.panel,C.border)
   left:SetBackdropColor(C.panel[1],C.panel[2],C.panel[3],0.76)
   p.charPanel=left
@@ -2831,7 +2896,7 @@ function UI:BuildGold()
   charScroll:SetPoint("BOTTOMRIGHT",-24,68)
   charScroll:EnableMouseWheel(true)
   local charChild=CreateFrame("Frame",nil,charScroll)
-  charChild:SetWidth(334)
+  charChild:SetWidth(286)
   charChild:SetHeight(1)
   charScroll:SetScrollChild(charChild)
   p.charScroll=charScroll
@@ -2852,8 +2917,8 @@ function UI:BuildGold()
     row:SetBackdropColor(0,0,0,0)
     row:SetBackdropBorderColor(0,0,0,0)
     row.rank=UI:SingleLine(UI:Font(row,9,"",C.muted)); row.rank:SetPoint("LEFT",5,0); row.rank:SetWidth(24); row.rank:SetJustifyH("LEFT")
-    row.name=UI:SingleLine(UI:Font(row,10,"",C.text)); row.name:SetPoint("LEFT",31,0); row.name:SetWidth(142); row.name:SetJustifyH("LEFT")
-    row.amount=UI:SingleLine(UI:Font(row,10,"",C.text)); row.amount:SetPoint("RIGHT",-4,0); row.amount:SetWidth(178); row.amount:SetJustifyH("RIGHT")
+    row.name=UI:SingleLine(UI:Font(row,10,"",C.text)); row.name:SetPoint("LEFT",31,0); row.name:SetWidth(100); row.name:SetJustifyH("LEFT")
+    row.amount=UI:SingleLine(UI:Font(row,10,"",C.text)); row.amount:SetPoint("RIGHT",-4,0); row.amount:SetWidth(152); row.amount:SetJustifyH("RIGHT")
     row:SetScript("OnClick",function(self)
       if not self.charKey then return end
       if p.selectedChar==self.charKey then p.selectedChar=nil else p.selectedChar=self.charKey end
@@ -3174,12 +3239,12 @@ function UI:BuildMedia()
   local labels={{"큰 피해 · High Damage","high",1},{"낮은 피해 · Low Damage","low",2},{"실수 / 실패 · Fail","fail",3},{"아군 피해 · Friendly Fire","friendly",4}}
   for i,it in ipairs(labels) do
     local row=self:Toggle(gtfo.body,it[1],it[2],proxy,function(v) setLevel(it[3],v) end,-16-(i-1)*38)
-    row:ClearAllPoints(); row:SetPoint("TOPLEFT",18,-12-(i-1)*38); row:SetSize(430,36)
+    row:ClearAllPoints(); row:SetPoint("TOPLEFT",18,-12-(i-1)*38); row:SetSize(348,36)
     p.gtfoRows[#p.gtfoRows+1]=row
   end
 
   local gtfoInfo=CreateFrame("Frame",nil,gtfo.body,"BackdropTemplate")
-  gtfoInfo:SetPoint("TOPLEFT",474,-14); gtfoInfo:SetPoint("BOTTOMRIGHT",-18,86)
+  gtfoInfo:SetPoint("TOPLEFT",382,-14); gtfoInfo:SetPoint("BOTTOMRIGHT",-18,86)
   self:Backdrop(gtfoInfo,C.panel2,C.border)
   gtfoInfo:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],0.52)
   p.mediaStatus=self:Font(gtfoInfo,10,"",C.text)
@@ -3188,7 +3253,7 @@ function UI:BuildMedia()
   local b1=self:Button(gtfo.body,"발밑 소리 테스트",144,28,function()
     if type(_G.NiniMedia_TestFloorSound)=="function" then _G.NiniMedia_TestFloorSound() end
     C_Timer.After(.15,function() UI:RefreshVisiblePage() end)
-  end); b1:SetPoint("TOPLEFT",474,-130)
+  end); b1:SetPoint("TOPLEFT",382,-130)
   local b2=self:Button(gtfo.body,"GTFO 소리 재적용",144,28,function()
     if type(_G.NiniMedia_ReapplyGTFO)=="function" then _G.NiniMedia_ReapplyGTFO() end
     C_Timer.After(.15,function() UI:RefreshVisiblePage() end)
@@ -3197,7 +3262,7 @@ function UI:BuildMedia()
   -- 2) 효과음 ------------------------------------------------------------------------
   local effects=self:AccordionSection(p,"effects","효과음","뜌미 초읽기/승리 · 점프 WaterDrop",182,false)
   local voiceCard=CreateFrame("Frame",nil,effects.body,"BackdropTemplate")
-  voiceCard:SetPoint("TOPLEFT",18,-16); voiceCard:SetSize(448,150)
+  voiceCard:SetPoint("TOPLEFT",18,-16); voiceCard:SetSize(348,150)
   self:Backdrop(voiceCard,C.panel2,C.border)
   voiceCard:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],0.52)
   local voiceTitle=self:Font(voiceCard,11,"뜌미 음성",C.text); voiceTitle:SetPoint("TOPLEFT",14,-14)
@@ -3205,7 +3270,7 @@ function UI:BuildMedia()
   local vb=self:Button(voiceCard,"승리 소리 테스트",140,28,function() NT:TestVictorySound() end); vb:SetPoint("BOTTOMLEFT",14,14)
 
   local jumpCard=CreateFrame("Frame",nil,effects.body,"BackdropTemplate")
-  jumpCard:SetPoint("TOPLEFT",482,-16); jumpCard:SetPoint("TOPRIGHT",-18,-16); jumpCard:SetHeight(150)
+  jumpCard:SetPoint("TOPLEFT",382,-16); jumpCard:SetPoint("TOPRIGHT",-18,-16); jumpCard:SetHeight(150)
   self:Backdrop(jumpCard,C.panel2,C.border)
   jumpCard:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],0.52)
   local jumpTitle=self:Font(jumpCard,11,"점프 효과음",C.text); jumpTitle:SetPoint("TOPLEFT",14,-14)
@@ -3251,15 +3316,15 @@ function UI:BuildMedia()
 
   -- 4) Navi · 마우스 커서 -------------------------------------------------------------
   local ND=6   -- 2.9.0: 켜기/끄기 6줄 없앰 (가운데 효과 · 가운데 요정 · 어두운 받침만 남음)
-  local navi=self:AccordionSection(p,"navi","Navi · 마우스 커서","커서 강조 효과 · 실시간 미리보기 · Navi 채팅",320+ND,false)
+  local navi=self:AccordionSection(p,"navi","Navi · 마우스 커서","커서 강조 효과 · 실시간 미리보기 · Navi 채팅",354+ND,false)
   p.naviCursorRow=self:Toggle(navi.body,"마우스 Navi 사용","naviCursorEnabled",mediaDB,function(v) NT:SetNaviCursorEnabled(v) end,-10)
-  p.naviCursorRow:ClearAllPoints(); p.naviCursorRow:SetPoint("TOPLEFT",18,-8); p.naviCursorRow:SetSize(420,36)
+  p.naviCursorRow:ClearAllPoints(); p.naviCursorRow:SetPoint("TOPLEFT",18,-8); p.naviCursorRow:SetSize(348,36)
   -- 2.7.1: 커서 링 · 반짝임 효과는 항상 켬 (토글 없음)
   p.naviScaleRow=self:SliderRow(navi.body,"크기",-50,70,140,5,
     function() return NT.GetNaviCursorScale and NT:GetNaviCursorScale() or (mediaDB().naviCursorScale or 100) end,
     function(v) if NT.SetNaviCursorScale then NT:SetNaviCursorScale(v) else mediaDB().naviCursorScale=math.floor(v+.5) end end,
     function(v) return math.floor(v+.5).."%" end)
-  p.naviScaleRow:ClearAllPoints(); p.naviScaleRow:SetPoint("TOPLEFT",18,-46); p.naviScaleRow:SetSize(420,34)
+  p.naviScaleRow:ClearAllPoints(); p.naviScaleRow:SetPoint("TOPLEFT",18,-46); p.naviScaleRow:SetSize(348,34)
   -- 2.9.0: 꼬리 · 죽은 모습 · 시전 링 · 둘레 구슬 · 감정표현 색 · 어그로 원 = 메뉴 없이 항상 켬
   p.naviOptRows={}
   if NT.NAVI_SPARK_CHOICES then
@@ -3268,25 +3333,25 @@ function UI:BuildMedia()
     p.naviSparkRow=self:DropdownRow(navi.body,"가운데 효과",-84,sitems,
       function() return NT.NaviSparkModelID and NT.NaviSparkModelID() or (NT.FOREVER and 165816 or 0) end,
       function(v) if NT.SetNaviSparkModel then NT:SetNaviSparkModel(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-84); p.naviSparkRow:SetSize(420,34)
+    p.naviSparkRow:ClearAllPoints(); p.naviSparkRow:SetPoint("TOPLEFT",18,-84); p.naviSparkRow:SetSize(348,34)
   end
   if NT.NAVI_FAIRY_CHOICES then   -- 2.8.21: 가운데 요정 = 요정 / 내 직업 요정
     p.naviFairyRow=self:DropdownRow(navi.body,"가운데 요정",-122,NT.NAVI_FAIRY_CHOICES,
       function() local d=mediaDB(); return (d and d.naviFairyStyle) or "fairy" end,
       function(v) if NT.SetNaviFairyStyle then NT:SetNaviFairyStyle(v) end; if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end end,200)
-    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-122); p.naviFairyRow:SetSize(420,34)
+    p.naviFairyRow:ClearAllPoints(); p.naviFairyRow:SetPoint("TOPLEFT",18,-122); p.naviFairyRow:SetSize(348,34)
   end
   -- 2.9.0: 어두운 받침 원 진하기 (포에버 위크오라 v1.0.11 · 0 = 끔)
   p.naviBackdropRow=self:SliderRow(navi.body,"어두운 받침",-160,0,100,5,
     function() return NT.GetNaviBackdrop and NT:GetNaviBackdrop() or 100 end,
     function(v) if NT.SetNaviBackdrop then NT:SetNaviBackdrop(v) end end,
     function(v) v=math.floor(v+.5); return v==0 and "끔" or (v.."%") end)
-  p.naviBackdropRow:ClearAllPoints(); p.naviBackdropRow:SetPoint("TOPLEFT",18,-160); p.naviBackdropRow:SetSize(420,34)
+  p.naviBackdropRow:ClearAllPoints(); p.naviBackdropRow:SetPoint("TOPLEFT",18,-160); p.naviBackdropRow:SetSize(348,34)
 
   -- Animated preview using the same geometry/offsets as NaviCursor.lua.
   -- Keep a dedicated preview scale instead of collapsing every layer onto one center point.
   local preview=CreateFrame("Frame",nil,navi.body,"BackdropTemplate")
-  preview:SetPoint("TOPLEFT",474,-12); preview:SetPoint("TOPRIGHT",-18,-12); preview:SetHeight(178)
+  preview:SetPoint("TOPLEFT",382,-12); preview:SetPoint("TOPRIGHT",-18,-12); preview:SetHeight(178)
   self:Backdrop(preview,C.panel2,C.border)
   preview:SetBackdropColor(.025,.045,.070,.92)
   local previewTitle=self:Font(preview,9,"실시간 Navi 미리보기",C.muted); previewTitle:SetPoint("TOPLEFT",12,-10)
@@ -3362,21 +3427,21 @@ function UI:BuildMedia()
     pvBackground:SetAlpha(enabled and pvBackground.baseAlpha or .15); pvCore:SetAlpha(enabled and pvCore.baseAlpha or .1); pvOrb:SetAlpha(enabled and (pvOrb.baseAlpha or 1) or .15); pvCircle:SetAlpha(enabled and 1 or .15); pvModelRegion:SetAlpha(enabled and pvModelRegion.baseAlpha or .15)
     cursorGlyph:SetAlpha(enabled and .88 or .18)
   end)
-  local pvNote=self:Font(preview,8,"실제 Navi 오프셋 · 비율 · 알파를 그대로 축소 재현",C.muted); pvNote:SetPoint("BOTTOM",0,22)
+  local pvNote=self:Font(preview,8,"실제 Navi 오프셋 · 비율 · 알파를 그대로 축소 재현",C.muted); pvNote:SetPoint("BOTTOMLEFT",8,22); pvNote:SetPoint("BOTTOMRIGHT",-8,22); self:SingleLine(pvNote)
   -- 2.8.12: 출처 표기
-  local pvCredit=self:Font(preview,7,"모양 참고: Untrue 「UntrueUI - Navi Cursor」 · 꼬리 아이디어: Lumen",C.muted); pvCredit:SetPoint("BOTTOM",0,8)
+  local pvCredit=self:Font(preview,7,"모양 참고: Untrue 「UntrueUI - Navi Cursor」 · 꼬리 아이디어: Lumen",C.muted); pvCredit:SetPoint("BOTTOMLEFT",8,8); pvCredit:SetPoint("BOTTOMRIGHT",-8,8); self:SingleLine(pvCredit)
   p.naviPreview=preview
 
   local sep=navi.body:CreateTexture(nil,"ARTWORK"); sep:SetColorTexture(C.border[1],C.border[2],C.border[3],.6); sep:SetPoint("TOPLEFT",18,-202-ND); sep:SetPoint("TOPRIGHT",-18,-202-ND); sep:SetHeight(1)
   local chatTitle=self:Font(navi.body,10,"Navi 채팅",C.text); chatTitle:SetPoint("TOPLEFT",22,-220-ND)
   p.naviChatRow=self:Toggle(navi.body,"Navi 채팅창 사용","naviChatEnabled",mediaDB,function(v) NT:SetNaviChatEnabled(v) end,-236-ND)
-  p.naviChatRow:ClearAllPoints(); p.naviChatRow:SetPoint("TOPLEFT",18,-234-ND); p.naviChatRow:SetSize(420,36)
+  p.naviChatRow:ClearAllPoints(); p.naviChatRow:SetPoint("TOPLEFT",18,-234-ND); p.naviChatRow:SetSize(348,36)
   p.naviFontRow=self:SliderRow(navi.body,"채팅 글자 크기",-276-ND,8,32,1,function() return NT:GetNaviChatFontSize() end,function(v) NT:SetNaviChatFontSize(v) end,function(v) return math.floor(v+.5).." px" end)
-  p.naviFontRow:ClearAllPoints(); p.naviFontRow:SetPoint("TOPLEFT",18,-272-ND); p.naviFontRow:SetSize(420,34)
-  p.naviMove=self:Button(navi.body,"채팅 위치 이동",130,28,function() NT:SetNaviChatUnlocked(not NT:IsNaviChatUnlocked()); UI:RefreshVisiblePage() end); p.naviMove:SetPoint("TOPLEFT",474,-232-ND)
+  p.naviFontRow:ClearAllPoints(); p.naviFontRow:SetPoint("TOPLEFT",18,-272-ND); p.naviFontRow:SetSize(348,34)
+  p.naviMove=self:Button(navi.body,"채팅 위치 이동",130,28,function() NT:SetNaviChatUnlocked(not NT:IsNaviChatUnlocked()); UI:RefreshVisiblePage() end); p.naviMove:SetPoint("TOPLEFT",22,-314-ND)
   local naviTest=self:Button(navi.body,"채팅 테스트",112,28,function() NT:TestNaviChat() end); naviTest:SetPoint("LEFT",p.naviMove,"RIGHT",8,0)
   local naviReset=self:Button(navi.body,"위치 초기화",112,28,function() NT:ResetNaviChatPosition(); UI:RefreshVisiblePage() end); naviReset:SetPoint("LEFT",naviTest,"RIGHT",8,0)
-  local naviNote=self:Font(navi.body,8,"일반 채팅은 휴식/비전투에서 간헐 표시 · 이름/별명 호출은 항상 강조",C.muted); naviNote:SetPoint("TOPLEFT",474,-276-ND); naviNote:SetPoint("RIGHT",-18,0)
+  local naviNote=self:Font(navi.body,8,"일반 채팅은 휴식/비전투에서 간헐 표시 · 이름/별명 호출은 항상 강조",C.muted); naviNote:SetPoint("TOPLEFT",382,-242-ND); naviNote:SetPoint("RIGHT",-18,0); naviNote:SetJustifyH("LEFT"); naviNote:SetWordWrap(true)
 
   self:AccordionGroups(p,{{"sound","경고음 & 효과음"},{"callme","이름 호출"},{"navi","Navi 커서 & 채팅"}},"MEDIA",{
     gtfo="sound",effects="sound",callme="callme",navi="navi",
@@ -3491,7 +3556,7 @@ function UI:BuildQOL()
   local waypoint=self:AccordionSection(p,"waypoint","목적지 안내","지도 목적지를 이름 · 금빛 기둥으로 더 잘 보이게 표시",278,true)
   waypoint.forceHidden=not NT.Waypoints
   local wayLeft=CreateFrame("Frame",nil,waypoint.body)
-  wayLeft:SetPoint("TOPLEFT",0,0); wayLeft:SetPoint("BOTTOMLEFT",0,0); wayLeft:SetWidth(548)
+  wayLeft:SetPoint("TOPLEFT",0,0); wayLeft:SetPoint("BOTTOMLEFT",0,0); wayLeft:SetWidth(412)
 
   p.waypointRows={}
   p.waypointRows[1]=self:Toggle(wayLeft,"목적지 안내 강화","enabled",waypointDB,function() NT.Waypoints:Refresh() end,-8)
@@ -3513,7 +3578,7 @@ function UI:BuildQOL()
   wayHelp:SetPoint("BOTTOMLEFT",22,14); wayHelp:SetPoint("RIGHT",-10,0); wayHelp:SetJustifyH("LEFT")
 
   local wayPreview=CreateFrame("Frame",nil,waypoint.body,"BackdropTemplate")
-  wayPreview:SetPoint("TOPRIGHT",-16,-12); wayPreview:SetSize(374,258)
+  wayPreview:SetPoint("TOPRIGHT",-16,-12); wayPreview:SetSize(274,258)
   self:Backdrop(wayPreview,C.sidebar,C.border)
   wayPreview:SetBackdropColor(.025,.045,.065,.96)
   wayPreview.title=self:Font(wayPreview,8,"시뮬레이션 미리보기",C.muted); wayPreview.title:SetPoint("TOPLEFT",12,-10)
@@ -3787,8 +3852,8 @@ function UI:BuildQOL()
   scale:SetScript("OnMouseUp",commitScale); scale:SetScript("OnHide",commitScale)
   scale:SetScript("OnUpdate",function(s) if s.adjusting and IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then commitScale(s) end end)
   p.windowReset=self:Button(window.body,"기본 크기로 복원",170,30,function()
-    local db=NT:GetDB(); db.windowWidth,db.windowHeight=UI.MIN_WIDTH,UI.DEFAULT_HEIGHT
-    UI.frame:SetSize(UI.MIN_WIDTH,UI.DEFAULT_HEIGHT); scale:SetValue(100); UI:ApplyWindowScale(1)
+    local db=NT:GetDB(); db.windowWidth,db.windowHeight=UI.DEFAULT_WIDTH,UI.DEFAULT_HEIGHT
+    UI.frame:SetSize(UI.DEFAULT_WIDTH,UI.DEFAULT_HEIGHT); scale:SetValue(100); UI:ApplyWindowScale(1)
     UI:RefreshVisiblePage()
   end)
   p.windowReset:SetPoint("BOTTOMLEFT",22,14)
@@ -3926,7 +3991,7 @@ function UI:BuildTools()
 
   -- 2.8.9: 칸 여백 줄이기 — 왼쪽(버전 · 현재 환경) / 오른쪽(유지관리 · 글꼴) 2단 + 아래 기록 한 칸.
   -- 기본 창 크기에서 스크롤 없이 다 보이게 (예전에는 칸마다 전체 폭 + 높이가 넉넉해서 내려야 했음).
-  local LEFT_W=260
+  local LEFT_W=228
   local function leftCol(sec,y) sec:ClearAllPoints(); sec:SetPoint("TOPLEFT",16,y); sec:SetWidth(LEFT_W) end
   local function rightCol(sec,y) sec:ClearAllPoints(); sec:SetPoint("TOPLEFT",16+LEFT_W+8,y); sec:SetPoint("TOPRIGHT",-16,y) end
 
@@ -3937,29 +4002,29 @@ function UI:BuildTools()
   p.addonText=self:Font(addons,10,"",C.text); p.addonText:SetPoint("TOPLEFT",16,-58); p.addonText:SetPoint("RIGHT",-16,0); p.addonText:SetJustifyH("LEFT")
 
   local actions=self:Section(p,"유지관리","자주 쓰는 공통 작업 · 명령어를 외우지 않아도 됩니다",-8,146); rightCol(actions,-8)
-  local b1=self:Button(actions,"UI 다시 불러오기",150,32,function() ReloadUI() end); b1:SetPoint("TOPLEFT",16,-58)
-  local back=self:Button(actions,"메인 설정으로",150,32,function() UI:ShowPage(NT:GetDB().lastPage or "HOME") end); back:SetPoint("LEFT",b1,"RIGHT",10,0)
-  local exb=self:Button(actions,"EXBoss 프로필",150,32,function() if NT.ExbossS2 then NT.ExbossS2:OpenDialog() end end); exb:SetPoint("LEFT",back,"RIGHT",10,0)
-  local nui=self:Button(actions,"/nui install",150,32,function() if NT.NaowhUILink then NT.NaowhUILink:OpenInstaller() end end); nui:SetPoint("LEFT",exb,"RIGHT",10,0)
+  local b1=self:Button(actions,"UI 다시 불러오기",130,32,function() ReloadUI() end); b1:SetPoint("TOPLEFT",16,-58)
+  local back=self:Button(actions,"메인 설정으로",130,32,function() UI:ShowPage(NT:GetDB().lastPage or "HOME") end); back:SetPoint("LEFT",b1,"RIGHT",10,0)
+  local exb=self:Button(actions,"EXBoss 프로필",130,32,function() if NT.ExbossS2 then NT.ExbossS2:OpenDialog() end end); exb:SetPoint("LEFT",back,"RIGHT",10,0)
+  local nui=self:Button(actions,"/nui install",130,32,function() if NT.NaowhUILink then NT.NaowhUILink:OpenInstaller() end end); nui:SetPoint("LEFT",exb,"RIGHT",10,0)
   if NT.FOREVER then exb:Hide(); nui:Hide() end   -- 2.8.0: 포에버에는 EXBoss · NaowhUI 연동 모듈이 없음
   -- 2.8.9: /nini check 대신 버튼 (결과는 채팅에)
-  local chk=self:Button(actions,"자가진단",150,32,function()
+  local chk=self:Button(actions,"자가진단",130,32,function()
     if NT.Diagnostics and type(NT.Diagnostics.Run)=="function" then NT.Diagnostics:Run("") else NT:Print("자가진단 모듈을 찾지 못했습니다.") end
   end)
   chk:SetPoint("TOPLEFT",b1,"BOTTOMLEFT",0,-10)
   -- 2.8.9: 명령어로만 되던 것 (/nk overlays · /nec test · /nk focusmacro migrate) → 버튼
   if not NT.FOREVER then
-    local ov=self:Button(actions,"주문 경보 켜기",150,32,function() NT:CallSlash("NINIKICK","overlays") end)
+    local ov=self:Button(actions,"주문 경보 켜기",130,32,function() NT:CallSlash("NINIKICK","overlays") end)
     ov:SetPoint("LEFT",chk,"RIGHT",10,0)
     local ecOn=false
     local ec
-    ec=self:Button(actions,"적 숫자 테스트",150,32,function()
+    ec=self:Button(actions,"적 숫자 테스트",130,32,function()
       ecOn=not ecOn
       NT:CallSlash("NINITOOLSENEMYCOUNT",ecOn and "test 5" or "test off")
       ec.label:SetText(ecOn and "적 숫자 테스트 끝" or "적 숫자 테스트")
     end)
     ec:SetPoint("LEFT",ov,"RIGHT",10,0)
-    local fm=self:Button(actions,"주시 매크로 캐릭터용",150,32,function() NT:CallSlash("NINIKICK","focusmacro migrate") end)
+    local fm=self:Button(actions,"주시 매크로 캐릭터용",130,32,function() NT:CallSlash("NINIKICK","focusmacro migrate") end)
     fm:SetPoint("LEFT",ec,"RIGHT",10,0)
   end
 
@@ -4013,8 +4078,7 @@ function UI:BuildTools()
     if lastBtn then view:SetPoint("LEFT",lastBtn,"RIGHT",10,0) else view:SetPoint("BOTTOMLEFT",18,14) end
   end
   if not AP and not NC then
-    p.recText:SetText("이 버전(포에버)에는 기록 기능이 없습니다.")
-    rec:SetHeight(96); p.recShort=true
+    rec:Hide(); rec.forceHidden=true; p.recShort=true
   end
 
   -- 2.8.9: 글꼴 — /nini font body · num · auto 대신 고르기 (SharedMedia 한글 글꼴만)
@@ -4045,14 +4109,14 @@ function UI:BuildTools()
   local function fontGet(kind)
     return function() local prefs=NT.GetFontPrefs and NT.GetFontPrefs(); return (prefs and prefs[kind]) or false end
   end
-  p.fontBody=self:DropdownRow(fsec,"본문 글꼴",-50,fitems,fontGet("body"),fontPick("body"),220)
-  p.fontNum=self:DropdownRow(fsec,"숫자 글꼴",-50,fitems,fontGet("num"),fontPick("num"),220)
+  p.fontBody=self:DropdownRow(fsec,"본문 글꼴",-50,fitems,fontGet("body"),fontPick("body"),164)
+  p.fontNum=self:DropdownRow(fsec,"숫자 글꼴",-50,fitems,fontGet("num"),fontPick("num"),164)
   -- 한 줄에 나란히: 본문은 왼쪽 절반, 숫자는 오른쪽 절반
   p.fontBody:ClearAllPoints(); p.fontBody:SetPoint("TOPLEFT",18,-50); p.fontBody:SetPoint("RIGHT",fsec,"CENTER",-10,0)
   p.fontNum:ClearAllPoints(); p.fontNum:SetPoint("TOPLEFT",fsec,"TOP",10,-50); p.fontNum:SetPoint("RIGHT",-18,0)
   p.fontNow=self:Font(fsec,8,"",C.muted)
   p.fontNow:SetPoint("BOTTOMLEFT",22,9); p.fontNow:SetPoint("RIGHT",-22,0); p.fontNow:SetJustifyH("LEFT")
-  p.contentHeight=-y+(p.recShort and 96 or 224)+12
+  p.contentHeight=p.recShort and 282 or (-y+224+12)
 
   p.Refresh=function(self)
     self.versionText:SetText("NiniTools  "..tostring(NT.VERSION))
@@ -4099,14 +4163,22 @@ function UI:ShowPage(id)
     if page and page.ScrollToTop then page:ScrollToTop() end
   end
   if id~="TOOLS" then NT:GetDB().lastPage=id end
-  self.pageTitle:SetText(self.pageNames[id] or id)
+  self:RefreshPageTitle()
   self.pageTitle:SetTextColor(C.text[1],C.text[2],C.text[3],1)
   self.pageHint:SetText(self.pageHints[id] or "")
   self:RefreshNav()
   self:RefreshVisiblePage()
 end
 
+function UI:RefreshPageTitle()
+  local id=self.currentPage
+  local p=id and self.pages[id]
+  local title=self.pageNames[id] or id or ""
+  local sub=p and p.groupNames and p.groupNames[p.currentGroup]
+  self.pageTitle:SetText(sub and (title.."  /  "..sub) or title)
+end
 function UI:RefreshVisiblePage()
+  if self.pageTitle then self:RefreshPageTitle() end
   local p=self.currentPage and self.pages[self.currentPage]
   if p and p.Refresh then p:Refresh() end
 end

@@ -17,10 +17,10 @@ local GROUP_COLOR = { yes = C.good, maybe = C.warn, wait = GOLD, no = { .55, .58
 local WEEK = { "일", "월", "화", "수", "목", "금", "토" }
 
 local GX, GY = 16, -64
-local CW, CH, GAP = 80, 64, 2
+local CW, CH, GAP = 74, 64, 2
 local HEAD_H = 22
 local RX = GX + 7 * (CW + GAP) + 12
-local RW = 984 - RX - 16
+local RW = UI.MIN_BODY_WIDTH - RX - 16
 local DAY_ROWS = 4    -- 2.5.9: 그날 초대 목록은 초대 수만큼만 (최대 4줄, 넘으면 휠)
 local PART_ROWS = 16  -- 2.5.9: 참가자 목록을 더 길게
 

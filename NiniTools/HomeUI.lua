@@ -9,7 +9,7 @@ local UI = NT.UI
 if not UI then return end
 local C = UI.C
 
-local CARD_H = 104
+local CARD_H = 100
 local GAP = 10
 
 local function goldDB()
@@ -209,7 +209,7 @@ function UI:BuildHome()
   local y = -8 - CARD_H - 14
 
   -- 빠른 실행
-  local quick = self:Section(p, "빠른 실행", nil, y, 92)
+  local quick = self:Section(p, "빠른 실행", nil, y, 82)
   local btns = {}
   local function add(text, fn) btns[#btns + 1] = self:Button(quick, text, 140, 30, fn) end
   add("위치 편집", function() if NT.EditMode then NT.EditMode:Start() end end)
@@ -230,28 +230,28 @@ function UI:BuildHome()
   for i, b in ipairs(btns) do
     if i == 1 then b:SetPoint("TOPLEFT", 16, -44) else b:SetPoint("LEFT", btns[i - 1], "RIGHT", 10, 0) end
   end
-  y = y - 92 - 10
+  y = y - 82 - 10
 
   -- 최근 기록
   local recentTitle = NT.FOREVER and "최근 던전" or "최근 보스 풀 부하"
   local recentSub = NT.FOREVER and "판마다 시간 · 골드 · XP · 보스 수 (자세한 스플릿은 화면 & 편의 → 전투 & 던전)"
     or "보스 풀마다 무거웠던 애드온 상위 3개 (전체는 「부하 기록 보기」)"
-  local recent = self:Section(p, recentTitle, recentSub, y, 132)
+  local recent = self:Section(p, recentTitle, recentSub, y, 102)
   p.recentText = self:Font(recent, 9, "", C.text)
   p.recentText:SetPoint("TOPLEFT", 16, -56); p.recentText:SetPoint("RIGHT", -16, 0)
   p.recentText:SetJustifyH("LEFT"); p.recentText:SetJustifyV("TOP")
   if p.recentText.SetSpacing then p.recentText:SetSpacing(4) end
   if p.recentText.SetWordWrap then p.recentText:SetWordWrap(false) end
-  y = y - 132 - 10
+  y = y - 102 - 10
 
   -- 새 소식 요약
-  local news = self:Section(p, "새 소식", "이번 버전에서 바뀐 것 · 제목줄 버전 글자를 눌러도 다시 볼 수 있어요", y, 150)
+  local news = self:Section(p, "새 소식", "이번 버전에서 바뀐 것 · 제목줄 버전 글자를 눌러도 다시 볼 수 있어요", y, 102)
   p.newsText = self:Font(news, 9, "", C.text)
   p.newsText:SetPoint("TOPLEFT", 16, -56); p.newsText:SetPoint("RIGHT", -16, 0)
   p.newsText:SetJustifyH("LEFT"); p.newsText:SetJustifyV("TOP")
   if p.newsText.SetSpacing then p.newsText:SetSpacing(4) end
   if p.newsText.SetWordWrap then p.newsText:SetWordWrap(false) end
-  y = y - 150 - 10
+  y = y - 102 - 10
   p.contentHeight = -y + 8
 
   local function layoutCards()
@@ -292,6 +292,9 @@ function UI:BuildHome()
       if #lines == 0 then lines[1] = UI:ColorText("아직 기록이 없어요. 보스 풀이 끝나면 채워져요.", C.muted) end
     end
     self.recentText:SetText(table.concat(lines, "\n"))
+    local rh=math.max(78,60+#lines*16)
+    recent:SetHeight(rh)
+    news:ClearAllPoints(); news:SetPoint("TOPLEFT",recent,"BOTTOMLEFT",0,-10); news:SetPoint("TOPRIGHT",recent,"BOTTOMRIGHT",0,-10)
 
     local newsLines = {}
     local entries = NT.News and NT.News:Entries(nil) or {}
@@ -305,6 +308,10 @@ function UI:BuildHome()
     end
     if #newsLines == 0 then newsLines[1] = UI:ColorText("새 소식이 없어요.", C.muted) end
     self.newsText:SetText(table.concat(newsLines, "\n"))
+    local nh=math.max(78,60+#newsLines*16)
+    news:SetHeight(nh)
+    self.contentHeight=8+CARD_H+14+82+10+rh+10+nh+8
+    if self.Layout then self:Layout() end
   end
   if p.viewport then p.viewport:HookScript("OnSizeChanged", layoutCards) end
 end

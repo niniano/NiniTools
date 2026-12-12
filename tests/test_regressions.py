@@ -721,7 +721,18 @@ for name in ['BuildKick','BuildMedia','BuildQOL']:
     for i in ids:
         if i not in mapped: ok_map=False; missing.append(name+':'+i)
 check('2.15 세부 메뉴: 화면 · 차단 · 사운드 페이지의 모든 칸이 세부 메뉴에 들어 있음 (빠지면 안 보임) '+(' '.join(missing)), ok_map)
-check('2.15 창 최소 폭 1220 · 기본 크기 복원도 같은 값', 'UI.MIN_WIDTH = 1220' in ui and 'UI.frame:SetSize(UI.MIN_WIDTH,UI.DEFAULT_HEIGHT)' in ui and 'f:SetResizeBounds(BASE_W,480,1600,1100)' in ui)
+check('2.15 창 기본 1020×680 · 최소 폭 960 · 기본 크기 복원도 기본값', 'UI.MIN_WIDTH = 960' in ui and 'UI.DEFAULT_WIDTH = 1020' in ui and 'UI.DEFAULT_HEIGHT = 680' in ui
+      and 'UI.frame:SetSize(UI.DEFAULT_WIDTH,UI.DEFAULT_HEIGHT)' in ui and 'f:SetResizeBounds(self.MIN_WIDTH,480,1600,1100)' in ui)
+check('2.15 시험판 1220 폭은 한 번만 1020 으로 (직접 바꾼 폭은 그대로)', 'if tonumber(db.windowWidth)==1220 then' in ui and 'db.compactLayoutVersion=1' in ui)
+check('2.15 세부 메뉴 쪽 최소 본문 폭 = 최소 창 폭 - 사이드바 - 스크롤바', 'UI.MIN_GROUP_BODY_WIDTH = 752' in ui and 'UI.SIDEBAR_OFFSET = 176' in ui)
+import glob as _glob
+radii=set(_re.findall(r':Backdrop\([^\n]*?,(\d+)\)',ui+rd('HomeUI.lua')+rd('CommandsUI.lua')+rd('Modules/Calendar/CalendarUI.lua')))|{'6'}
+check('2.15 라운드: 쓰는 반지름마다 모서리 텍스처 있음 '+','.join(sorted(radii)), all(os.path.isfile(os.path.join(ROOT,'Media/UI/CornerBorder%s.tga'%r)) for r in radii) and os.path.isfile(os.path.join(ROOT,'Media/UI/CornerFill.tga')))
+def _tga_ok(path):
+    b=open(path,'rb').read(); import struct as _st
+    w,h=_st.unpack('<HH',b[12:16]); return b[2]==2 and b[16]==32 and w==h and (w & (w-1))==0
+check('2.15 라운드 · 아이콘 텍스처: 무압축 32비트 TGA · 2의 거듭제곱 크기', all(_tga_ok(f) for f in _glob.glob(os.path.join(ROOT,'Media/UI/*.tga'))) and len(_glob.glob(os.path.join(ROOT,'Media/UI/*.tga')))==5)
+
 check('2.15 세부 메뉴는 스크롤 밖(host)에 고정 · 페이지 전환은 host 로', 'CreateFrame("Frame",nil,page.host,"BackdropTemplate")' in ui and '(p.host or p.viewport):SetShown(pid==id)' in ui)
 check('2.15 검색 → 세부 메뉴 이동은 ShowGroup (저장 포함)', 'p:ShowGroup(entry.frame.group)' in ui and 'function page:SaveGroup() saved()[dbKey]=self.currentGroup end' in ui)
 home=rd('HomeUI.lua')
