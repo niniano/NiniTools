@@ -7,9 +7,11 @@ NT.UI = UI
 UI.pages = {}
 UI.navButtons = {}
 -- 2.15.0: 좁은 설정창 · 세부 메뉴에 맞춰 내용 폭도 줄인다.
+-- 2.15.0: 창 크기 조절 없앰 · 960×670 고정 (사용자 「크기조절은 필요없을것같아. 이 창 크기로 고정」 · 게임에서 본 962×669)
+--         크기는 창 배율(65~150%)로만 바꾼다. 예전 저장값(windowWidth/Height)은 지우지 않고 안 씀.
 UI.MIN_WIDTH = 960
-UI.DEFAULT_WIDTH = 1020
-UI.DEFAULT_HEIGHT = 700   -- 2.15.0: 사용자 「예전 사이즈가 좋음」 → 2.14.0 과 같은 1020×700
+UI.DEFAULT_WIDTH = 960
+UI.DEFAULT_HEIGHT = 670
 UI.SIDEBAR_WIDTH = 136   -- 2.15.0: 세부 메뉴 칸이 너무 넓다는 의견 → 160 → 136
 UI.SIDEBAR_OFFSET = 148
 UI.MIN_BODY_WIDTH = 928
@@ -1336,33 +1338,22 @@ function UI:Card(parent, title, value, hint, x, y, w, h)
   return f
 end
 
--- 2.15.0: 시험판(최소 폭 1220)에서 넓어진 창을 한 번 예전 크기(1020×700)로. 저장값이 소수점(1220.4 등)이어도 잡히게 1100 초과로 봄.
-function UI:MigrateCompactWindow(db)
-  if (tonumber(db.compactLayoutVersion) or 0)>=2 then return end
-  if (tonumber(db.windowWidth) or 0)>1100 then
-    db.windowWidth=self.DEFAULT_WIDTH
-    db.windowHeight=self.DEFAULT_HEIGHT
-  end
-  db.compactLayoutVersion=2
-end
 function UI:BuildFrame()
   if self.frame then return self.frame end
 
-  local BASE_W=self.DEFAULT_WIDTH
+
   local TITLE_H=36
   local NAV_H=40
 
   local f=CreateFrame("Frame","NiniToolsMainFrame",UIParent,"BackdropTemplate")
   local db=NT:GetDB()
-  self:MigrateCompactWindow(db)
-  f:SetSize(clamp(db.windowWidth or BASE_W,self.MIN_WIDTH,1600),clamp(db.windowHeight or self.DEFAULT_HEIGHT,480,1100))
+  f:SetSize(self.DEFAULT_WIDTH,self.DEFAULT_HEIGHT)
   f:SetPoint("CENTER")
   f:SetScale(1)
   f:SetFrameStrata("HIGH")
   f:SetClampedToScreen(true)
   f:SetMovable(true); f:EnableMouse(true)
-  f:SetResizable(true)
-  f:SetResizeBounds(self.MIN_WIDTH,480,1600,1100)
+  f:SetResizable(false)
   self:Backdrop(f,C.bg,C.border,10)
   f:SetBackdropColor(C.bg[1],C.bg[2],C.bg[3],0.985)
   f:Hide()
@@ -1496,26 +1487,8 @@ function UI:BuildFrame()
   self.pageTitle:Hide(); self.pageHint:Hide(); headerLine:Hide()
 
   self:BuildPages()
-  local footer=self:Font(f,9,"우측 아래 드래그: 창 크기 · 마우스 휠: 스크롤",C.muted)
+  local footer=self:Font(f,9,"마우스 휠: 스크롤",C.muted)
   footer:SetPoint("BOTTOMLEFT",16,9)
-  local grip=CreateFrame("Button",nil,f)
-  grip:SetSize(26,26)
-  grip:SetPoint("BOTTOMRIGHT",-5,5)
-  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
-  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
-  grip:SetScript("OnMouseDown",function(_,button)
-    if button=="LeftButton" then f:StartSizing("BOTTOMRIGHT") end
-  end)
-  local function saveSize()
-    f:StopMovingOrSizing()
-    local settings=NT:GetDB()
-    settings.windowWidth=f:GetWidth()
-    settings.windowHeight=f:GetHeight()
-    local fit=math.min(UIParent:GetWidth()/f:GetWidth(),UIParent:GetHeight()/f:GetHeight())
-    if f:GetScale()>fit then UI:ApplyWindowScale(settings.windowScale or 1) end
-  end
-  grip:SetScript("OnMouseUp",saveSize)
-  grip:SetScript("OnHide",saveSize)
   f:SetScript("OnShow",function()
     local db=NT:GetDB()
     UI:ApplyWindowScale(db.windowScale or 1)
@@ -3863,7 +3836,7 @@ function UI:BuildQOL()
   miniNote:SetPoint("BOTTOMLEFT",22,16); miniNote:SetPoint("RIGHT",-22,0)
 
   -- 6) NiniTools window ---------------------------------------------------------------
-  local window=self:AccordionSection(p,"window","NiniTools 창 설정","설정창 배율 · 창 크기 초기화",136,false)
+  local window=self:AccordionSection(p,"window","NiniTools 창 설정","설정창 배율 · 창 크기는 960×670 고정",136,false)
   local scale=CreateFrame("Slider",nil,window.body,"OptionsSliderTemplate")
   scale:SetPoint("TOPLEFT",22,-54); scale:SetWidth(330); scale:SetMinMaxValues(65,150); scale:SetValueStep(5)
   if scale.SetObeyStepOnDrag then scale:SetObeyStepOnDrag(true) end
@@ -3887,10 +3860,8 @@ function UI:BuildQOL()
   end
   scale:SetScript("OnMouseUp",commitScale); scale:SetScript("OnHide",commitScale)
   scale:SetScript("OnUpdate",function(s) if s.adjusting and IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then commitScale(s) end end)
-  p.windowReset=self:Button(window.body,"기본 크기로 복원",170,30,function()
-    local db=NT:GetDB(); db.windowWidth,db.windowHeight=UI.DEFAULT_WIDTH,UI.DEFAULT_HEIGHT
-    UI.frame:SetSize(UI.DEFAULT_WIDTH,UI.DEFAULT_HEIGHT); scale:SetValue(100); UI:ApplyWindowScale(1)
-    UI:RefreshVisiblePage()
+  p.windowReset=self:Button(window.body,"배율 100%로",120,30,function()
+    scale:SetValue(100); UI:ApplyWindowScale(1); UI:RefreshVisiblePage()
   end)
   p.windowReset:SetPoint("BOTTOMLEFT",22,14)
   p.windowSize=self:Font(window.body,9,"",C.muted); p.windowSize:SetPoint("LEFT",p.windowReset,"RIGHT",16,0)
@@ -4015,8 +3986,8 @@ function UI:BuildQOL()
       if current~=requested then self.windowScaleSlider:SetValue(requested) end
     end
     if self.scaleValue and not self.windowScaleSlider.adjusting then self.scaleValue:SetText(requested.."%") end
-    if self.windowSize then self.windowSize:SetText(string.format("현재 %d × %d",math.floor(UI.frame:GetWidth()+.5),math.floor(UI.frame:GetHeight()+.5))) end
-    window:SetState(string.format("%d%% · %d×%d",requested,math.floor(UI.frame:GetWidth()+.5),math.floor(UI.frame:GetHeight()+.5)),"accent")
+    if self.windowSize then self.windowSize:SetText("창 크기는 960×670 고정 · 크게 보려면 배율을 올리세요") end
+    window:SetState(string.format("%d%%",requested),"accent")
 
     self:LayoutAccordions()
   end

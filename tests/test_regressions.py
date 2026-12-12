@@ -721,18 +721,18 @@ for name in ['BuildKick','BuildMedia','BuildQOL']:
     for i in ids:
         if i not in mapped: ok_map=False; missing.append(name+':'+i)
 check('2.15 세부 메뉴: 화면 · 차단 · 사운드 페이지의 모든 칸이 세부 메뉴에 들어 있음 (빠지면 안 보임) '+(' '.join(missing)), ok_map)
-check('2.15 창 기본 1020×700 (2.14.0 과 같음) · 최소 폭 960 · 기본 크기 복원도 기본값', 'UI.MIN_WIDTH = 960' in ui and 'UI.DEFAULT_WIDTH = 1020' in ui and 'UI.DEFAULT_HEIGHT = 700' in ui
-      and 'UI.frame:SetSize(UI.DEFAULT_WIDTH,UI.DEFAULT_HEIGHT)' in ui and 'f:SetResizeBounds(self.MIN_WIDTH,480,1600,1100)' in ui)
-check('2.15 시험판에서 넓어진 창(1100 초과)은 한 번만 1020×700 으로', "if (tonumber(db.windowWidth) or 0)>1100 then" in ui and 'db.compactLayoutVersion=2' in ui)
+check('2.15 창 960×670 고정 · 크기 조절 없음 (배율만)', 'UI.DEFAULT_WIDTH = 960' in ui and 'UI.DEFAULT_HEIGHT = 670' in ui
+      and 'f:SetSize(self.DEFAULT_WIDTH,self.DEFAULT_HEIGHT)' in ui and 'f:SetResizable(false)' in ui
+      and 'StartSizing' not in ui and 'SetResizeBounds' not in ui and 'db.windowWidth' not in ui and '창 크기 ·' not in ui)
 check('2.15 세부 메뉴 136 · 최소 본문 폭 = 최소 창 폭 - 148 - 32', 'UI.SIDEBAR_WIDTH = 136' in ui and 'UI.MIN_GROUP_BODY_WIDTH = 780' in ui and 'UI.SIDEBAR_OFFSET = 148' in ui)
 check('2.15 페이지 제목 · 설명 줄 숨김 · 페이지는 -8 부터', 'self.pageTitle:Hide(); self.pageHint:Hide(); headerLine:Hide()' in ui and 'host:SetPoint("TOPLEFT",0,-8)' in ui)
 check('2.15 상태 칸 색 통일 (강조색 · 문제만 빨강)', 'local color=(tone=="bad") and C.bad or C.accent' in ui)
 _q=builder('BuildQOL')
 _labels=_re.findall(r'p\.drun(?:New|Move|Reset|Clear|View|History|Scale|Opacity)=self:Button\(drun\.body,"([^"]+)",(\d+),26',_q)
 def _tw(t): return sum(15 if ord(c)>0x3000 else (4 if c==' ' else 8) for c in t)  # 게임 스샷: 한글 한 자 ≈ 15px
-_row=sum(_tw(t)+14 for t,w in _labels)+7*4
-_avail=1020-148-32-32-44   # 기본 창 - 세부 메뉴 - 스크롤 - 칸 여백 - 버튼 여백
-check('2.15 던전 기록 버튼 8개 (원래 이름) · 여백 14 · 간격 4 · 기본 창에서 한 줄 (%d/%dpx)'%(_row,_avail), len(_labels)==8 and _row<=_avail
+_row=sum(_tw(t)+8 for t,w in _labels)+7*3   # 고정 창에서는 좁은 여백(8) · 간격 3 으로 배치됨
+_avail=960-148-32-32-44   # 고정 창 - 세부 메뉴 - 스크롤 - 칸 여백 - 버튼 여백
+check('2.15 던전 기록 버튼 8개 (원래 이름) · 960 고정 창에서 한 줄 (%d/%dpx)'%(_row,_avail), len(_labels)==8 and _row<=_avail
       and '"패널 위치 이동"' in _q and '"투명도 변경"' in _q and 'local pad,gap=14,4' in _q and 'if total>avail then pad,gap=8,3 end' in _q
       and 'if x>0 and x+w>avail then x=0; extra=extra+31 end' in _q)
 check('2.15 던전 기록 칸 높이 = 최근 기록 글 길이에 맞춤', 'drun:SetBodyHeight(146+extra+(p.drunText:GetStringHeight() or 0)+18)' in _q
