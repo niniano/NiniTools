@@ -6,6 +6,12 @@ NT.UI = UI
 
 UI.pages = {}
 UI.navButtons = {}
+-- 2.15.0: 세로 세부 메뉴 — 왼쪽 고정 사이드바(176) 옆에서도 예전 설정 폭(984)을 지키려고 창 최소 폭 1220
+UI.MIN_WIDTH = 1220
+UI.DEFAULT_HEIGHT = 700
+UI.SIDEBAR_WIDTH = 176
+UI.SIDEBAR_OFFSET = 192
+UI.MIN_BODY_WIDTH = 984
 -- 2.3.0: five primary tabs only.  Maintenance lives behind the title-bar gear.
 UI.pageOrder = {"HOME","GOLD","KICK","NSRT","QOL","MEDIA","CAL","CMD"}
 -- 2.8.0: 포에버에는 차단 · NSRT · 달력 모듈이 없다.
@@ -51,12 +57,13 @@ local BRAND_LIGHT={RGB("E9EDF2")}
 
 local C = {
   bg={RGB("0A0D11")},
-  sidebar={RGB("0F1318")},
-  panel={RGB("131920")},
-  panel2={RGB("181F27")},
-  border={RGB("242D36")},
+  sidebar={RGB("131A22")},
+  panel={RGB("151C24")},
+  panel2={RGB("202934")},
+  border={RGB("35414E")},
+  navText={RGB("CBD4DE")},
   text={0.94,0.97,1},
-  muted={0.49,0.58,0.66},
+  muted={0.62,0.69,0.75},
   accent={
     (NT.ACCENT and NT.ACCENT[1]) or 0,
     (NT.ACCENT and NT.ACCENT[2]) or 207/255,
@@ -1016,8 +1023,8 @@ function UI:PrepareAccordionPage(page)
 
   function page:LayoutAccordions()
     local y=-8
-    -- 2.8.12: 세부 탭(그룹)이 있으면 위에 탭 줄을 두고 고른 탭의 칸만 보인다.
-    if self.groups and self.LayoutGroupBar then y=self:LayoutGroupBar(y) end
+    -- Fixed sidebar does not consume vertical space in the scroll child.
+    if self.groups and self.LayoutGroupBar then self:LayoutGroupBar() end
     for _,section in ipairs(self.accordions) do
       section:ClearAllPoints()
       if section.forceHidden or (self.groups and section.group~=self.currentGroup) then
@@ -1031,8 +1038,12 @@ function UI:PrepareAccordionPage(page)
       section.body:SetShown(section.expanded)
       -- Expanded sections used to leave a large, heavy slab of panel background.
       -- Keep the header strong while letting the detail area breathe.
-      section:SetBackdropColor(C.panel[1],C.panel[2],C.panel[3],section.expanded and 0.46 or 0.64)
-      section:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],section.expanded and 0.50 or 0.58)
+      section:SetBackdropColor(C.panel[1],C.panel[2],C.panel[3],section.expanded and 0.94 or 0.78)
+      section:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],section.expanded and 0.90 or 0.70)
+      if section.headerBase then
+        if section.expanded then section.headerBase:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],.085)
+        else section.headerBase:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],.45) end
+      end
       if section.arrow then section.arrow:SetText(section.expanded and "▲" or "▼") end
       y=y-h-self.accordionGap
       end
@@ -1049,6 +1060,7 @@ function UI:PrepareAccordionPage(page)
     if not target then return end
     if self.groups and target.group and target.group~=self.currentGroup then
       self.currentGroup=target.group
+      if self.SaveGroup then self:SaveGroup() end
       target.expanded=false
     end
     local open=not target.expanded
@@ -1059,79 +1071,100 @@ function UI:PrepareAccordionPage(page)
   end
 end
 
--- 2.8.12: 아코디언 페이지를 작은 세부 탭으로 나눈다. groups = { {id,"이름"}, ... }
--- map[칸 id] = 탭 id (칸을 다 만든 뒤 부른다). 칸은 고른 탭에서만 보인다. 칸이 하나도 안 보이는 탭은 숨긴다.
--- 고른 탭은 NT:GetDB().subTabs[dbKey] 에 기억한다.
+-- 2.15.0: 세로 세부 메뉴. 스크롤 영역과 형제 프레임으로 만들어 항상 고정한다.
+-- 기존 그룹 id 및 subTabs 저장값은 그대로 사용한다.
 function UI:AccordionGroups(page,groups,dbKey,map)
   self:PrepareAccordionPage(page)
   for _,section in ipairs(page.accordions) do
     if map and map[section.id] then section.group=map[section.id] end
   end
   page.groups=groups
-  local bar=CreateFrame("Frame",nil,page,"BackdropTemplate")
-  bar:SetHeight(34)
+  local bar=CreateFrame("Frame",nil,page.host,"BackdropTemplate")
+  bar:SetPoint("TOPLEFT",8,-8)
+  bar:SetPoint("BOTTOMLEFT",8,8)
+  bar:SetWidth(self.SIDEBAR_WIDTH)
   self:Backdrop(bar,C.sidebar,C.border)
-  bar:SetBackdropColor(C.sidebar[1],C.sidebar[2],C.sidebar[3],0.70)
-  bar:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],0.50)
+  bar:SetBackdropColor(C.sidebar[1],C.sidebar[2],C.sidebar[3],.98)
+  bar:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],.88)
+  bar:EnableMouse(true)
+  bar:EnableMouseWheel(true)
+  bar:SetScript("OnMouseWheel",function() end)
   page.groupBar=bar
   page.groupButtons={}
+  page.groupNames={}
+  page.viewport:ClearAllPoints()
+  page.viewport:SetPoint("TOPLEFT",page.host,"TOPLEFT",self.SIDEBAR_OFFSET,0)
+  page.viewport:SetPoint("BOTTOMRIGHT",page.host,"BOTTOMRIGHT",-32,0)
+
+  local caption=self:Font(bar,10,"세부 설정",C.navText)
+  caption:SetPoint("TOPLEFT",14,-12)
+  local rule=bar:CreateTexture(nil,"ARTWORK")
+  rule:SetColorTexture(C.border[1],C.border[2],C.border[3],1)
+  rule:SetPoint("TOPLEFT",12,-35); rule:SetPoint("TOPRIGHT",-12,-35); rule:SetHeight(1)
   local function saved()
     local db=NT:GetDB()
     db.subTabs=type(db.subTabs)=="table" and db.subTabs or {}
     return db.subTabs
   end
+  function page:SaveGroup() saved()[dbKey]=self.currentGroup end
   page.currentGroup=saved()[dbKey] or groups[1][1]
   for _,g in ipairs(groups) do
     local b=CreateFrame("Button",nil,bar)
-    b.id=g[1]
+    b.id=g[1]; page.groupNames[g[1]]=g[2]
+    b:SetHeight(40)
     b.bg=b:CreateTexture(nil,"BACKGROUND"); b.bg:SetAllPoints()
-    b.label=self:Font(b,10,g[2],C.muted); b.label:SetPoint("CENTER",0,1)
-    b:SetSize(math.max(96,(b.label:GetStringWidth() or 60)+36),34)
+    b.label=self:Font(b,10,g[2],C.navText)
+    b.label:SetPoint("LEFT",14,0); b.label:SetPoint("RIGHT",-22,0); b.label:SetJustifyH("LEFT")
+    self:SingleLine(b.label)
     b.line=b:CreateTexture(nil,"ARTWORK")
-    b.line:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],1)
-    b.line:SetPoint("BOTTOMLEFT",10,0); b.line:SetPoint("BOTTOMRIGHT",-10,0); b.line:SetHeight(2)
+    b.line:SetPoint("TOPLEFT",0,-2); b.line:SetPoint("BOTTOMLEFT",0,2); b.line:SetWidth(4)
+    b.arrow=self:Font(b,9,">",C.muted); b.arrow:SetPoint("RIGHT",-10,0)
     b:SetScript("OnClick",function(self) page:ShowGroup(self.id) end)
-    b:SetScript("OnEnter",function(self) if page.currentGroup~=self.id then self.label:SetTextColor(C.text[1],C.text[2],C.text[3],1) end end)
+    b:SetScript("OnEnter",function(self)
+      if page.currentGroup~=self.id then
+        self.bg:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],1)
+        self.label:SetTextColor(C.text[1],C.text[2],C.text[3],1)
+      end
+    end)
     b:SetScript("OnLeave",function() page:LayoutGroupBar() end)
     page.groupButtons[#page.groupButtons+1]=b
   end
-
   local function hasVisible(id)
     for _,section in ipairs(page.accordions) do
       if section.group==id and not section.forceHidden then return true end
     end
     return false
   end
-
-  function page:LayoutGroupBar(y)
-    y=y or -8
+  function page:LayoutGroupBar()
     if not hasVisible(self.currentGroup) then
-      for _,g in ipairs(self.groups) do if hasVisible(g[1]) then self.currentGroup=g[1] break end end
+      for _,g in ipairs(self.groups) do if hasVisible(g[1]) then self.currentGroup=g[1]; break end end
     end
-    local x=0
+    local y=-44
     for _,b in ipairs(self.groupButtons) do
       local show=hasVisible(b.id)
       b:SetShown(show)
       if show then
-        b:ClearAllPoints(); b:SetPoint("TOPLEFT",6+x,0); x=x+b:GetWidth()+2
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT",bar,"TOPLEFT",6,y); b:SetPoint("TOPRIGHT",bar,"TOPRIGHT",-6,y)
+        y=y-44
         local active=b.id==self.currentGroup
         b.line:SetShown(active)
-        b.bg:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],active and 0.08 or 0)
-        local c=active and C.accent or C.muted
+        b.line:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],1)
+        if active then b.bg:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],.17)
+        else b.bg:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],.38) end
+        local c=active and C.accent or C.navText
         b.label:SetTextColor(c[1],c[2],c[3],1)
+        b.arrow:SetTextColor(c[1],c[2],c[3],1)
       end
     end
-    self.groupBar:ClearAllPoints()
-    self.groupBar:SetPoint("TOPLEFT",16,y); self.groupBar:SetPoint("TOPRIGHT",-16,y)
-    return y-34-8
   end
-
   function page:ShowGroup(id)
-    if self.currentGroup==id then return end
+    if not hasVisible(id) or self.currentGroup==id then return end
     self.currentGroup=id
-    saved()[dbKey]=id
+    self:SaveGroup()
+    if UI.activeDropdown then UI.activeDropdown:Hide() end
     self:LayoutAccordions()
-    if self.ScrollToTop then self.ScrollToTop() end
+    if self.ScrollToTop then self:ScrollToTop() end
     if UI.RefreshVisiblePage then UI:RefreshVisiblePage() end
   end
   page:LayoutAccordions()
@@ -1152,6 +1185,8 @@ function UI:AccordionSection(page,id,title,subtitle,bodyHeight,defaultOpen)
   header:SetPoint("TOPLEFT",0,0); header:SetPoint("TOPRIGHT",0,0); header:SetHeight(f.headerHeight)
   f.header=header
 
+  local base=header:CreateTexture(nil,"BACKGROUND",nil,-1)
+  base:SetAllPoints(); f.headerBase=base
   local hover=header:CreateTexture(nil,"BACKGROUND")
   hover:SetAllPoints()
   hover:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],0)
@@ -1160,7 +1195,8 @@ function UI:AccordionSection(page,id,title,subtitle,bodyHeight,defaultOpen)
   f.title=self:Font(header,11,title or "",C.text)
   f.title:SetPoint("TOPLEFT",18,-9)
   f.subtitle=self:Font(header,8,subtitle or "",C.muted)
-  f.subtitle:SetPoint("TOPLEFT",18,-29); f.subtitle:SetPoint("RIGHT",-230,0); f.subtitle:SetJustifyH("LEFT")
+  f.subtitle:SetPoint("TOPLEFT",18,-29); f.subtitle:SetPoint("TOPRIGHT",-320,-29); f.subtitle:SetJustifyH("LEFT")
+  self:SingleLine(f.subtitle)
 
   f.state=CreateFrame("Frame",nil,header,"BackdropTemplate")
   f.state:SetHeight(24)
@@ -1248,20 +1284,20 @@ end
 function UI:BuildFrame()
   if self.frame then return self.frame end
 
-  local BASE_W=1020
-  local TITLE_H=34
-  local NAV_H=40
+  local BASE_W=self.MIN_WIDTH
+  local TITLE_H=40
+  local NAV_H=44
 
   local f=CreateFrame("Frame","NiniToolsMainFrame",UIParent,"BackdropTemplate")
   local db=NT:GetDB()
-  f:SetSize(clamp(db.windowWidth or BASE_W,1020,1600),clamp(db.windowHeight or 700,480,1100))
+  f:SetSize(clamp(db.windowWidth or BASE_W,BASE_W,1600),clamp(db.windowHeight or self.DEFAULT_HEIGHT,480,1100))
   f:SetPoint("CENTER")
   f:SetScale(1)
   f:SetFrameStrata("HIGH")
   f:SetClampedToScreen(true)
   f:SetMovable(true); f:EnableMouse(true)
   f:SetResizable(true)
-  f:SetResizeBounds(1020,480,1600,1100)
+  f:SetResizeBounds(BASE_W,480,1600,1100)
   self:Backdrop(f,C.bg,C.border)
   f:SetBackdropColor(C.bg[1],C.bg[2],C.bg[3],0.985)
   f:Hide()
@@ -1340,7 +1376,7 @@ function UI:BuildFrame()
   navBar:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],0.55)
   self.navBar=navBar
 
-  local widths={HOME=60,GOLD=100,KICK=118,NSRT=124,QOL=108,MEDIA=120,CAL=98,CMD=78}   -- 2.8.25: 명령어 탭 자리 (오른쪽 검색칸과 안 겹치게 탭 폭을 조금씩 줄임)
+  local widths={HOME=72,GOLD=108,KICK=128,NSRT=138,QOL=118,MEDIA=132,CAL=108,CMD=88}   -- 2.8.25: 명령어 탭 자리 (오른쪽 검색칸과 안 겹치게 탭 폭을 조금씩 줄임)
   local x=8
   for _,id in ipairs(self.pageOrder) do
     local b=CreateFrame("Button",nil,navBar)
@@ -1354,7 +1390,7 @@ function UI:BuildFrame()
     b.bg:SetAllPoints()
     b.bg:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],0)
 
-    b.label=self:Font(b,10,self.pageNames[id],C.muted)
+    b.label=self:Font(b,10,self.pageNames[id],C.navText)
     b.label:SetPoint("CENTER",0,1)
 
     b.bar=b:CreateTexture(nil,"ARTWORK")
@@ -1382,9 +1418,9 @@ function UI:BuildFrame()
   self.content=content
 
   self.pageTitle=self:Font(content,16,"",C.text)
-  self.pageTitle:SetPoint("TOPLEFT",18,-9)
+  self.pageTitle:SetPoint("TOPLEFT",18,-8)
   self.pageHint=self:Font(content,9,"",C.muted)
-  self.pageHint:SetPoint("TOPLEFT",18,-31)
+  self.pageHint:SetPoint("TOPLEFT",18,-31); self.pageHint:SetPoint("TOPRIGHT",-18,-31); self.pageHint:SetJustifyH("LEFT"); self:SingleLine(self.pageHint)
 
   local headerLine=content:CreateTexture(nil,"ARTWORK")
   headerLine:SetColorTexture(C.border[1],C.border[2],C.border[3],0.58)
@@ -1408,6 +1444,8 @@ function UI:BuildFrame()
     local settings=NT:GetDB()
     settings.windowWidth=f:GetWidth()
     settings.windowHeight=f:GetHeight()
+    local fit=math.min(UIParent:GetWidth()/f:GetWidth(),UIParent:GetHeight()/f:GetHeight())
+    if f:GetScale()>fit then UI:ApplyWindowScale(settings.windowScale or 1) end
   end
   grip:SetScript("OnMouseUp",saveSize)
   grip:SetScript("OnHide",saveSize)
@@ -1496,8 +1534,8 @@ function UI:CollectSearchEntries()
       entries[#entries+1]={page=id,title=self.pageNames[id] or id,sub=self.pageHints[id] or ""}
       for _,section in ipairs(p.accordions or {}) do
         if not section.forceHidden then
-          entries[#entries+1]={page=id,frame=section,accordion=section.id,keys=SEARCH_KEYWORDS[section.id],
-            title=section.title and section.title:GetText() or "",sub=section.subtitle and section.subtitle:GetText() or ""}
+          entries[#entries+1]={page=id,frame=section,accordion=section.id,keys=(SEARCH_KEYWORDS[section.id] or "").." "..(p.groupNames and p.groupNames[section.group] or ""),
+            title=section.title and section.title:GetText() or "",sub=section.subtitle and section.subtitle:GetText() or "",group=p.groupNames and p.groupNames[section.group]}
         end
       end
       for _,section in ipairs(p.searchSections or {}) do
@@ -1540,8 +1578,7 @@ function UI:GoToSearch(entry)
   local p=self.pages[entry.page]
   if not (p and entry.frame) then return end
   if p.groups and entry.frame.group and p.currentGroup~=entry.frame.group then
-    p.currentGroup=entry.frame.group
-    p:LayoutAccordions()
+    p:ShowGroup(entry.frame.group)
   end
   if entry.accordion and p.SetAccordion and not entry.frame.expanded then p:SetAccordion(entry.accordion) end
   if p.ScrollTo and p.GetTop and entry.frame.GetTop then
@@ -1558,7 +1595,7 @@ end
 
 function UI:BuildSearchBox(navBar)
   local bg=CreateFrame("Frame",nil,navBar,"BackdropTemplate")
-  bg:SetPoint("RIGHT",-12,0); bg:SetSize(160,26)   -- 본섭 메뉴 6개(약 840px) 오른쪽 빈자리에 맞춤
+  bg:SetPoint("RIGHT",-12,0); bg:SetSize(188,30)   -- 본섭 메뉴 6개(약 840px) 오른쪽 빈자리에 맞춤
   self:Backdrop(bg,C.panel2,C.border)
   local icon=bg:CreateTexture(nil,"ARTWORK"); icon:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
   icon:SetSize(14,14); icon:SetPoint("LEFT",7,-1); icon:SetVertexColor(.7,.74,.8,1)
@@ -1600,6 +1637,7 @@ function UI:BuildSearchBox(navBar)
       if e then
         r.title:SetText(e.title~="" and e.title or (UI.pageNames[e.page] or e.page))
         local where=UI.pageNames[e.page] or e.page
+        if e.group then where=where.." / "..e.group end
         r.sub:SetText(e.frame and (where..(e.sub~="" and (" · "..e.sub) or "")) or ("페이지 · "..(e.sub or "")))
         r:Show()
       else
@@ -1631,24 +1669,28 @@ function UI:RefreshNav()
     local active=id==self.currentPage
     b.bar:SetShown(active)
     if active then
-      b.bg:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],0.07)
+      b.bg:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],0.13)
+      b.bar:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],1)
       b.label:SetTextColor(C.accent[1],C.accent[2],C.accent[3],1)
     else
-      b.bg:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],0)
-      b.label:SetTextColor(C.muted[1],C.muted[2],C.muted[3],1)
+      b.bg:SetColorTexture(C.panel2[1],C.panel2[2],C.panel2[3],0.20)
+      b.label:SetTextColor(C.navText[1],C.navText[2],C.navText[3],1)
     end
   end
 end
 
 function UI:NewPage(id)
-  local view=CreateFrame("ScrollFrame",nil,self.content)
-  view:SetPoint("TOPLEFT",0,-50)
+  local host=CreateFrame("Frame",nil,self.content)
+  host:SetPoint("TOPLEFT",0,-50); host:SetPoint("BOTTOMRIGHT",0,0)
+  local view=CreateFrame("ScrollFrame",nil,host)
+  view:SetPoint("TOPLEFT",0,0)
   view:SetPoint("BOTTOMRIGHT",-32,0)
   view:EnableMouseWheel(true)
   local p=CreateFrame("Frame",nil,view)
-  p:SetSize(984,700)
+  p:SetSize(self.MIN_BODY_WIDTH,700)
   view:SetScrollChild(p)
   p.viewport=view
+  p.host=host
   local bar=CreateFrame("Slider",nil,view,"BackdropTemplate")
   bar:SetPoint("TOPLEFT",view,"TOPRIGHT",8,-22)
   bar:SetPoint("BOTTOMLEFT",view,"BOTTOMRIGHT",8,22)
@@ -1678,7 +1720,7 @@ function UI:NewPage(id)
     b:SetScript("OnClick",function() wheel(nil,direction) end)
   end
   local function layout()
-    p:SetWidth(math.max(984,view:GetWidth()))
+    p:SetWidth(math.max(UI.MIN_BODY_WIDTH,view:GetWidth()))
     p:SetHeight(math.max(p.contentHeight or 700,view:GetHeight()))
     local maximum=math.max(0,p:GetHeight()-view:GetHeight())
     bar:SetMinMaxValues(0,maximum)
@@ -1696,7 +1738,7 @@ function UI:NewPage(id)
   p.ScrollBy=function(delta) wheel(nil,delta) end
   view:SetScript("OnSizeChanged",layout)
   view:SetScript("OnShow",layout)
-  view:Hide()
+  host:Hide()
   self.pages[id]=p
   return p
 end
@@ -2621,6 +2663,10 @@ function UI:BuildKick()
   end); p.ouchResetButton:SetPoint("LEFT",p.ouchMoveButton,"RIGHT",8,0)
   p.ouchSection=ouch
 
+  self:AccordionGroups(p,{{"interrupt","차단 & 브리핑"},{"alerts","중요몹 & 생존기"},{"combat","전투 표시"}},"KICK",{
+    assign="interrupt",automation="interrupt",important="alerts",defensive="alerts",combat="combat",ouch="combat",
+  })
+
   p.Refresh=function(self)
     for _,r in ipairs(self.kickRows) do if r and r.Refresh then r:Refresh() end end
     self.markerRow:Refresh(); self.rotaSizeRow:Refresh(); self.rotaOrderRow:Refresh()
@@ -3332,6 +3378,10 @@ function UI:BuildMedia()
   local naviReset=self:Button(navi.body,"위치 초기화",112,28,function() NT:ResetNaviChatPosition(); UI:RefreshVisiblePage() end); naviReset:SetPoint("LEFT",naviTest,"RIGHT",8,0)
   local naviNote=self:Font(navi.body,8,"일반 채팅은 휴식/비전투에서 간헐 표시 · 이름/별명 호출은 항상 강조",C.muted); naviNote:SetPoint("TOPLEFT",474,-276-ND); naviNote:SetPoint("RIGHT",-18,0)
 
+  self:AccordionGroups(p,{{"sound","경고음 & 효과음"},{"callme","이름 호출"},{"navi","Navi 커서 & 채팅"}},"MEDIA",{
+    gtfo="sound",effects="sound",callme="callme",navi="navi",
+  })
+
   p.Refresh=function(self)
     local m=NT:GetMediaStatus()
     local db=mediaDB()
@@ -3737,8 +3787,8 @@ function UI:BuildQOL()
   scale:SetScript("OnMouseUp",commitScale); scale:SetScript("OnHide",commitScale)
   scale:SetScript("OnUpdate",function(s) if s.adjusting and IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then commitScale(s) end end)
   p.windowReset=self:Button(window.body,"기본 크기로 복원",170,30,function()
-    local db=NT:GetDB(); db.windowWidth,db.windowHeight=1020,700
-    UI.frame:SetSize(1020,700); scale:SetValue(100); UI:ApplyWindowScale(1)
+    local db=NT:GetDB(); db.windowWidth,db.windowHeight=UI.MIN_WIDTH,UI.DEFAULT_HEIGHT
+    UI.frame:SetSize(UI.MIN_WIDTH,UI.DEFAULT_HEIGHT); scale:SetValue(100); UI:ApplyWindowScale(1)
     UI:RefreshVisiblePage()
   end)
   p.windowReset:SetPoint("BOTTOMLEFT",22,14)
@@ -4041,7 +4091,8 @@ end
 function UI:ShowPage(id)
   id=self.pages[id] and id or (self.pages.HOME and "HOME" or "GOLD")
   local changed=(self.currentPage~=id)
-  for pid,p in pairs(self.pages) do p.viewport:SetShown(pid==id) end
+  if changed and self.activeDropdown then self.activeDropdown:Hide() end
+  for pid,p in pairs(self.pages) do (p.host or p.viewport):SetShown(pid==id) end
   self.currentPage=id
   if changed then
     local page=self.pages[id]

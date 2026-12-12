@@ -2,6 +2,14 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
+## 2.15.0 (12/12) — 설정창 세로 세부 메뉴 (새 화면 → 가운데 숫자 · v2.14.0 = cde84a9 는 이미 릴리스됨)
+- 출처: 다른 세션 레이아웃 시안 · 패치(NiniTools_2.14.0_Layout.patch) — 패치 = 받은 ZIP 과 바이트 단위 같음 · cde84a9 위에 그대로 적용
+- 받은 쪽이 못 돌린 검사: Lua 5.1 58개 · 회귀 테스트 118개 → 전부 통과
+- 확인한 것: BuildKick / BuildMedia / BuildQOL 의 모든 칸이 세부 메뉴 map 에 있음 (없으면 group=nil 이라 안 보임 → 테스트로 고정)
+  · 홈 카드 대상 칸 defensive · drun · ctimer · fmacro 실제 있음 · viewport:IsShown 으로 페이지 판단하는 곳 없음 · BuildSubNav 는 안 쓰는 옛 코드
+- 버전: 패치는 2.14.0 CHANGELOG/News 에 넣었지만 2.14.0 은 릴리스됨 → CHANGELOG_2.15.0.txt · News 2.15.0 로 옮기고 2.14.0 변경 내역은 릴리스 그대로
+- 게임 확인: 세 페이지 세부 메뉴 · 스크롤해도 왼쪽 고정 · 검색 결과 「페이지 / 세부 메뉴」 · 홈 카드 이동 · 창 1220 (작은 화면에서 배율 맞춤) · 포에버 사운드 & Navi
+
 ## 2.14.0 (12/11) — 포에버 던전 기록 페이스 (기능 → 가운데 숫자 · 2.13.1 은 37f7cc3 그대로 따로 태그)
 - 사용자 결정: 비교 기준 = 「최고 판」(같은 던전 · 날개, 보스 전부 잡은 가장 빠른 판 = 기록 창 「최고」 와 같은 판) · 2×2 칸 그대로 두고 위에 막대 + 처치 줄
 - DungeonRunHistory.lua: DR:BestRun(run) (지금 판 · 기록 수로 캐시) · DR:BestSplit(best, boss, kill) · DR.SameDungeon

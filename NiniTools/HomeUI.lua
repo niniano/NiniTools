@@ -184,6 +184,15 @@ local function makeCard(p, def)
         return
       end
     end
+    local target=({defensive="defensive",drun="drun",ctimer="ctimer",fmacro="fmacro"})[self.def.id]
+    if target then
+      local p=UI.pages[self.def.page]
+      for _,section in ipairs(p and p.accordions or {}) do
+        if section.id==target and not section.forceHidden then
+          UI:GoToSearch({page=self.def.page,frame=section,accordion=target}); return
+        end
+      end
+    end
     UI:ShowPage(self.def.page)
   end)
   return c

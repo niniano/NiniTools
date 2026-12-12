@@ -1,4 +1,4 @@
-# NiniTools 2.11.0 ~ 2.14.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
+# NiniTools 2.11.0 ~ 2.15.0 회귀 테스트 (가짜 WoW API · Lua 5.1)
 # 실행: pip install lupa 후  python tests/test_regressions.py
 # 실제 WoW 클라이언트 테스트가 아님 — 매크로 소유권 · 이벤트 분배기 오류 격리 · 포에버 매크로 보호 · NSRT 전문화 순서만 확인
 import sys, lupa.lua51 as lupa
@@ -704,6 +704,29 @@ check('2.14 기록 창: 날개 모르는 판이면 날개 섞인 완주 기록�
 D.execute('NT.DungeonRun:BindWing(NT.DungeonRun:Current(),4542); NT.DungeonRun:PaintHistory()')
 txt2=D.eval('NiniToolsDungeonHistoryPanel.best._text') or ''
 check('2.14 기록 창: 대성당으로 정해지면 대성당 기록만 (아직 없음)', '아직 없음' in txt2)
+
+# ---------- 2.15.0: 설정창 세로 세부 메뉴 ----------
+import re as _re
+ui=rd('UI.lua')
+def builder(name):
+    a=ui.index('function UI:'+name+'(')
+    b=ui.index('\nfunction UI:',a+10)
+    return ui[a:b]
+ok_map=True; missing=[]
+for name in ['BuildKick','BuildMedia','BuildQOL']:
+    src_b=builder(name)
+    ids=_re.findall(r'AccordionSection\(p,"([A-Za-z_]+)"',src_b)
+    m=_re.search(r'AccordionGroups\(p,.*?,"[A-Z]+",\{(.*?)\}\)',src_b,_re.S)
+    mapped=set(_re.findall(r'([A-Za-z_]+)\s*=\s*"',m.group(1))) if m else set()
+    for i in ids:
+        if i not in mapped: ok_map=False; missing.append(name+':'+i)
+check('2.15 세부 메뉴: 화면 · 차단 · 사운드 페이지의 모든 칸이 세부 메뉴에 들어 있음 (빠지면 안 보임) '+(' '.join(missing)), ok_map)
+check('2.15 창 최소 폭 1220 · 기본 크기 복원도 같은 값', 'UI.MIN_WIDTH = 1220' in ui and 'UI.frame:SetSize(UI.MIN_WIDTH,UI.DEFAULT_HEIGHT)' in ui and 'f:SetResizeBounds(BASE_W,480,1600,1100)' in ui)
+check('2.15 세부 메뉴는 스크롤 밖(host)에 고정 · 페이지 전환은 host 로', 'CreateFrame("Frame",nil,page.host,"BackdropTemplate")' in ui and '(p.host or p.viewport):SetShown(pid==id)' in ui)
+check('2.15 검색 → 세부 메뉴 이동은 ShowGroup (저장 포함)', 'p:ShowGroup(entry.frame.group)' in ui and 'function page:SaveGroup() saved()[dbKey]=self.currentGroup end' in ui)
+home=rd('HomeUI.lua')
+for cid,page in [('defensive','BuildKick'),('drun','BuildQOL'),('ctimer','BuildQOL'),('fmacro','BuildQOL')]:
+    check('2.15 홈 카드 %s → 실제 칸 있음'%cid, ('AccordionSection(p,"%s"'%cid) in builder(page) and cid+'="'+cid+'"' in home)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
