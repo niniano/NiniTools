@@ -714,6 +714,35 @@ check('2.15 입찰: 굴린 게 없으면 채팅 요약 없음', D.eval('#NT.prin
 D.execute('NT.DungeonRun:ToggleHistory(); NT.DungeonRun:PaintHistory()')
 check('2.15 입찰: 최근 기록 창 줄에 「입찰 2/3」', any('입찰 2/3' in (D.eval('NiniToolsDungeonHistoryPanel.rows[%d]._text'%i) or '') for i in range(1,4)))
 
+# 2.15.0 게임 확인: 이벤트로는 결과를 못 받아 0/0 → 전리품 기록 전체 훑기 (게임 「전리품 기록」 창과 같은 방법)
+D=dash_runtime()
+D.execute("""
+LHT=5000
+local function me(state,win) return {playerName="나",isSelf=true,state=state,isWinner=win or false} end
+local function other(win) return {playerName="딴사람",isSelf=false,state=0,isWinner=win or false} end
+ENCS={ {encounterID=700,startTime=3000}, {encounterID=701,startTime=4300}, {encounterID=702,startTime=4800} }
+DROPSBY={
+  [700]={ {lootListKey=1,itemHyperlink="[지난 판 칼]",playerRollState=0,winner={isSelf=true},rollInfos={me(0,true)}} },
+  [701]={ {lootListKey=1,itemHyperlink="[올빼미의 피매듭 복면]",playerRollState=0,winner={isSelf=true},rollInfos={me(0,true),other()}} },
+  [702]={ {lootListKey=1,itemHyperlink="[카테리나의 단도]",playerRollState=4,winner={isSelf=true},rollInfos={me(0,true),other()}},
+          {lootListKey=2,itemHyperlink="[남의 장화]",playerRollState=5,winner={isSelf=false},rollInfos={me(5),other(true)}} },
+}
+C_LootHistory={GetLootHistoryTime=function() return LHT end,
+  GetAllEncounterInfos=function() return ENCS end,
+  GetSortedDropsForEncounter=function(e) return DROPSBY[e] end,
+  GetSortedInfoForDrop=function() return nil end}
+NOW=200000; NT.DungeonRun:Begin("알카즈 감옥",nil,"일반",nil)
+NOW=200000+1000   -- 판 시작 = 전리품 시계 4000 (5000 - 1000)
+""")
+D.execute('NT.DungeonRun:ScanLoot()')
+s=D.eval('(function() local a,b,c=NT.DungeonRun:RollStats(NT.DungeonRun:Current()); return a.."/"..b.." "..table.concat(c,"|") end)()')
+check('2.15 입찰 훑기: 이 판 시작 뒤 전투만 · 이벤트 없이도 2/2 (지난 판 칼 · 포기한 장화 제외)', s=='2/2 [올빼미의 피매듭 복면]|[카테리나의 단도]')
+D.execute('NT.DungeonRun:ScanLoot(); NT.DungeonRun:ScanLoot()')
+check('2.15 입찰 훑기: 여러 번 훑어도 한 번씩만', D.eval('#NT.DungeonRun:Current().rolls')==2)
+check('2.15 입찰 훑기: playerRollState 가 「안 굴림」이어도 내 굴림 목록의 입찰로 셈', D.eval('NT.DungeonRun:Current().rolls[2].kind')=='need')
+D.execute('NT.printed={}; NT.DungeonRun:Current().rolls=nil; NT.DungeonRun:Current().rollKeys=nil; NT.DungeonRun:Finish("manual")')
+check('2.15 입찰 훑기: 판이 끝날 때도 한 번 더 훑어서 요약', '입찰 획득 2/2' in (D.eval('NT.printed[#NT.printed]') or ''))
+
 # ---------- 2.14.0: 날개 있는 던전 (붉은십자군 수도원) — 11/28 실제 로그 순서 그대로 ----------
 # 10:00:41 입장 도서관 · 록시 +7:00 · 도안 +19:38 · 10:22:46 나감 · 10:22:55 무기고 입장 · 헤로드 +17:00
 # 10:42:09 대성당 (나가지 않고 로딩) · 페어뱅크스 +20:34 · 화이트메인 +27:51

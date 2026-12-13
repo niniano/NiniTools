@@ -8,6 +8,7 @@ NT = NT or _G.NiniTools
 local DR = NT.DungeonRun
 if not DR then return end
 
+local lastLootScan = -99   -- 2.15.0: 패널에서 전리품 기록 확인한 시각 (GetTime)
 local WIDTH, PAGE_SIZE = 300, 8   -- 2.15.0: 사용자 「가로 길이 조금 줄이자」 336 → 300
 local CARD_W = math.floor((WIDTH - 24 - 6) / 2)   -- 카드 두 칸 · 가운데 6 띄움
 local ROW_H, MINI_H = 27, 134   -- 2.14.0: 미니 아래 최고 판 차이 한 줄 (124 → 134)
@@ -424,6 +425,9 @@ function DR:PaintPanel()
   ui.navLeft:SetShown(pages > 1); ui.navRight:SetShown(pages > 1); ui.navText:SetShown(pages > 1)
   ui.navLeft:SetEnabled(page > 1); ui.navRight:SetEnabled(page < pages)
   local out = (run.outside or 0) + ((run.left and (GetServerTime and GetServerTime() or time()) - run.left) or 0)
+  -- 2.15.0: 패널이 보이는 동안 5초마다 전리품 기록 확인 (이벤트로 못 받은 입찰 결과)
+  local tnow = GetTime and GetTime() or 0
+  if not sample and (tnow - lastLootScan) >= 5 then lastLootScan = tnow; pcall(self.ScanLoot, self, run) end
   local needWon, needAll = self:RollStats(run)
   ui.footer:SetText(string.format("죽음 %d회 · 밖 %s%s · 입찰 획득 %d/%d", run.deaths or 0, self.Clock(out),
     (run.spent or 0) > 0 and (" · 지출 " .. self.Money(run.spent)) or "", needWon, needAll))

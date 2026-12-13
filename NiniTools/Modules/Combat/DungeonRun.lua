@@ -84,6 +84,7 @@ function DR:Finish(reason)
   local db = self:GetDB()
   local run = db.current
   if not run then return end
+  pcall(self.ScanLoot, self, run)   -- 2.15.0: 끝나기 전에 입찰 결과를 한 번 더 확인
   db.current = nil
   run.ended = run.left or now()
   run.left = nil
@@ -203,31 +204,65 @@ local function rollPlain(v)   -- 이 파일의 plain() 은 아래에 있어서 �
   return v
 end
 local ROLL_KIND = { [0] = "need", [1] = "need", [2] = "tmog", [3] = "greed" }
-local rollSeen = {}
-function DR:OnLootDrop(encounterID, lootListKey)
-  local run = self:Current()
-  if not run or run.left then return end
-  if not (C_LootHistory and type(C_LootHistory.GetSortedInfoForDrop) == "function") then return end
-  encounterID, lootListKey = rollPlain(encounterID), rollPlain(lootListKey)
-  if type(encounterID) ~= "number" or type(lootListKey) ~= "number" then return end
-  local key = (run.start or 0) .. ":" .. encounterID .. ":" .. lootListKey
-  if rollSeen[key] then return end
-  local ok, drop = pcall(C_LootHistory.GetSortedInfoForDrop, encounterID, lootListKey)
-  if not ok or type(drop) ~= "table" then return end
+
+-- 결과가 정해진 아이템 하나를 판에 적음 (판마다 같은 아이템은 한 번 · /reload 해도 안 겹치게 판에 열쇠 저장)
+function DR:RecordDrop(run, encounterID, drop, lootListKey)
+  if not run or type(drop) ~= "table" then return false end
+  lootListKey = rollPlain(lootListKey) or rollPlain(drop.lootListKey)
+  encounterID = rollPlain(encounterID)
+  if type(encounterID) ~= "number" or type(lootListKey) ~= "number" then return false end
+  local key = encounterID .. ":" .. lootListKey
+  run.rollKeys = run.rollKeys or {}
+  if run.rollKeys[key] then return false end
   local state, won = rollPlain(drop.playerRollState), false
   local decided = drop.winner ~= nil or rollPlain(drop.allPassed) == true
   for _, info in ipairs(type(drop.rollInfos) == "table" and drop.rollInfos or {}) do
     local me = rollPlain(info.isSelf) == true
-    if me and state == nil then state = rollPlain(info.state) end
+    if me and (state == nil or ROLL_KIND[state] == nil) and ROLL_KIND[rollPlain(info.state)] then state = rollPlain(info.state) end
     if rollPlain(info.isWinner) == true then decided = true; if me then won = true end end
   end
   if type(drop.winner) == "table" and rollPlain(drop.winner.isSelf) == true then won = true end
   local kind = ROLL_KIND[state]
-  if not kind or not decided then return end
-  rollSeen[key] = true
+  if not kind or not decided then return false end
+  run.rollKeys[key] = true
   run.rolls = run.rolls or {}
   run.rolls[#run.rolls + 1] = { link = rollPlain(drop.itemHyperlink), kind = kind, won = won, t = self:Elapsed(run) }
-  self:RefreshPanel()
+  return true
+end
+
+-- 이벤트로 아이템 하나가 바뀌었을 때
+function DR:OnLootDrop(encounterID, lootListKey)
+  local run = self:Current()
+  if not run or run.left then return end
+  if not (C_LootHistory and type(C_LootHistory.GetSortedInfoForDrop) == "function") then return end
+  local e, k = rollPlain(encounterID), rollPlain(lootListKey)
+  if type(e) ~= "number" or type(k) ~= "number" then return end
+  local ok, drop = pcall(C_LootHistory.GetSortedInfoForDrop, e, k)
+  if ok and self:RecordDrop(run, e, drop, k) then self:RefreshPanel() end
+end
+
+-- 전리품 기록 전체를 훑기 (게임 안 「전리품 기록」 창과 같은 방법): 이 판이 시작한 뒤의 전투만
+--   이벤트가 결과(승자)를 따로 안 알려 주는 경우가 있어서 보스 뒤 · 기록 갱신 · 패널 · 판 끝에 다시 확인
+function DR:ScanLoot(run)
+  run = run or self:Current()
+  local LH = C_LootHistory
+  if not run or not LH or type(LH.GetAllEncounterInfos) ~= "function" or type(LH.GetSortedDropsForEncounter) ~= "function" then return false end
+  local okT, nowLH = pcall(LH.GetLootHistoryTime)
+  nowLH = okT and rollPlain(nowLH) or nil
+  local since = (type(nowLH) == "number") and (nowLH - math.max(0, now() - (run.start or now())) - 10) or nil
+  local okE, encs = pcall(LH.GetAllEncounterInfos)
+  if not okE or type(encs) ~= "table" then return false end
+  local added = false
+  for _, enc in ipairs(encs) do
+    local eid, st = rollPlain(enc.encounterID), rollPlain(enc.startTime)
+    if type(eid) == "number" and (since == nil or (type(st) == "number" and st >= since)) then
+      local okD, drops = pcall(LH.GetSortedDropsForEncounter, eid)
+      for _, drop in ipairs(okD and type(drops) == "table" and drops or {}) do
+        if self:RecordDrop(run, eid, drop) then added = true end
+      end
+    end
+  end
+  return added
 end
 
 -- 입찰 이긴 수 · 입찰 굴린 수 · 굴려서 얻은 아이템 링크 (입찰 · 차비 · 형상변환 모두)
@@ -810,7 +845,7 @@ local proxy = NT.EventDispatcher and NT.EventDispatcher.CreateProxy and NT.Event
   or CreateFrame("Frame")
 for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_MONEY",
   "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_DEAD", "ENCOUNTER_END", "CHAT_MSG_SYSTEM",
-  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "LOOT_HISTORY_UPDATE_DROP" }) do
+  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER" }) do
   pcall(proxy.RegisterEvent, proxy, ev)
 end
 proxy:SetScript("OnEvent", function(_, event, ...)
@@ -850,8 +885,14 @@ proxy:SetScript("OnEvent", function(_, event, ...)
     local npcs = (encounterID and DR.encNpcs[encounterID]) or DR:BossUnitNpcs()
     if encounterID then DR.encNpcs[encounterID] = nil end
     DR:OnBoss(encounterID, name, success, npcs)
+    -- 2.15.0: 보스 뒤 주사위가 끝날 즈음 전리품 기록을 다시 훑음
+    if C_Timer and C_Timer.After then
+      for _, sec in ipairs({ 5, 30, 75 }) do C_Timer.After(sec, function() if DR:ScanLoot() then DR:RefreshPanel() end end) end
+    end
   elseif event == "LOOT_HISTORY_UPDATE_DROP" then
     DR:OnLootDrop(...)
+  elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+    if DR:ScanLoot() then DR:RefreshPanel() end
   elseif event == "CHAT_MSG_SYSTEM" then
     local run = DR:Current()
     if run and run.left and isResetMessage((...)) then DR:Finish("reset") end
