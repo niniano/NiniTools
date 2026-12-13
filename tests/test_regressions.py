@@ -703,6 +703,10 @@ DR:RefreshPanel()
 s=D.eval('(function() local a,b,c=NT.DungeonRun:RollStats(NT.DungeonRun:Current()); return a..","..b..","..table.concat(c,"|") end)()')
 check('2.15 입찰: 입찰 이김 1 / 입찰 2 · 굴려서 얻은 것 검 · 반지 (포기 · 굴리는 중 · 같은 아이템 두 번은 안 셈)', s=='1,2,[검]|[반지]')
 check('2.15 입찰: 패널 아래 줄에 「입찰 획득 1/2」', '입찰 획득 1/2' in (D.eval('NiniToolsDungeonRunPanel.footer._text') or ''))
+P='NiniToolsDungeonRunPanel'
+check('2.15 입찰: 패널에 「획득한 아이템 2」 + 검(입찰) · 반지(차비)', '획득한 아이템   2' in (D.eval(P+'.itemHeader._text') or '')
+      and D.eval(P+'.itemRows[1].name._text')=='[검]' and D.eval(P+'.itemRows[1].kind._text')=='입찰'
+      and D.eval(P+'.itemRows[2].name._text')=='[반지]' and D.eval(P+'.itemRows[2].kind._text')=='차비')
 check('2.15 입찰: 설정 · 홈 한 줄 요약에 「입찰 1/2」', '입찰 1/2' in D.eval('NT.DungeonRun:Line(NT.DungeonRun:Current())'))
 D.execute('DROPS["602:3"].winner={isSelf=true}; DROPS["602:3"].rollInfos[1].isWinner=true; NT.DungeonRun:OnLootDrop(602,3)')
 check('2.15 입찰: 굴리던 아이템은 결과가 나온 뒤에 셈 (망토 이김 → 2/3)', D.eval('(function() local a,b=NT.DungeonRun:RollStats(NT.DungeonRun:Current()); return a.."/"..b end)()')=='2/3')

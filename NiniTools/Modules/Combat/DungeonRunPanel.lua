@@ -24,7 +24,9 @@ local COLORS = {
 }
 local ui, unlocked, page, lastRun = nil, false, 1, nil
 local SAMPLE = { name = "줄파락 · 미리보기", start = 0, gold = 255300, xp = 3398,
-  deaths = 0, outside = 0, bosses = { { id = 1, name = "안투술", t = 180 }, { id = 2, name = "순교자 데카", t = 300 } } }
+  deaths = 0, outside = 0, bosses = { { id = 1, name = "안투술", t = 180 }, { id = 2, name = "순교자 데카", t = 300 } },
+  rolls = { { link = "|cff1eff00|Hitem:9375::::::::|h[미리보기 · 초록 아이템]|h|r", kind = "need", won = true, t = 200 },
+            { link = "|cff0070dd|Hitem:9379::::::::|h[미리보기 · 파랑 아이템]|h|r", kind = "greed", won = true, t = 320 } } }
 local SAMPLE_BEST = { bosses = { { id = 1, name = "안투술", t = 192 }, { id = 2, name = "순교자 데카", t = 318 },
   { id = 3, name = "의술사 줌라", t = 610 }, { id = 4, name = "네크룸 거트츄어", t = 760 }, { id = 5, name = "어둠의사제 세즈지즈", t = 900 } } }
 local SAMPLE_LIST = {
@@ -134,6 +136,39 @@ local function makeCard(parent, x, y, label)
   end
   return c
 end
+-- 2.15.0: 획득한 아이템 줄 (아이콘 · 아이템 이름(품질 색) · 입찰/차비) · 마우스를 올리면 아이템 툴팁
+local ITEM_H, ITEM_MAX = 18, 6
+local KIND_TEXT = { need = "입찰", greed = "차비", tmog = "형상변환" }
+local function itemIcon(link)
+  local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+  if not id then return nil end
+  if C_Item and C_Item.GetItemIconByID then local ok, icon = pcall(C_Item.GetItemIconByID, id); if ok and icon then return icon end end
+  if GetItemIcon then local ok, icon = pcall(GetItemIcon, id); if ok then return icon end end
+  return nil
+end
+local function makeItemRow(parent)
+  local row = CreateFrame("Frame", nil, parent)
+  row:SetSize(WIDTH - 24, ITEM_H)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(15, 15); row.icon:SetPoint("LEFT", 2, 0)
+  if row.icon.SetTexCoord then row.icon:SetTexCoord(.08, .92, .08, .92) end
+  row.kind = text(row, 11, "muted")
+  row.kind:SetPoint("RIGHT", -4, 0)
+  row.name = text(row, 12, "txt")
+  row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+  row.name:SetPoint("RIGHT", row.kind, "LEFT", -6, 0)
+  row.name:SetJustifyH("LEFT")
+  if row.EnableMouse then row:EnableMouse(true) end
+  row:SetScript("OnEnter", function(self)
+    if not (GameTooltip and self.link) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
+    GameTooltip:Show()
+  end)
+  row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  return row
+end
+
 local function makeBossRow(parent)
   local row = CreateFrame("Frame", nil, parent)
   row:SetSize(WIDTH - 24, ROW_H)
@@ -208,6 +243,9 @@ local function build()
   p.navLeft = button(p.detail, 27, "‹", function() page = math.max(1, page - 1); DR:PaintPanel() end)
   p.navRight = button(p.detail, 27, "›", function() page = page + 1; DR:PaintPanel() end)
   p.navText = text(p.detail, 10, "muted")
+  p.itemHeader = text(p.detail, 12, "muted")
+  p.itemRows = {}
+  p.itemMore = text(p.detail, 11, "muted")
   p.footer = text(p.detail, 12, "muted")
   p.footer:SetPoint("BOTTOMLEFT", 12, 14)
   p.footer:SetWidth(WIDTH - 24)
@@ -431,7 +469,40 @@ function DR:PaintPanel()
   local needWon, needAll = self:RollStats(run)
   ui.footer:SetText(string.format("죽음 %d회 · 밖 %s%s · 입찰 획득 %d/%d", run.deaths or 0, self.Clock(out),
     (run.spent or 0) > 0 and (" · 지출 " .. self.Money(run.spent)) or "", needWon, needAll))
-  ui:SetHeight(math.max(312, -BOSS_ROWS_Y + visible * ROW_H + (pages > 1 and 33 or 13) + 38))
+  -- 2.15.0: 획득한 아이템 (굴려서 이긴 것 · 최근 6개 · 사용자 「뭐뭐 먹었는지 나와야지」)
+  local base = -BOSS_ROWS_Y + visible * ROW_H + (pages > 1 and 33 or 13)
+  local won = {}
+  for _, r in ipairs(run.rolls or {}) do if r.won and r.link then won[#won + 1] = r end end
+  local itemsH = 0
+  local shown = math.min(#won, ITEM_MAX)
+  ui.itemHeader:SetShown(#won > 0)
+  if #won > 0 then
+    ui.itemHeader:ClearAllPoints(); ui.itemHeader:SetPoint("TOPLEFT", 12, -(base + 4))
+    ui.itemHeader:SetText(string.format("획득한 아이템   %d", #won))
+    itemsH = 22 + shown * ITEM_H + 4
+  end
+  for i = 1, math.max(shown, #ui.itemRows) do
+    local r = won[#won - shown + i]   -- 가장 최근 것들
+    local row = ui.itemRows[i]
+    if i <= shown and r then
+      if not row then row = makeItemRow(ui.detail); ui.itemRows[i] = row end
+      row:ClearAllPoints(); row:SetPoint("TOPLEFT", 12, -(base + 22 + (i - 1) * ITEM_H))
+      row.link = r.link
+      row.name:SetText(r.link)
+      row.kind:SetText(KIND_TEXT[r.kind] or "")
+      local icon = itemIcon(r.link)
+      row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+      row:Show()
+    elseif row then row:Hide() end
+  end
+  local more = #won - shown
+  ui.itemMore:SetShown(more > 0)
+  if more > 0 then
+    ui.itemMore:ClearAllPoints(); ui.itemMore:SetPoint("TOPLEFT", 14, -(base + 22 + shown * ITEM_H))
+    ui.itemMore:SetText(string.format("… 앞의 %d개 더 (던전이 끝나면 채팅에 전부)", more))
+    itemsH = itemsH + 14
+  end
+  ui:SetHeight(math.max(312, base + itemsH + 38))
 end
 
 function DR:RefreshPanel()
