@@ -93,6 +93,8 @@ function DR:Finish(reason)
     table.insert(db.runs, run)
     while #db.runs > KEEP do table.remove(db.runs, 1) end
   end
+  local summary = self:RollSummary(run)
+  if summary then NT:Print(summary) end
   self:RefreshPanel()
   if self.PaintHistory then self:PaintHistory() end
   if NT.UI and NT.UI.RefreshVisiblePage and NT.UI.frame and NT.UI.frame:IsShown() then NT.UI:RefreshVisiblePage() end
@@ -193,14 +195,69 @@ function DR:NewRun()
   NT:Print(self:Inside() and "던전 기록: 새 판을 시작했어요." or "던전 기록: 지난 판을 끝냈어요. 던전에 들어가면 새로 시작해요.")
 end
 
+-- 2.15.0: 입찰 (주사위) — 이번 판에 내가 굴린 아이템과 결과 (사용자 「나오처럼 입찰 획득 아이템도」)
+--   C_LootHistory 의 아이템마다 결과가 정해진 뒤(승자 있음 · 모두 포기) 한 번만 적는다.
+--   입찰(Need 주 · 보조 특성) / 차비(Greed) / 형상변환 을 굴린 것만 · 포기 · 안 굴림은 안 적음.
+local function rollPlain(v)   -- 이 파일의 plain() 은 아래에 있어서 따로 둠 (포에버 비밀 값 막기)
+  if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
+  return v
+end
+local ROLL_KIND = { [0] = "need", [1] = "need", [2] = "tmog", [3] = "greed" }
+local rollSeen = {}
+function DR:OnLootDrop(encounterID, lootListKey)
+  local run = self:Current()
+  if not run or run.left then return end
+  if not (C_LootHistory and type(C_LootHistory.GetSortedInfoForDrop) == "function") then return end
+  encounterID, lootListKey = rollPlain(encounterID), rollPlain(lootListKey)
+  if type(encounterID) ~= "number" or type(lootListKey) ~= "number" then return end
+  local key = (run.start or 0) .. ":" .. encounterID .. ":" .. lootListKey
+  if rollSeen[key] then return end
+  local ok, drop = pcall(C_LootHistory.GetSortedInfoForDrop, encounterID, lootListKey)
+  if not ok or type(drop) ~= "table" then return end
+  local state, won = rollPlain(drop.playerRollState), false
+  local decided = drop.winner ~= nil or rollPlain(drop.allPassed) == true
+  for _, info in ipairs(type(drop.rollInfos) == "table" and drop.rollInfos or {}) do
+    local me = rollPlain(info.isSelf) == true
+    if me and state == nil then state = rollPlain(info.state) end
+    if rollPlain(info.isWinner) == true then decided = true; if me then won = true end end
+  end
+  if type(drop.winner) == "table" and rollPlain(drop.winner.isSelf) == true then won = true end
+  local kind = ROLL_KIND[state]
+  if not kind or not decided then return end
+  rollSeen[key] = true
+  run.rolls = run.rolls or {}
+  run.rolls[#run.rolls + 1] = { link = rollPlain(drop.itemHyperlink), kind = kind, won = won, t = self:Elapsed(run) }
+  self:RefreshPanel()
+end
+
+-- 입찰 이긴 수 · 입찰 굴린 수 · 굴려서 얻은 아이템 링크 (입찰 · 차비 · 형상변환 모두)
+function DR:RollStats(run)
+  local needWon, needAll, items = 0, 0, {}
+  for _, r in ipairs(run and run.rolls or {}) do
+    if r.kind == "need" then needAll = needAll + 1; if r.won then needWon = needWon + 1 end end
+    if r.won and r.link then items[#items + 1] = r.link end
+  end
+  return needWon, needAll, items
+end
+
+-- 판이 끝날 때 채팅창 한 줄 (굴린 게 있을 때만 · 아이템 링크는 눌러서 볼 수 있음)
+function DR:RollSummary(run)
+  local needWon, needAll, items = self:RollStats(run)
+  if needAll == 0 and #items == 0 then return nil end
+  return string.format("던전 기록: %s %s 끝 · 입찰 획득 %d/%d%s", run.name or "던전", self.Clock(self:Elapsed(run)),
+    needWon, needAll, #items > 0 and (" · 얻음 " .. table.concat(items, " ")) or "")
+end
+
 -- 한 줄 요약 (홈 · 설정 화면용)
 function DR:Line(run)
   local xpRate = ""
   local dur = self:Elapsed(run)
   if (run.xp or 0) > 0 and dur > 60 then xpRate = string.format(" (%s/시간)", DR.XP(run.xp / dur * 3600)) end
-  return string.format("%s · %s · %s · 골드 +%s · XP %s%s · 보스 %d%s",
+  local needWon, needAll = DR:RollStats(run)
+  return string.format("%s · %s · %s · 골드 +%s · XP %s%s · 보스 %d%s%s",
     run.date or "?", run.name or "?", DR.Clock(dur), DR.Money(run.gold), DR.XP(run.xp), xpRate,
-    #(run.bosses or {}), (run.deaths or 0) > 0 and (" · 죽음 " .. run.deaths) or "")
+    #(run.bosses or {}), (run.deaths or 0) > 0 and (" · 죽음 " .. run.deaths) or "",
+    needAll > 0 and string.format(" · 입찰 %d/%d", needWon, needAll) or "")
 end
 
 function DR:Splits(run)
@@ -420,6 +477,11 @@ function DR:SplitWing(run, wingKey)
     if (k.t or 0) >= offset then k.t = (k.t or 0) - offset; nr.bosses[#nr.bosses + 1] = k else keep[#keep + 1] = k end
   end
   run.bosses = keep
+  local keepRolls = {}
+  for _, r in ipairs(run.rolls or {}) do
+    if (r.t or 0) >= offset then r.t = (r.t or 0) - offset; nr.rolls = nr.rolls or {}; nr.rolls[#nr.rolls + 1] = r else keepRolls[#keepRolls + 1] = r end
+  end
+  run.rolls = (#keepRolls > 0) and keepRolls or nil
   run.gold, run.spent, run.xp, run.deaths = run.entryGold or run.gold, run.entrySpent or run.spent, run.entryXP or run.xp, run.entryDeaths or run.deaths
   run.ended, run.left, run.reason = at, nil, "wing"
   run.entryAt, run.entryGold, run.entrySpent, run.entryXP, run.entryDeaths = nil, nil, nil, nil, nil
@@ -748,7 +810,7 @@ local proxy = NT.EventDispatcher and NT.EventDispatcher.CreateProxy and NT.Event
   or CreateFrame("Frame")
 for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_MONEY",
   "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_DEAD", "ENCOUNTER_END", "CHAT_MSG_SYSTEM",
-  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
+  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "LOOT_HISTORY_UPDATE_DROP" }) do
   pcall(proxy.RegisterEvent, proxy, ev)
 end
 proxy:SetScript("OnEvent", function(_, event, ...)
@@ -788,6 +850,8 @@ proxy:SetScript("OnEvent", function(_, event, ...)
     local npcs = (encounterID and DR.encNpcs[encounterID]) or DR:BossUnitNpcs()
     if encounterID then DR.encNpcs[encounterID] = nil end
     DR:OnBoss(encounterID, name, success, npcs)
+  elseif event == "LOOT_HISTORY_UPDATE_DROP" then
+    DR:OnLootDrop(...)
   elseif event == "CHAT_MSG_SYSTEM" then
     local run = DR:Current()
     if run and run.left and isResetMessage((...)) then DR:Finish("reset") end

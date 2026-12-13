@@ -682,6 +682,38 @@ D.execute('NT.DungeonRun:SetMode("full")')
 src_panel=rd('Modules/Combat/DungeonRunPanel.lua')
 check('2.14 2×2 칸은 그대로 (진행 시간 · 획득 경험치 · 획득 골드 · 시간당 경험치)', all(x in src_panel for x in ['"진행 시간"','"획득 경험치"','"획득 골드"','"시간당 경험치"']))
 
+# ---------- 2.15.0: 입찰 획득 (C_LootHistory) ----------
+D=dash_runtime()
+D.execute("""
+DROPS={}
+C_LootHistory={GetSortedInfoForDrop=function(e,k) return DROPS[e..":"..k] end}
+local function me(state,win) return {playerName="나",isSelf=true,state=state,isWinner=win or false} end
+local function other(win) return {playerName="딴사람",isSelf=false,state=0,isWinner=win or false} end
+-- 1: 입찰(주 특성) 이김 · 2: 입찰(보조 특성) 짐 · 3: 차비 이김 · 4: 포기 · 5: 아직 굴리는 중
+DROPS["601:1"]={itemHyperlink="[검]",playerRollState=0,winner={isSelf=true},rollInfos={me(0,true),other()}}
+DROPS["601:2"]={itemHyperlink="[방패]",playerRollState=1,winner={isSelf=false},rollInfos={me(1),other(true)}}
+DROPS["602:1"]={itemHyperlink="[반지]",playerRollState=3,winner={isSelf=true},rollInfos={me(3,true),other()}}
+DROPS["602:2"]={itemHyperlink="[목걸이]",playerRollState=5,winner={isSelf=false},rollInfos={me(5),other(true)}}
+DROPS["602:3"]={itemHyperlink="[망토]",playerRollState=0,rollInfos={me(0),other()}}
+local DR=NT.DungeonRun
+DR:Begin("줄파락",209,"일반",nil)
+for _,k in ipairs({"601:1","601:2","602:1","602:2","602:3","601:1"}) do local e,l=k:match("(%d+):(%d+)"); DR:OnLootDrop(tonumber(e),tonumber(l)) end
+DR:RefreshPanel()
+""")
+s=D.eval('(function() local a,b,c=NT.DungeonRun:RollStats(NT.DungeonRun:Current()); return a..","..b..","..table.concat(c,"|") end)()')
+check('2.15 입찰: 입찰 이김 1 / 입찰 2 · 굴려서 얻은 것 검 · 반지 (포기 · 굴리는 중 · 같은 아이템 두 번은 안 셈)', s=='1,2,[검]|[반지]')
+check('2.15 입찰: 패널 아래 줄에 「입찰 획득 1/2」', '입찰 획득 1/2' in (D.eval('NiniToolsDungeonRunPanel.footer._text') or ''))
+check('2.15 입찰: 설정 · 홈 한 줄 요약에 「입찰 1/2」', '입찰 1/2' in D.eval('NT.DungeonRun:Line(NT.DungeonRun:Current())'))
+D.execute('DROPS["602:3"].winner={isSelf=true}; DROPS["602:3"].rollInfos[1].isWinner=true; NT.DungeonRun:OnLootDrop(602,3)')
+check('2.15 입찰: 굴리던 아이템은 결과가 나온 뒤에 셈 (망토 이김 → 2/3)', D.eval('(function() local a,b=NT.DungeonRun:RollStats(NT.DungeonRun:Current()); return a.."/"..b end)()')=='2/3')
+D.execute('NT.printed={}; NOW=NOW+1800; NT.DungeonRun:Finish("manual")')
+msg=D.eval('NT.printed[#NT.printed]') or ''
+check('2.15 입찰: 던전 끝나면 채팅에 요약 + 얻은 아이템 링크', msg.startswith('던전 기록: 줄파락') and '입찰 획득 2/3' in msg and '[검]' in msg and '[반지]' in msg and '[망토]' in msg and '[방패]' not in msg)
+D.execute('NT.printed={}; NT.DungeonRun:Begin("줄파락",209,"일반",nil); NOW=NOW+1800; NT.DungeonRun:Finish("manual")')
+check('2.15 입찰: 굴린 게 없으면 채팅 요약 없음', D.eval('#NT.printed')==0)
+D.execute('NT.DungeonRun:ToggleHistory(); NT.DungeonRun:PaintHistory()')
+check('2.15 입찰: 최근 기록 창 줄에 「입찰 2/3」', any('입찰 2/3' in (D.eval('NiniToolsDungeonHistoryPanel.rows[%d]._text'%i) or '') for i in range(1,4)))
+
 # ---------- 2.14.0: 날개 있는 던전 (붉은십자군 수도원) — 11/28 실제 로그 순서 그대로 ----------
 # 10:00:41 입장 도서관 · 록시 +7:00 · 도안 +19:38 · 10:22:46 나감 · 10:22:55 무기고 입장 · 헤로드 +17:00
 # 10:42:09 대성당 (나가지 않고 로딩) · 페어뱅크스 +20:34 · 화이트메인 +27:51

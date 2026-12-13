@@ -424,8 +424,9 @@ function DR:PaintPanel()
   ui.navLeft:SetShown(pages > 1); ui.navRight:SetShown(pages > 1); ui.navText:SetShown(pages > 1)
   ui.navLeft:SetEnabled(page > 1); ui.navRight:SetEnabled(page < pages)
   local out = (run.outside or 0) + ((run.left and (GetServerTime and GetServerTime() or time()) - run.left) or 0)
-  ui.footer:SetText(string.format("죽음 %d회 · 밖 %s%s", run.deaths or 0, self.Clock(out),
-    (run.spent or 0) > 0 and (" · 지출 " .. self.Money(run.spent)) or ""))
+  local needWon, needAll = self:RollStats(run)
+  ui.footer:SetText(string.format("죽음 %d회 · 밖 %s%s · 입찰 획득 %d/%d", run.deaths or 0, self.Clock(out),
+    (run.spent or 0) > 0 and (" · 지출 " .. self.Money(run.spent)) or "", needWon, needAll))
   ui:SetHeight(math.max(312, -BOSS_ROWS_Y + visible * ROW_H + (pages > 1 and 33 or 13) + 38))
 end
 

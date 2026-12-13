@@ -156,9 +156,11 @@ function DR:PaintHistory()
     local r = runs[count - (page - 1) * PAGE - i + 1]
     if r then
       local elapsed = self:Elapsed(r)
-      frame.rows[i]:SetText(string.format("%s  %s  %s  ·  XP %s  ·  +%s",
+      local needWon, needAll = self:RollStats(r)
+      frame.rows[i]:SetText(string.format("%s  %s  %s  ·  XP %s  ·  +%s%s",
         r.date or "--", r.name or "던전", self.Clock(elapsed),
-        tostring(math.floor(tonumber(r.xp) or 0)), self.Money(r.gold)))
+        tostring(math.floor(tonumber(r.xp) or 0)), self.Money(r.gold),
+        needAll > 0 and string.format("  ·  입찰 %d/%d", needWon, needAll) or ""))
       frame.rows[i]:Show()
     else frame.rows[i]:Hide() end
   end
