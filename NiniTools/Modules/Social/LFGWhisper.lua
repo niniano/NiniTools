@@ -84,9 +84,9 @@ local function fromSelection(f)
   return nil
 end
 
-local function fromRows(f)
-  local sb = f and f.ScrollBox
-  if not sb then return nil end
+-- 줄 목록 하나(스크롤 상자)에서 금색 선택 표시가 켜진 줄의 resultID
+local function scanBox(sb)
+  if type(sb) ~= "table" then return nil end
   local frames
   if type(sb.GetFrames) == "function" then
     local ok, fr = pcall(sb.GetFrames, sb); if ok and type(fr) == "table" then frames = fr end
@@ -98,6 +98,29 @@ local function fromRows(f)
       local id = plain(row.resultID)
       if type(id) == "number" then return id end
     end
+  end
+  return nil
+end
+
+-- 2.15.0: 다른 애드온(예: NaowhForever 「FinderRoles」)이 파티 찾기 창 안에 자기 목록을 따로 띄우고
+--         선택도 따로 들고 있으면 블리자드 선택 목록은 비어 있다 → 창 안의 보이는 목록을 전부 훑는다.
+local function fromRows(f)
+  if not f then return nil end
+  local boxes = {}
+  if f.GetChildren then
+    for _, c in ipairs({ f:GetChildren() }) do
+      if type(c) == "table" and (not c.IsShown or c:IsShown()) then
+        for _, k in ipairs({ "box", "ScrollBox" }) do
+          if type(c[k]) == "table" then boxes[#boxes + 1] = c[k] end
+        end
+        if type(c.GetFrames) == "function" then boxes[#boxes + 1] = c end
+      end
+    end
+  end
+  boxes[#boxes + 1] = f.ScrollBox   -- 블리자드 목록은 마지막 (덮인 목록이 먼저)
+  for _, sb in ipairs(boxes) do
+    local id = scanBox(sb)
+    if id then return id end
   end
   return nil
 end

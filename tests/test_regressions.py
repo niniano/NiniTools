@@ -255,6 +255,11 @@ L=lw_case('LFGBrowseFrame.selectionBehavior={GetFirstSelectedElementData=functio
 check('2.15 포에버 귓: 노드가 GetData() 로만 줄 때', L.eval('NT.LFGWhisper.SelectedResultID()')==52)
 L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {{}} end}; LFGBrowseFrame.ScrollBox.rows={mkrow(7,false),mkrow(9,true),mkrow(11,false)}')
 check('2.15 포에버 귓: 선택 목록으로 못 읽으면 금색 선택 표시가 켜진 줄에서 찾음', L.eval('NT.LFGWhisper.SelectedResultID()')==9 and L.eval('NT.LFGWhisper.lastPath')=='선택된 줄')
+L=lw_case('''LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {} end}
+LFGBrowseFrame.ScrollBox.rows={mkrow(7,false)}
+local other={IsShown=function() return true end, box={rows={mkrow(21,false),mkrow(23,true)}, GetFrames=function(self) return self.rows end}}
+LFGBrowseFrame.GetChildren=function() return LFGBrowseFrame.ScrollBox, other end''')
+check('2.15 포에버 귓: 다른 애드온이 창 안에 띄운 자기 목록(NaowhForever FinderRoles 모양)에서도 찾음', L.eval('NT.LFGWhisper.SelectedResultID()')==23 and L.eval('NT.LFGWhisper.lastPath')=='선택된 줄')
 L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {} end}; LFGBrowseFrame.ScrollBox.rows={mkrow(7,false),mkrow(9,false)}')
 check('2.15 포에버 귓: 아무것도 안 골랐으면 nil (버튼 꺼짐)', L.eval('NT.LFGWhisper.SelectedResultID()') is None and L.eval('NT.LFGWhisper.lastPath')=='못 찾음')
 

@@ -18,6 +18,7 @@
   · 12/12 18시: 크기 조절 없앰 · 960×670 고정 (게임 962×669) · 그립/저장/마이그레이션 제거 · 「기본 크기로 복원」→「배율 100%로」
   · 디자인 정리: 홈 recent/news 는 SetWordWrap(false) 한 칸에 \n 여러 줄 → 첫 줄만 보임 → fillRows 줄마다 · 버튼 24/26/32 (+목록 17 · 머리줄 20) · 여백 22→18 (접는 칸) · Section 내용 14 · READY 강조색
   · 12/13 포에버 귓: 선택 번호 nil (게임 /run) → idOf(.data/GetData/resultID) + 화면 줄 Selected:IsShown() 스캔 · LW.lastPath 진단
+  · 귓 원인: NaowhForever 2.1.1 FinderRoles 가 LFGBrowseFrame 안에 자기 WowScrollBoxList(child.box) + 자기 selectedID → 블리자드 selectionBehavior 비어 있음. 자식 틀의 box/ScrollBox 도 훑게 함 (코드 복사 없음)
   · 2차 스샷: 버튼은 글자폭+24 로 늘어나 잘림 → 이름은 원래대로 · 여백 14(모자라면 8) · 간격 4 + drunLayout 줄바꿈 · 높이는 한 프레임 뒤 다시 잼 · 최근 기록 넘침 → SetBodyHeight · GTFO 210 → 176
 - 게임 확인: 라운드 모서리 · 메뉴 아이콘이 깨지지 않는지 (본섭 · 포에버) · 세 페이지 세부 메뉴 · 스크롤해도 왼쪽 고정 · 검색 결과 「페이지 / 세부 메뉴」 · 홈 카드 이동 · 창 1220 (작은 화면에서 배율 맞춤) · 포에버 사운드 & Navi
 
