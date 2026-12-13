@@ -1,4 +1,4 @@
--- NiniTools 2.15.0: 포에버 퀘스트 아이템 표 (아이템 → 퀘스트)
+-- NiniTools 2.16.0: 포에버 퀘스트 아이템 표 (아이템 → 퀘스트)
 -- 출처: KeepOrToss 1.2.0 (aykasaur, GPL-3.0) 의 Data.lua 를 그대로 가져옴 — 표 내용은 고치지 않음.
 --       KeepOrToss 의 원 출처: QuestieDB v1.1.7 (Forever, GPL-3.0) + Polestar_QuestDB (Forever Codex, 2026-12-10).
 -- 이 파일과 NiniTools 는 GNU GPL v3 로 배포한다 (LICENSE.txt · NOTICE.txt).

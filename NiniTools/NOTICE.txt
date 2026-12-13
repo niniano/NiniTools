@@ -8,7 +8,7 @@ License, or (at your option) any later version. See LICENSE.txt for the full tex
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
 even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-니니툴은 2.15.0 부터 GNU GPL v3 로 배포합니다. 누구나 고쳐 쓰고 다시 나눠 줄 수 있으며,
+니니툴은 2.16.0 부터 GNU GPL v3 로 배포합니다. 누구나 고쳐 쓰고 다시 나눠 줄 수 있으며,
 다시 나눠 줄 때는 같은 GPL v3 로, 소스와 함께 나눠 줘야 합니다.
 
 가져온 자료 (Third-party material)
