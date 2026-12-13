@@ -8,7 +8,8 @@ NT = NT or _G.NiniTools
 local DR = NT.DungeonRun
 if not DR then return end
 
-local WIDTH, PAGE_SIZE = 336, 8
+local WIDTH, PAGE_SIZE = 300, 8   -- 2.15.0: 사용자 「가로 길이 조금 줄이자」 336 → 300
+local CARD_W = math.floor((WIDTH - 24 - 6) / 2)   -- 카드 두 칸 · 가운데 6 띄움
 local ROW_H, MINI_H = 27, 134   -- 2.14.0: 미니 아래 최고 판 차이 한 줄 (124 → 134)
 -- 2.14.0: 페이스 칸(진행 바 + 처치 줄 4줄)이 -80 ~ -180 → 2×2 칸은 그 아래 (-186 · -242), 보스 목록은 -307 부터
 local PACE_Y, PACE_LINE_Y, PACE_LINE_H, PACE_LINES, SEG_MAX = -80, -110, 17, 4, 16
@@ -115,13 +116,21 @@ local function diffText(sec)
 end
 local function makeCard(parent, x, y, label)
   local c = CreateFrame("Frame", nil, parent)
-  c:SetSize(153, CARD_H)
+  c:SetSize(CARD_W, CARD_H)
   c:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
   c.bg = rect(c, "card", 1); c.bg:SetAllPoints()
   c.name = text(c, 12, "muted")
   c.name:SetPoint("TOPLEFT", 10, -7); c.name:SetText(label)
   c.value = text(c, 18, "txt", true)
-  c.value:SetPoint("TOPLEFT", 10, -24); c.value:SetWidth(137)
+  c.value:SetPoint("TOPLEFT", 10, -24); c.value:SetWidth(CARD_W - 16)
+  -- 2.15.0: 폭을 줄였으니 긴 값(예: + 1골 15실 30코)은 18 → 15 로 줄여서 잘리지 않게
+  function c:SetValue(s)
+    local v = self.value
+    local font, _, flags = (v.GetFont and v:GetFont())
+    if font then v:SetFont(font, 18, flags) end
+    v:SetText(s)
+    if font and v.GetStringWidth and (v:GetStringWidth() or 0) > CARD_W - 16 then v:SetFont(font, 15, flags) end
+  end
   return c
 end
 local function makeBossRow(parent)
@@ -162,9 +171,9 @@ local function build()
   p.header = rect(p, "top", 1)
   p.header:SetPoint("TOPLEFT", 1, -1); p.header:SetPoint("TOPRIGHT", -1, -1); p.header:SetHeight(48)
   p.title = text(p, 16, "accent")
-  p.title:SetPoint("TOPLEFT", 13, -10); p.title:SetWidth(209)
+  p.title:SetPoint("TOPLEFT", 13, -10); p.title:SetWidth(WIDTH - 127)
   p.summary = text(p, 11, "muted")
-  p.summary:SetPoint("TOPLEFT", 13, -32); p.summary:SetWidth(235)
+  p.summary:SetPoint("TOPLEFT", 13, -32); p.summary:SetWidth(WIDTH - 101)
   p.modeButton = button(p, 52, "미니", function()
     local db = DR:GetDB()
     DR:SetMode(db.mode == "mini" and "full" or "mini")
@@ -193,8 +202,8 @@ local function build()
     p.lines[i] = l
   end
   p.cards = {
-    makeCard(p.detail, 12, CARD_FIRST_Y, "진행 시간"), makeCard(p.detail, 171, CARD_FIRST_Y, "획득 경험치"),
-    makeCard(p.detail, 12, CARD_SECOND_Y, "획득 골드"), makeCard(p.detail, 171, CARD_SECOND_Y, "시간당 경험치"),
+    makeCard(p.detail, 12, CARD_FIRST_Y, "진행 시간"), makeCard(p.detail, 12 + CARD_W + 6, CARD_FIRST_Y, "획득 경험치"),
+    makeCard(p.detail, 12, CARD_SECOND_Y, "획득 골드"), makeCard(p.detail, 12 + CARD_W + 6, CARD_SECOND_Y, "시간당 경험치"),
   }
   p.bossHeader = text(p.detail, 13, "txt")
   p.bossHeader:SetPoint("TOPLEFT", 12, BOSS_TITLE_Y)
@@ -385,10 +394,10 @@ function DR:PaintPanel()
     return
   end
   local c = ui.cards
-  c[1].value:SetText(self.Clock(dur))
-  c[2].value:SetText(short(run.xp) .. " XP")
-  c[3].value:SetText("+ " .. self.Money(run.gold))
-  c[4].value:SetText(dur > 60 and (short((run.xp or 0) / dur * 3600) .. " XP") or "-")
+  c[1]:SetValue(self.Clock(dur))
+  c[2]:SetValue(short(run.xp) .. " XP")
+  c[3]:SetValue("+ " .. self.Money(run.gold))
+  c[4]:SetValue(dur > 60 and (short((run.xp or 0) / dur * 3600) .. " XP") or "-")
   ui.seg:Paint(rows)
   self:PaintPace(self:PaceModel(run, rows, dur, sample))
   ui.bossHeader:SetText(string.format("보스 진행 현황   %d/%d", done, total))
