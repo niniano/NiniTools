@@ -249,7 +249,11 @@ function DR:ScanLoot(run)
   if not run or not LH or type(LH.GetAllEncounterInfos) ~= "function" or type(LH.GetSortedDropsForEncounter) ~= "function" then return false end
   local okT, nowLH = pcall(LH.GetLootHistoryTime)
   nowLH = okT and rollPlain(nowLH) or nil
-  local since = (type(nowLH) == "number") and (nowLH - math.max(0, now() - (run.start or now())) - 10) or nil
+  -- 게임 확인(12/13): 전리품 시계는 밀리초 (41914941 · GetTime 은 초) → 게임 시계와 비교해 단위를 맞춤
+  local scale = 1
+  local gt = GetTime and GetTime() or nil
+  if type(nowLH) == "number" and type(gt) == "number" and gt > 0 and nowLH > gt * 10 then scale = 1000 end
+  local since = (type(nowLH) == "number") and (nowLH - (math.max(0, now() - (run.start or now())) + 10) * scale) or nil
   local okE, encs = pcall(LH.GetAllEncounterInfos)
   if not okE or type(encs) ~= "table" then return false end
   local added = false

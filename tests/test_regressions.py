@@ -740,6 +740,12 @@ check('2.15 입찰 훑기: 이 판 시작 뒤 전투만 · 이벤트 없이도 2
 D.execute('NT.DungeonRun:ScanLoot(); NT.DungeonRun:ScanLoot()')
 check('2.15 입찰 훑기: 여러 번 훑어도 한 번씩만', D.eval('#NT.DungeonRun:Current().rolls')==2)
 check('2.15 입찰 훑기: playerRollState 가 「안 굴림」이어도 내 굴림 목록의 입찰로 셈', D.eval('NT.DungeonRun:Current().rolls[2].kind')=='need')
+# 게임 확인: 전리품 시계가 밀리초 (41914941) · GetTime 은 초
+D.execute("""local cur=NT.DungeonRun:Current(); cur.rolls=nil; cur.rollKeys=nil
+GT=41914.9; GetTime=function() return GT end; LHT=41914941
+ENCS={ {encounterID=700,startTime=LHT-2*3600*1000}, {encounterID=701,startTime=LHT-900*1000}, {encounterID=702,startTime=LHT-120*1000} }
+NT.DungeonRun:ScanLoot()""")
+check('2.15 입찰 훑기: 전리품 시계가 밀리초여도 이 판 전투만 (2시간 전 지난 판 제외 · 2/2)', D.eval('(function() local a,b=NT.DungeonRun:RollStats(NT.DungeonRun:Current()); return a.."/"..b end)()')=='2/2')
 D.execute('NT.printed={}; NT.DungeonRun:Current().rolls=nil; NT.DungeonRun:Current().rollKeys=nil; NT.DungeonRun:Finish("manual")')
 check('2.15 입찰 훑기: 판이 끝날 때도 한 번 더 훑어서 요약', '입찰 획득 2/2' in (D.eval('NT.printed[#NT.printed]') or ''))
 
