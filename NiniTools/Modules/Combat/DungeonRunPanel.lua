@@ -12,8 +12,8 @@ local WIDTH, PAGE_SIZE = 300, 8   -- 2.15.0: 사용자 「가로 길이 조금 �
 local CARD_W = math.floor((WIDTH - 24 - 6) / 2)   -- 카드 두 칸 · 가운데 6 띄움
 local ROW_H, MINI_H = 27, 134   -- 2.14.0: 미니 아래 최고 판 차이 한 줄 (124 → 134)
 -- 2.14.0: 페이스 칸(진행 바 + 처치 줄 4줄)이 -80 ~ -180 → 2×2 칸은 그 아래 (-186 · -242), 보스 목록은 -307 부터
-local PACE_Y, PACE_LINE_Y, PACE_LINE_H, PACE_LINES, SEG_MAX = -80, -110, 17, 4, 16
-local CARD_FIRST_Y, CARD_H, CARD_SECOND_Y, BOSS_TITLE_Y, BOSS_ROWS_Y = -186, 50, -242, -307, -331
+local PACE_Y, SEG_MAX = -80, 16   -- 2.15.0: 위 처치 줄(4줄)은 없애고 아래 보스 목록 한 곳에 시각 · 차이를 붙임 (사용자 「위랑 아래랑 중복」)
+local CARD_FIRST_Y, CARD_H, CARD_SECOND_Y, BOSS_TITLE_Y, BOSS_ROWS_Y = -116, 50, -172, -237, -261
 local ORIGIN_X, ORIGIN_Y = -420, 160
 local COLORS = {
   bg = { .058, .073, .092 }, top = { .078, .104, .128 }, card = { .105, .131, .155 },
@@ -146,8 +146,11 @@ local function makeBossRow(parent)
   row.circle:SetText("○")
   row.name = text(row, 14, "txt")
   row.name:SetPoint("LEFT", row.check, "RIGHT", 9, 0)
-  row.state = text(row, 11, "subtle")
-  row.state:SetPoint("RIGHT", -9, 0); row.state:SetWidth(51)
+  -- 2.15.0: 오른쪽 = [시각/최고 판 비교][차이 또는 「다음」] · 글자 길이만큼만 차지
+  row.state = text(row, 11, "subtle", true)
+  row.state:SetPoint("RIGHT", -9, 0)
+  row.time = text(row, 11, "muted", true)
+  row.time:SetJustifyH("RIGHT")
   row.state:SetJustifyH("RIGHT")
   row.name:SetPoint("RIGHT", row.state, "LEFT", -5, 0)
   return row
@@ -187,20 +190,11 @@ local function build()
   p.hour:SetPoint("TOPLEFT", 13, -61); p.hour:SetWidth(WIDTH - 25)
   p.detail = CreateFrame("Frame", nil, p)
   p.detail:SetAllPoints(p)
-  -- 2.14.0: 페이스 칸 = 보스 칸 막대 + 기준 한 줄 + 처치 줄 (최근 3 + 다음 1)
+  -- 2.14.0: 페이스 칸 = 보스 칸 막대 + 기준 한 줄 (2.15.0: 처치 시각 · 차이는 아래 보스 목록에)
   p.seg = makeSegBar(p.detail, WIDTH - 24, 8)
   p.seg:SetPoint("TOPLEFT", 12, PACE_Y)
   p.paceInfo = text(p.detail, 11, "muted")
   p.paceInfo:SetPoint("TOPLEFT", 12, PACE_Y - 14); p.paceInfo:SetWidth(WIDTH - 24)
-  p.lines = {}
-  for i = 1, PACE_LINES do
-    local y = PACE_LINE_Y - (i - 1) * PACE_LINE_H
-    local l = {}
-    l.time = text(p.detail, 12, "good", true); l.time:SetPoint("TOPLEFT", 12, y); l.time:SetWidth(52)
-    l.diff = text(p.detail, 12, "good", true); l.diff:SetPoint("TOPRIGHT", -12, y); l.diff:SetWidth(76); l.diff:SetJustifyH("RIGHT")
-    l.name = text(p.detail, 12, "txt"); l.name:SetPoint("TOPLEFT", 66, y); l.name:SetPoint("RIGHT", l.diff, "LEFT", -6, 0)
-    p.lines[i] = l
-  end
   p.cards = {
     makeCard(p.detail, 12, CARD_FIRST_Y, "진행 시간"), makeCard(p.detail, 12 + CARD_W + 6, CARD_FIRST_Y, "획득 경험치"),
     makeCard(p.detail, 12, CARD_SECOND_Y, "획득 골드"), makeCard(p.detail, 12 + CARD_W + 6, CARD_SECOND_Y, "시간당 경험치"),
@@ -322,33 +316,6 @@ function DR:PaintPace(m)
     ui.paceInfo:SetTextColor(color("muted"))
   end
   ui.paceInfo:SetText(info)
-  local lines = {}
-  for i = math.max(1, #m.kills - 2), #m.kills do lines[#lines + 1] = m.kills[i] end
-  for i = 1, PACE_LINES do
-    local l, row = ui.lines[i], lines[i]
-    if row then
-      l.time:SetText(self.Clock(row.kill.t)); l.time:SetTextColor(color("good"))
-      l.name:SetText(row.name .. " 처치"); l.name:SetTextColor(color("txt"))
-      local d, tint = diffText(row.diff)
-      l.diff:SetText(d or ""); if d then l.diff:SetTextColor(color(tint)) end
-    elseif i == #lines + 1 and m.next then
-      local over = m.next.split and (m.dur - m.next.split) or nil
-      l.time:SetText("--:--"); l.time:SetTextColor(color("accent"))
-      l.name:SetText("다음 " .. m.next.name); l.name:SetTextColor(color("accent"))
-      if over and over > 0 then
-        l.diff:SetText("+" .. self.Clock(over)); l.diff:SetTextColor(color("bad"))   -- 최고 판은 벌써 잡은 시각
-      elseif m.next.split then
-        l.diff:SetText("최고 " .. self.Clock(m.next.split)); l.diff:SetTextColor(color("subtle"))
-      else
-        l.diff:SetText("")
-      end
-    elseif i == 1 and #lines == 0 then
-      l.time:SetText(""); l.diff:SetText("")
-      l.name:SetText("보스를 잡으면 처치 시각이 여기에 쌓입니다"); l.name:SetTextColor(color("subtle"))
-    else
-      l.time:SetText(""); l.name:SetText(""); l.diff:SetText("")
-    end
-  end
 end
 
 function DR:PaintPanel()
@@ -412,33 +379,40 @@ function DR:PaintPanel()
     if model then
       if not frame then frame = makeBossRow(ui.detail); ui.rows[i] = frame end
       frame:ClearAllPoints(); frame:SetPoint("TOPLEFT", 12, BOSS_ROWS_Y - (i - 1) * ROW_H)
-      -- 「다음」이 없는 줄은 오른쪽 51px을 비우지 않아 긴 보스명이 덜 잘리게 한다.
-      frame.name:ClearAllPoints()
-      frame.name:SetPoint("LEFT", frame.check, "RIGHT", 9, 0)
-      if model.next then
-        frame.name:SetPoint("RIGHT", frame.state, "LEFT", -5, 0)
-      else
-        frame.name:SetPoint("RIGHT", frame, "RIGHT", -8, 0)
-      end
-      frame.name:SetText(model.name)
+      -- 오른쪽 글자: 잡은 보스 = 잡은 시각 + 최고 판 대비 차이 · 다음 보스 = 최고 판 비교 + 「다음」
+      local timeText, timeTint, stateText, stateTint = "", "muted", "", "subtle"
       if model.done then
         frame.check:Show(); frame.circle:Hide()
-        frame.state:SetText("") -- 체크 표시만으로 처치 상태를 알 수 있음
         frame.name:SetTextColor(.66, .73, .76)
         frame.bg:SetColorTexture(.09, .14, .13, .23)
+        if model.kill and model.kill.t then timeText = self.Clock(model.kill.t) end
+        local d, tint = diffText(model.diff)
+        if d then stateText, stateTint = d, tint end
       elseif model.next then
         frame.check:Hide(); frame.circle:Show()
         frame.circle:SetTextColor(color("accent"))
-        frame.state:SetText("다음"); frame.state:SetTextColor(color("accent"))
         frame.name:SetTextColor(color("txt"))
         frame.bg:SetColorTexture(.45, .30, .09, .33)
+        stateText, stateTint = "다음", "accent"
+        local over = model.split and (dur - model.split) or nil
+        if over and over > 0 then timeText, timeTint = "+" .. self.Clock(over), "bad"   -- 최고 판은 벌써 잡은 시각
+        elseif model.split then timeText, timeTint = "최고 " .. self.Clock(model.split), "subtle" end
       else
         frame.check:Hide(); frame.circle:Show()
         frame.circle:SetTextColor(color("subtle"))
-        frame.state:SetText("") -- 미처치는 열린 원과 밝은 이름으로 표시
         frame.name:SetTextColor(color("txt"))
         frame.bg:SetColorTexture(.11, .14, .17, .22)
       end
+      frame.state:SetText(stateText); frame.state:SetTextColor(color(stateTint))
+      frame.time:SetText(timeText); frame.time:SetTextColor(color(timeTint))
+      frame.time:ClearAllPoints()
+      if stateText ~= "" then frame.time:SetPoint("RIGHT", frame.state, "LEFT", -6, 0) else frame.time:SetPoint("RIGHT", -9, 0) end
+      frame.name:ClearAllPoints()
+      frame.name:SetPoint("LEFT", frame.check, "RIGHT", 9, 0)
+      if timeText ~= "" then frame.name:SetPoint("RIGHT", frame.time, "LEFT", -6, 0)
+      elseif stateText ~= "" then frame.name:SetPoint("RIGHT", frame.state, "LEFT", -6, 0)
+      else frame.name:SetPoint("RIGHT", frame, "RIGHT", -8, 0) end
+      frame.name:SetText(model.name)
       frame:Show()
     elseif frame then frame:Hide() end
   end

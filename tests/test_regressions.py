@@ -666,11 +666,13 @@ check('2.14 최고 판 = 보스 전부 잡은 판 중 가장 빠른 판 (23:20 �
 P='NiniToolsDungeonRunPanel'
 info=D.eval(P+'.paceInfo._text')
 check('2.14 기준 줄: 최고 23:20 · 현재 페이스 -0:10', info=='최고 23:20 · 현재 페이스 -0:10')
-lines=[(D.eval(P+'.lines[%d].time._text'%i),D.eval(P+'.lines[%d].name._text'%i),D.eval(P+'.lines[%d].diff._text'%i)) for i in range(1,5)]
-check('2.14 처치 줄: 시각 · 보스별 차이 (-0:10 · +0:20 · -0:10)', [l[0] for l in lines[:3]]==['2:50','6:20','9:10'] and [l[2] for l in lines[:3]]==['-0:10','+0:20','-0:10'])
-check('2.14 다음 보스 줄: 최고 판은 이미 잡은 시각이면 +늦은 시간 (13:20 - 12:20 = +1:00)', lines[3][0]=='--:--' and lines[3][1].startswith('다음 ') and lines[3][2]=='+1:00')
+# 2.15.0: 위 처치 줄을 없애고 아래 보스 목록 한 곳에 (잡은 시각 · 차이 / 다음 보스 비교)
+rws=[(D.eval(P+'.rows[%d].time._text'%i),D.eval(P+'.rows[%d].name._text'%i),D.eval(P+'.rows[%d].state._text'%i)) for i in range(1,5)]
+check('2.15 보스 목록 한 곳: 잡은 줄 = 시각 · 보스별 차이 (-0:10 · +0:20 · -0:10)', [r[0] for r in rws[:3]]==['2:50','6:20','9:10'] and [r[2] for r in rws[:3]]==['-0:10','+0:20','-0:10'])
+check('2.15 보스 목록 한 곳: 다음 보스 = 「다음」 + 최고 판보다 늦은 시간 (13:20 - 12:20 = +1:00)', rws[3][2]=='다음' and rws[3][0]=='+1:00')
 D.execute('NOW=500700; NT.DungeonRun:RefreshPanel()')
-check('2.14 다음 보스 줄: 아직이면 최고 판 그 보스 시각', D.eval(P+'.lines[4].diff._text')=='최고 12:20')
+check('2.15 보스 목록 한 곳: 아직이면 다음 보스 줄에 최고 판 그 보스 시각', D.eval(P+'.rows[4].time._text')=='최고 12:20')
+check('2.15 위쪽 처치 줄은 없음 (중복)', D.eval('rawget('+P+',"lines")')==None and 'ui.lines' not in rd('Modules/Combat/DungeonRunPanel.lua'))
 check('2.14 보스 칸 막대 8칸', all(D.eval(P+'.seg.segs[%d]._shown'%i) for i in range(1,9)))
 D.execute('NT.DungeonRun:SetMode("mini")')
 mini=D.eval(P+'.mini.pace._text') or ''
