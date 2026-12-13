@@ -263,6 +263,22 @@ check('2.15 포에버 귓: 다른 애드온이 창 안에 띄운 자기 목록(N
 L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {} end}; LFGBrowseFrame.ScrollBox.rows={mkrow(7,false),mkrow(9,false)}')
 check('2.15 포에버 귓: 아무것도 안 골랐으면 nil (버튼 꺼짐)', L.eval('NT.LFGWhisper.SelectedResultID()') is None and L.eval('NT.LFGWhisper.lastPath')=='못 찾음')
 
+# ---------- FinderRoles 2.1.1 직접 조회 및 숨겨진 목록 오발송 방지 ----------
+L=lw_case('LFGBrowseFrame.selectedResult=91; NaowhForever={FinderRolesSelected=function() return true,42 end}')
+check('FinderRoles 자체 선택을 기본 목록보다 우선 사용', L.eval('NT.LFGWhisper.SelectedResultID()')==42 and L.eval('NT.LFGWhisper.lastPath')=='NaowhForever FinderRoles')
+L.execute('NaowhForever.FinderRolesSelected=function() return true,nil end')
+check('FinderRoles 선택 없음: 기본 목록의 남은 선택으로 보내지 않음', L.eval('NT.LFGWhisper.SelectedResultID()') is None and L.eval('NT.LFGWhisper.lastPath')=='FinderRoles 선택 없음')
+L.execute('NaowhForever.FinderRolesSelected=function() error("unavailable") end')
+check('FinderRoles 조회 실패: 다른 파티 ID로 넘어가지 않음', L.eval('NT.LFGWhisper.SelectedResultID()') is None)
+L.execute('NaowhForever.FinderRolesSelected=function() return false,nil end')
+check('FinderRoles 숨김: 기본 목록 호환', L.eval('NT.LFGWhisper.SelectedResultID()')==91)
+L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {resultID=61} end}')
+check('선택 데이터가 직접 resultID를 가진 경우', L.eval('NT.LFGWhisper.SelectedResultID()')==61)
+L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return 64 end}')
+check('선택 데이터가 숫자 ID 자체인 경우', L.eval('NT.LFGWhisper.SelectedResultID()')==64)
+L=lw_case('LFGBrowseFrame.selectedResult=91; NaowhForever={FinderRolesSelected=function() return true,0 end}')
+check('FinderRoles 잘못된 ID 거부', L.eval('NT.LFGWhisper.SelectedResultID()') is None)
+
 # ---------- 2.12.0 추가 검수: false 를 nil 로 바꾸지 않기 ----------
 src=rd('Modules/Kick/Core.lua')
 i=src.index('local function safeBool(v)'); j=src.index('\nlocal function safeText(v)',i)

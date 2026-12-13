@@ -47,23 +47,26 @@ local function validLeader(info)
 end
 
 -- ── 고른 파티 ──
--- 2.15.0: 포에버에서 파티를 골라도 「귓」 이 안 켜짐 (게임에서 확인: 선택 번호 nil).
---   포에버 원본은 선택을 [1].data.resultID 로 담지만, 실제 클라이언트에서 이 길로 못 읽는 경우가 있어
---   ① 선택 목록(여러 모양) → ② 화면에 보이는 줄 중 금색 선택 표시(Selected)가 켜진 줄의 resultID 순서로 찾는다.
---   블리자드 함수는 가로채지 않고 읽기만 한다. LW.lastPath 에 어느 길로 찾았는지 남김 (/run 진단용).
+-- 2.15.0 hotfix: NaowhForever FinderRoles의 현재 선택을 우선 조회한다.
+-- 자체 목록이 표시되는 동안 선택이 없으면 숨겨진 기본 목록으로 넘어가지 않는다.
+local function numericID(v)
+  if issecretvalue and issecretvalue(v) then return nil end
+  if type(v) == "number" and v > 0 and v % 1 == 0 then return v end
+end
+
 local function idOf(node)
+  if issecretvalue and issecretvalue(node) then return nil end
+  if type(node) == "number" then return numericID(node) end
   if type(node) ~= "table" then return nil end
   local d = node.data
   if type(d) ~= "table" and type(node.GetData) == "function" then
     local ok, v = pcall(node.GetData, node); if ok then d = v end
   end
-  for _, t in ipairs({ d, node }) do
-    if type(t) == "table" then
-      local id = plain(t.resultID) or plain(t.searchResultID)
-      if type(id) == "number" then return id end
-    end
+  if type(d) == "table" then
+    local id = numericID(d.resultID) or numericID(d.searchResultID)
+    if id then return id end
   end
-  return nil
+  return numericID(node.resultID) or numericID(node.searchResultID)
 end
 
 local function fromSelection(f)
@@ -76,8 +79,9 @@ local function fromSelection(f)
   end
   if type(sel.GetSelectedElementData) == "function" then
     local ok, list = pcall(sel.GetSelectedElementData, sel)
-    if ok and type(list) == "table" then
-      local id = idOf(list[1]) or idOf(list)
+    if ok then
+      local id = type(list) == "table" and idOf(list[1]) or nil
+      id = id or idOf(list)
       if id then return id end
     end
   end
@@ -95,15 +99,14 @@ local function scanBox(sb)
   for _, row in ipairs(frames or {}) do
     local mark = type(row) == "table" and row.Selected
     if mark and mark.IsShown and mark:IsShown() and (not row.IsShown or row:IsShown()) then
-      local id = plain(row.resultID)
-      if type(id) == "number" then return id end
+      local id = idOf(row)
+      if id then return id end
     end
   end
   return nil
 end
 
--- 2.15.0: 다른 애드온(예: NaowhForever 「FinderRoles」)이 파티 찾기 창 안에 자기 목록을 따로 띄우고
---         선택도 따로 들고 있으면 블리자드 선택 목록은 비어 있다 → 창 안의 보이는 목록을 전부 훑는다.
+-- FinderRoles API가 없는 이전 버전 및 다른 목록의 호환용 탐색.
 local function fromRows(f)
   if not f then return nil end
   local boxes = {}
@@ -117,7 +120,7 @@ local function fromRows(f)
       end
     end
   end
-  boxes[#boxes + 1] = f.ScrollBox   -- 블리자드 목록은 마지막 (덮인 목록이 먼저)
+  boxes[#boxes + 1] = f.ScrollBox
   for _, sb in ipairs(boxes) do
     local id = scanBox(sb)
     if id then return id end
@@ -126,12 +129,26 @@ local function fromRows(f)
 end
 
 local function selectedResultID()
+  local nf = _G.NaowhForever
+  if type(nf) == "table" and type(nf.FinderRolesSelected) == "function" then
+    local ok, shown, id = pcall(nf.FinderRolesSelected)
+    if not ok or (issecretvalue and issecretvalue(shown)) or type(shown) ~= "boolean" then
+      LW.lastPath = "FinderRoles 조회 실패"
+      return nil
+    end
+    if shown then
+      id = numericID(id)
+      LW.lastPath = id and "NaowhForever FinderRoles" or "FinderRoles 선택 없음"
+      return id
+    end
+  end
   local f = _G.LFGBrowseFrame
   local id = fromSelection(f)
   if id then LW.lastPath = "선택 목록"; return id end
   id = fromRows(f)
   if id then LW.lastPath = "선택된 줄"; return id end
-  if f and type(f.selectedResult) == "number" then LW.lastPath = "selectedResult"; return f.selectedResult end
+  id = f and numericID(f.selectedResult)
+  if id then LW.lastPath = "selectedResult"; return id end
   LW.lastPath = "못 찾음"
   return nil
 end
