@@ -1,0 +1,20 @@
+NiniTools
+Copyright (C) 2026 Nini (niniano)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. See LICENSE.txt for the full text.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+니니툴은 2.15.0 부터 GNU GPL v3 로 배포합니다. 누구나 고쳐 쓰고 다시 나눠 줄 수 있으며,
+다시 나눠 줄 때는 같은 GPL v3 로, 소스와 함께 나눠 줘야 합니다.
+
+가져온 자료 (Third-party material)
+- Modules/QuestItems/QuestItemData.lua
+    KeepOrToss 1.2.0 by aykasaur (GPL-3.0) 의 Data.lua (포에버 아이템 → 퀘스트 표). 내용은 고치지 않음.
+    원 출처: QuestieDB v1.1.7 (WoW Forever, GPL-3.0) + Polestar_QuestDB (Forever Codex, 2026-12-10).
+- Modules/QuestItems/QuestItems.lua
+    판정 규칙 · 가방 칸 표시 · 툴팁 방식은 KeepOrToss 1.2.0 (GPL-3.0) 의 Core.lua · Bags.lua · Tooltip.lua 를
+    바탕으로 니니툴에 맞게 옮김 (팔기 · 버리기 창은 넣지 않음, 글자는 한국어로 다시 씀).

@@ -1554,6 +1554,7 @@ local SEARCH_KEYWORDS={
   ctimer="전투 시간 타이머",
   greet="안녕하세요 인사 파티",
   lfgw="파티 찾기 귓 귓속말 자리 있나요 LFG 파티장",
+  qitems="퀘스트 아이템 퀘템 가방 정리 버리기 팔기 KeepOrToss 툴팁",
   fmacro="주시 차단 매크로 징표 focus",
   tricks="속임수 거래 속거 눈속임 사냥꾼 냥꾼 탱커 매크로 마우스오버 도적 tricks misdirection",
   bubble="말풍선 채팅 글자",
@@ -3721,6 +3722,23 @@ function UI:BuildQOL()
     lfgwNote:SetPoint("BOTTOMLEFT",18,12); lfgwNote:SetPoint("RIGHT",-18,0); lfgwNote:SetJustifyH("LEFT")
   end
 
+  -- 2.15.0: 포에버 퀘스트 아이템 안내 (KeepOrToss 표 · 가방 칸 표시 · 툴팁)
+  local QIM=NT.QuestItems
+  local qitems=self:AccordionSection(p,"qitems","퀘스트 아이템","가방의 퀘스트 아이템이 아직 필요한지 · 버려도 되는지 표시",204,false)
+  qitems.forceHidden=not QIM
+  if QIM then
+    local function qdb() return QIM:GetDB() end
+    p.qiRow=self:Toggle(qitems.body,"퀘스트 아이템 안내 켜기","enabled",qdb,function(v) QIM:Set("enabled",v); UI:RefreshVisiblePage() end,-8)
+    p.qiTipRow=self:Toggle(qitems.body,"아이템 툴팁에 퀘스트 · 판정 보이기","tooltip",qdb,function(v) QIM:Set("tooltip",v); UI:RefreshVisiblePage() end,-46)
+    p.qiBadgeRow=self:Toggle(qitems.body,"가방 칸 왼쪽 위에 글자 표시","badges",qdb,function(v) QIM:Set("badges",v); UI:RefreshVisiblePage() end,-84)
+    p.qiLegend=self:Font(qitems.body,9,"|cff5ae673X|r 팔거나 버려도 됨   |cffffd633!|r 퀘스트 시작   |cff4fc7ffQ|r 진행 중   |cffffb84d?|r 아직 안 받음   |cff80d9ccR|r 반복",C.text)
+    p.qiLegend:SetPoint("TOPLEFT",18,-128); p.qiLegend:SetPoint("RIGHT",-18,0); p.qiLegend:SetJustifyH("LEFT")
+    p.qiCount=self:Font(qitems.body,9,"",C.muted)
+    p.qiCount:SetPoint("TOPLEFT",18,-150); p.qiCount:SetPoint("RIGHT",-18,0); p.qiCount:SetJustifyH("LEFT")
+    local qiNote=self:Font(qitems.body,8,"표시만 함 · 팔기 · 버리기는 직접 · 표 출처: KeepOrToss (QuestieDB Forever, GPL-3.0)",C.muted)
+    qiNote:SetPoint("BOTTOMLEFT",18,12); qiNote:SetPoint("RIGHT",-18,0); qiNote:SetJustifyH("LEFT")
+  end
+
   -- 2.8.12: 포에버 던전 기록 (판마다 시간 · 골드 · XP · 보스 스플릿)
   local DRM=NT.DungeonRun
   local drun=self:AccordionSection(p,"drun","던전 기록","던전 대시보드 · 미니/상세 · 최근 기록 · 보스 진행",337,false)
@@ -3870,7 +3888,7 @@ function UI:BuildQOL()
   self:AccordionGroups(p,{
     {"screen","화면 표시"},{"combat","전투·던전"},{"party","파티·매크로"},{"nini","NiniTools 창"},
   },"QOL",{
-    graphics="screen",waypoint="screen",bubble="screen",uiscale="screen",
+    graphics="screen",waypoint="screen",bubble="screen",uiscale="screen",qitems="screen",
     ctimer="combat",drun="combat",
     greet="party",lfgw="party",fmacro="party",tricks="party",finder="party",
     minimap="nini",window="nini",
@@ -3940,6 +3958,19 @@ function UI:BuildQOL()
       self.drunText:SetText(table.concat(lines,"\n"))
       if self.drunLayoutSoon then self.drunLayoutSoon() end
       drun:SetState(cur and (cur.left and "잠시 나감" or "기록 중") or (#ddb.runs.."판"),cur and "good" or "accent")
+    end
+    if QIM and self.qiRow then
+      self.qiRow:Refresh(); self.qiTipRow:Refresh(); self.qiBadgeRow:Refresh()
+      local on=QIM:IsEnabled()
+      qitems:SetEnabledState(on)
+      local ok,n=pcall(QIM.CountBags)
+      if ok and n then
+        self.qiCount:SetText(string.format("지금 가방: 버려도 되는 퀘템 %d개 · 아직 필요한 퀘템 %d개",n.toss,n.keep))
+        qitems:SetState(on and (n.toss>0 and ("X "..n.toss) or "ON") or "OFF",on and "accent" or "warn")
+      else
+        self.qiCount:SetText("")
+        qitems:SetState(on and "ON" or "OFF",on and "accent" or "warn")
+      end
     end
     if LWM and self.lfgwRow then
       self.lfgwRow:Refresh()

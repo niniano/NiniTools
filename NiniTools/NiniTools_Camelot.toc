@@ -4,6 +4,7 @@
 ## Notes: NiniTools for WoW Forever - gold, media and quality-of-life tools
 ## Author: Nini
 ## Version: 2.15.0
+## X-License: GPL-3.0 (LICENSE.txt · NOTICE.txt)
 ## OptionalDeps: BigWigs, GTFO
 ## SavedVariables: NiniToolsDB
 ## IconTexture: Interface\AddOns\NiniTools\Media\NiniTools.tga
@@ -38,6 +39,8 @@ Modules\Combat\DungeonRunPanel.lua
 Modules\Combat\DungeonRunHistory.lua
 Modules\Social\PartyGreeting.lua
 Modules\Social\LFGWhisper.lua
+Modules\QuestItems\QuestItemData.lua
+Modules\QuestItems\QuestItems.lua
 Modules\Kick\MacroOwner.lua
 Modules\Kick\ForeverMacros.lua
 ForeverCheck.lua

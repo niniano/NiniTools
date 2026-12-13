@@ -279,6 +279,43 @@ check('선택 데이터가 숫자 ID 자체인 경우', L.eval('NT.LFGWhisper.Se
 L=lw_case('LFGBrowseFrame.selectedResult=91; NaowhForever={FinderRolesSelected=function() return true,0 end}')
 check('FinderRoles 잘못된 ID 거부', L.eval('NT.LFGWhisper.SelectedResultID()') is None)
 
+# ---------- 2.15.0 포에버 퀘스트 아이템 안내 (KeepOrToss 표 · 판정 이식) ----------
+def qi_case(race, faction, level, setup=''):
+    L=runtime()
+    L.execute(f'RACE={race}; FACTION="{faction}"; LEVEL={level}')
+    L.execute("""active, done = {}, {}
+C_QuestLog={IsOnQuest=function(q) return active[q]==true end, IsQuestFlaggedCompleted=function(q) return done[q]==true end}
+CLASS={}
+C_Item={GetItemInfoInstant=function(id) return id,nil,nil,nil,nil,CLASS[id] or 0,0 end,
+        GetItemInfo=function(id) return "item"..id,nil,1,nil,nil,nil,nil,nil,nil,nil,5,CLASS[id] or 0,0,1,nil,nil,false end}
+UnitRace=function() return "x","x",RACE end; UnitClass=function() return "Rogue","ROGUE",4 end
+UnitFactionGroup=function() return FACTION end; UnitLevel=function() return LEVEL end
+"""+setup)
+    load(L,'Modules/QuestItems/QuestItemData.lua'); load(L,'Modules/QuestItems/QuestItems.lua')
+    return L
+def qi(L,id): return L.eval(f'(function() local r=NT.QuestItems.EvaluateItem({id}); if not r then return "nil" end; local g=NT.QuestItems.Badge(r); return r.status.."|"..tostring(r.canCleanup).."|"..tostring(g) end)()')
+check('2.15 퀘템 표: KeepOrToss 표가 니니툴 이름 공간으로 읽힘', qi_case(1,'Alliance',52).eval('NT.QuestItemData.ITEMS[182][2]==6 and NT.QuestItemData.QUESTS[6][1]=="Bounty on Garrick Padfoot"'))
+L=qi_case(1,'Alliance',5,'CLASS[182]=12; active[6]=true')
+check('2.15 퀘템: 진행 중 퀘스트 아이템 → 보관 · Q', qi(L,182)=='active|false|Q')
+L=qi_case(1,'Alliance',5,'CLASS[182]=12; done[6]=true')
+check('2.15 퀘템: 끝난 퀘스트의 순수 퀘템 → 버려도 됨 · X', qi(L,182)=='done|true|X')
+L=qi_case(2,'Horde',5,'CLASS[182]=12')
+check('2.15 퀘템: 다른 진영 퀘스트 → 버려도 됨 · 사유 얼라이언스 전용', qi(L,182)=='unusable|true|X' and L.eval('NT.QuestItems.EvaluateItem(182).quests[1].reasonKey')=='alliance')
+L=qi_case(1,'Alliance',52,'done[16]=true; done[99050]=true')
+check('2.15 퀘템: 퀘스트 보상 표시(flag 2) 아이템은 끝나도 버림 판정 안 함', qi(L,159).split('|')[1]=='false')
+L=qi_case(1,'Alliance',52,'CLASS[999999]=0')
+check('2.15 퀘템: 퀘스트와 상관없는 아이템은 판정 없음', qi(L,999999)=='nil')
+L=qi_case(1,'Alliance',52,'CLASS[999998]=12')
+check('2.15 퀘템: 표에 없는 퀘스트 분류 아이템 → 「모름」 · 표시 없음', qi(L,999998)=='unknown|false|nil')
+L=qi_case(1,'Alliance',5,'CLASS[182]=12; done[6]=true; tip={lines={}}; function tip:AddLine(t) table.insert(self.lines,t) end; function tip:AddDoubleLine(a,b) table.insert(self.lines,a.."|"..b) end')
+L.execute('NT.QuestItems.AppendTooltip(tip,{id=182})')
+check('2.15 퀘템 툴팁: 판정 · 퀘스트 줄', L.eval('#tip.lines')>=3 and '팔거나 버려도 됨' in L.eval('tip.lines[2]') and '완료' in L.eval('tip.lines[3]'))
+L.execute('tip.lines={}; NT:GetDB().modules.questItems.tooltip=false; NT.QuestItems.AppendTooltip(tip,{id=182})')
+check('2.15 퀘템 툴팁: 끄면 아무것도 안 붙임', L.eval('#tip.lines')==0)
+_toc_f=rd('NiniTools_Camelot.toc'); _toc_r=rd('NiniTools.toc')
+check('2.15 퀘템: 포에버 TOC 에만 (본섭 제외)', 'Modules\\QuestItems\\QuestItemData.lua' in _toc_f and 'Modules\\QuestItems\\QuestItems.lua' in _toc_f and 'QuestItems' not in _toc_r)
+check('2.15 GPL-3.0 · 출처 표시', 'GNU GENERAL PUBLIC LICENSE' in rd('LICENSE.txt') and 'KeepOrToss' in rd('NOTICE.txt') and 'QuestieDB' in rd('NOTICE.txt'))
+
 # ---------- 2.12.0 추가 검수: false 를 nil 로 바꾸지 않기 ----------
 src=rd('Modules/Kick/Core.lua')
 i=src.index('local function safeBool(v)'); j=src.index('\nlocal function safeText(v)',i)
