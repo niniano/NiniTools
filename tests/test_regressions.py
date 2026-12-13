@@ -239,6 +239,25 @@ LW.SetEnabled(LW,False)
 r=LW.Whisper(LW,1)
 check('2.12 포에버 귓 기능 OFF 시 전송 금지', r==False and L.eval('#recipients')==1)
 
+# ---------- 2.15.0 인게임: 포에버에서 파티를 골라도 귓이 안 켜짐 (선택 번호 nil) ----------
+def lw_case(setup):
+    L=runtime()
+    L.execute("""C_LFGList={GetSearchResultInfo=function(id) return {leaderName="파티장"..id} end}
+local function mark(on) return {IsShown=function() return on end} end
+function mkrow(id,on) return {resultID=id, Selected=mark(on), IsShown=function() return true end} end
+LFGBrowseFrame={ScrollBox={rows={}, GetFrames=function(self) return self.rows end}}
+"""+setup)
+    load(L,'Modules/Social/LFGWhisper.lua')
+    return L
+L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {{data={resultID=41}}} end}')
+check('2.15 포에버 귓: 선택 목록 [1].data.resultID (포에버 원본 모양)', L.eval('NT.LFGWhisper.SelectedResultID()')==41 and L.eval('NT.LFGWhisper.lastPath')=='선택 목록')
+L=lw_case('LFGBrowseFrame.selectionBehavior={GetFirstSelectedElementData=function() return {GetData=function() return {resultID=52} end} end}')
+check('2.15 포에버 귓: 노드가 GetData() 로만 줄 때', L.eval('NT.LFGWhisper.SelectedResultID()')==52)
+L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {{}} end}; LFGBrowseFrame.ScrollBox.rows={mkrow(7,false),mkrow(9,true),mkrow(11,false)}')
+check('2.15 포에버 귓: 선택 목록으로 못 읽으면 금색 선택 표시가 켜진 줄에서 찾음', L.eval('NT.LFGWhisper.SelectedResultID()')==9 and L.eval('NT.LFGWhisper.lastPath')=='선택된 줄')
+L=lw_case('LFGBrowseFrame.selectionBehavior={GetSelectedElementData=function() return {} end}; LFGBrowseFrame.ScrollBox.rows={mkrow(7,false),mkrow(9,false)}')
+check('2.15 포에버 귓: 아무것도 안 골랐으면 nil (버튼 꺼짐)', L.eval('NT.LFGWhisper.SelectedResultID()') is None and L.eval('NT.LFGWhisper.lastPath')=='못 찾음')
+
 # ---------- 2.12.0 추가 검수: false 를 nil 로 바꾸지 않기 ----------
 src=rd('Modules/Kick/Core.lua')
 i=src.index('local function safeBool(v)'); j=src.index('\nlocal function safeText(v)',i)

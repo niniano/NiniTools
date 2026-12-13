@@ -47,22 +47,69 @@ local function validLeader(info)
 end
 
 -- ── 고른 파티 ──
-local function selectedResultID()
-  local f = _G.LFGBrowseFrame
-  local sel = f and f.selectionBehavior
-  if sel and type(sel.HasSelection) == "function" then
-    local ok, has = pcall(sel.HasSelection, sel)
-    if ok and has then
-      local ok2, data = pcall(sel.GetSelectedElementData, sel)
-      if ok2 and type(data) == "table" then
-        local node = data[1] or data
-        local d = type(node) == "table" and (node.data or node) or nil
-        local id = type(d) == "table" and (d.resultID or d.searchResultID) or nil
-        if id then return id end
-      end
+-- 2.15.0: 포에버에서 파티를 골라도 「귓」 이 안 켜짐 (게임에서 확인: 선택 번호 nil).
+--   포에버 원본은 선택을 [1].data.resultID 로 담지만, 실제 클라이언트에서 이 길로 못 읽는 경우가 있어
+--   ① 선택 목록(여러 모양) → ② 화면에 보이는 줄 중 금색 선택 표시(Selected)가 켜진 줄의 resultID 순서로 찾는다.
+--   블리자드 함수는 가로채지 않고 읽기만 한다. LW.lastPath 에 어느 길로 찾았는지 남김 (/run 진단용).
+local function idOf(node)
+  if type(node) ~= "table" then return nil end
+  local d = node.data
+  if type(d) ~= "table" and type(node.GetData) == "function" then
+    local ok, v = pcall(node.GetData, node); if ok then d = v end
+  end
+  for _, t in ipairs({ d, node }) do
+    if type(t) == "table" then
+      local id = plain(t.resultID) or plain(t.searchResultID)
+      if type(id) == "number" then return id end
     end
   end
-  if f and f.selectedResult then return f.selectedResult end
+  return nil
+end
+
+local function fromSelection(f)
+  local sel = f and f.selectionBehavior
+  if not sel then return nil end
+  if type(sel.GetFirstSelectedElementData) == "function" then
+    local ok, node = pcall(sel.GetFirstSelectedElementData, sel)
+    local id = ok and idOf(node)
+    if id then return id end
+  end
+  if type(sel.GetSelectedElementData) == "function" then
+    local ok, list = pcall(sel.GetSelectedElementData, sel)
+    if ok and type(list) == "table" then
+      local id = idOf(list[1]) or idOf(list)
+      if id then return id end
+    end
+  end
+  return nil
+end
+
+local function fromRows(f)
+  local sb = f and f.ScrollBox
+  if not sb then return nil end
+  local frames
+  if type(sb.GetFrames) == "function" then
+    local ok, fr = pcall(sb.GetFrames, sb); if ok and type(fr) == "table" then frames = fr end
+  end
+  if not frames and sb.ScrollTarget and sb.ScrollTarget.GetChildren then frames = { sb.ScrollTarget:GetChildren() } end
+  for _, row in ipairs(frames or {}) do
+    local mark = type(row) == "table" and row.Selected
+    if mark and mark.IsShown and mark:IsShown() and (not row.IsShown or row:IsShown()) then
+      local id = plain(row.resultID)
+      if type(id) == "number" then return id end
+    end
+  end
+  return nil
+end
+
+local function selectedResultID()
+  local f = _G.LFGBrowseFrame
+  local id = fromSelection(f)
+  if id then LW.lastPath = "선택 목록"; return id end
+  id = fromRows(f)
+  if id then LW.lastPath = "선택된 줄"; return id end
+  if f and type(f.selectedResult) == "number" then LW.lastPath = "selectedResult"; return f.selectedResult end
+  LW.lastPath = "못 찾음"
   return nil
 end
 LW.SelectedResultID = selectedResultID
