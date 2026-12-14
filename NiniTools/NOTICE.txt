@@ -18,3 +18,4 @@ even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE
 - Modules/QuestItems/QuestItems.lua
     판정 규칙 · 가방 칸 표시 · 툴팁 방식은 KeepOrToss 1.2.0 (GPL-3.0) 의 Core.lua · Bags.lua · Tooltip.lua 를
     바탕으로 니니툴에 맞게 옮김 (팔기 · 버리기 창은 넣지 않음, 글자는 한국어로 다시 씀).
+    2.16.1 부터 판정을 바꿈: 「가지고 있어야 하는」 도구는 게임 퀘스트 표시가 있을 때만 잡동사니로 봄 · 도구/재료는 절대 「버려도 됨」 아님.

@@ -313,8 +313,24 @@ local function sortQuests(a, b)
   return a.questID < b.questID
 end
 
+-- 2.16.1: 절대 「버려도 됨」 이 아닌 도구 · 재료 (게임에서 도적 도구를 버려도 됨으로 보여 버렸다가 자물쇠 따기 못 함)
+--   직업 · 전문기술 · 주문에 계속 쓰이는 것들. 퀘스트 표에 들어 있어도 퀘스트가 끝났다고 버리면 안 됨.
+local NEVER_TOSS = {
+  [5060] = true,   -- 도적 도구 (자물쇠 따기)
+  [5140] = true, [5530] = true,   -- 섬광 화약 · 실명 가루
+  [2901] = true, [7005] = true, [5956] = true, [6219] = true, [9149] = true, [10498] = true,   -- 곡괭이 · 무두칼 · 망치 · 스패너 · 현자의 돌 · 미세 조정기
+  [6256] = true, [6365] = true, [6366] = true, [6367] = true, [12225] = true, [19022] = true, [19970] = true,   -- 낚싯대
+  [6218] = true, [6339] = true, [11130] = true, [11145] = true, [16207] = true,   -- 마부 막대
+  [6948] = true, [6265] = true, [17030] = true, [17031] = true, [17032] = true, [17033] = true, [21177] = true,   -- 귀환석 · 영혼의 조각 · 십자가 · 룬 · 징표
+  [17020] = true, [17026] = true, [17028] = true, [17029] = true, [17056] = true, [17057] = true, [17058] = true,   -- 주문 재료
+  [5175] = true, [5176] = true, [5177] = true, [5178] = true,   -- 주술사 토템
+  [4471] = true,   -- 부싯돌과 부시 (요리)
+}
+QI.NEVER_TOSS = NEVER_TOSS
+
 -- 순수 퀘스트 잡동사니인지 (거래 물품 · 장비 · 보상 · 도안 · 주문 배우는 아이템은 절대 아님)
 local function isPureQuestClutter(itemID, itemFlags, hasStarterRole, hasSourceRole, containerInfo, liveQuestInfo)
+  if NEVER_TOSS[itemID] then return false, 0, 1 end
   if itemFlags and (hasBit(itemFlags, 2) or hasBit(itemFlags, 4)) then return false, 0, 1 end
   local classID, quality, bindType, sellPrice, isReagent
   if C_Item and C_Item.GetItemInfoInstant then
@@ -343,7 +359,9 @@ local function isPureQuestClutter(itemID, itemFlags, hasStarterRole, hasSourceRo
   if classID == questClass or bindType == bindQuest or liveIsQuest or (itemFlags and hasBit(itemFlags, 1)) then
     return true, sellPrice or 0, itemQuality
   end
-  if (hasStarterRole or hasSourceRole) and isBound and itemQuality <= 1 and classID == 15 then
+  -- 2.16.1: 「가지고 있어야 하는」(역할 4) 아이템은 도구인 경우가 많아서, 게임이 퀘스트 아이템으로 표시한 것만 잡동사니로 봄
+  --         (KeepOrToss 원본은 귀속 · 일반 품질 · 기타 분류면 잡동사니로 봤음 → 도적 도구가 「버려도 됨」 이 됨)
+  if hasStarterRole and isBound and itemQuality <= 1 and classID == 15 then
     return true, sellPrice or 0, itemQuality
   end
   return false, sellPrice or 0, itemQuality
@@ -466,6 +484,7 @@ function QI.EvaluateItem(itemID, bag, slot, containerInfo)
   local status = questList[1].state   -- 진행 중 > 시작 > 아직 안 받음 > 반복 > 완료 > 목록에 없음 > 회색 > 못 함
   local pure, sellPrice, quality = isPureQuestClutter(itemID, itemFlags, hasStarterRole, hasSourceRole, containerInfo, liveQuestInfo)
   if rewardSouvenir then pure = (status == "done") end
+  if NEVER_TOSS[itemID] then pure = false end   -- 2.16.1: 도구 · 재료는 어느 길로도 「버려도 됨」 아님
   local canCleanup = (status == "done" or status == "dropped" or status == "grey" or status == "unusable") and pure
   return { itemID = itemID, status = status, canCleanup = canCleanup, needsConfirm = canCleanup and (quality or 1) >= 2,
            pure = pure, sellPrice = sellPrice or 0, quality = quality or 1, quests = questList }
