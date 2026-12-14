@@ -320,6 +320,27 @@ L=qi_case(1,'Alliance',60,'CLASS[6265]=12; done[4784]=true')
 check('2.16.1 퀘템: 도구 · 재료 목록(영혼의 조각)은 퀘스트 분류로 와도 「버려도 됨」 아님', L.eval('NT.QuestItems.EvaluateItem(6265).canCleanup')==False)
 L=qi_case(1,'Alliance',5,'CLASS[182]=12; done[6]=true')
 check('2.16.1 퀘템: 진짜 퀘스트 잡동사니는 여전히 X', qi(L,182)=='done|true|X')
+
+# 2.16.1 배포 전 안전 보완: 원본 표의 역할/플래그 또는 귀속만으로 버림을 권하지 않음.
+L=qi_case(1,'Alliance',60,'CLASS[3985]=15; done[620]=true; done[8552]=true')
+L.execute('_r=NT.QuestItems.EvaluateItem(3985,nil,nil,{isBound=true,quality=1})')
+check('안전: 퀘스트 시작 역할이 있는 귀속 기타 아이템도 자동 폐기 안내 금지',
+      L.eval('_r.canCleanup')==False and L.eval('NT.QuestItems.Badge(_r)') is None)
+L=qi_case(1,'Alliance',60,'CLASS[2450]=15; done[4292]=true')
+L.execute('_r=NT.QuestItems.EvaluateItem(2450,nil,nil,{isBound=true,quality=1})')
+check('안전: 퀘스트 소지/사용 도구(역할 4)는 일반 아이템이면 버림 안내 금지',
+      L.eval('_r.canCleanup')==False and L.eval('NT.QuestItems.Badge(_r)') is None)
+L=qi_case(1,'Alliance',5,'CLASS[182]=15; done[6]=true')
+check('안전: 외부 DB 퀘스트 플래그(1) 단독으로는 버림 권하지 않음',
+      qi(L,182)=='done|false|nil')
+L=qi_case(1,'Alliance',60,'CLASS[3985]=12; done[620]=true; done[8552]=true')
+check('안전: 게임 분류가 실제 퀘스트 아이템이면 완료 뒤 X 후보 유지',
+      qi(L,3985)=='done|true|X')
+L=qi_case(1,'Alliance',60,'''CLASS[3985]=15; done[620]=true; done[8552]=true
+C_Container={GetContainerItemQuestInfo=function() return {isQuestItem=true} end}''')
+L.execute('_r=NT.QuestItems.EvaluateItem(3985,0,1,{isBound=true,quality=1})')
+check('안전: 가방에서 퀘스트 아이템으로 확인되면 기존 판정 유지',L.eval('_r.canCleanup')==True)
+
 # 2.16.1 사용자: 「던전 기록 패널에 1골 15실 30코는 와우코인모양으로」
 _drs=rd('Modules/Combat/DungeonRun.lua'); _drp=rd('Modules/Combat/DungeonRunPanel.lua')
 L=lupa.LuaRuntime(unpack_returned_tuples=True)

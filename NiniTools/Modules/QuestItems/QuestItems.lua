@@ -356,12 +356,10 @@ local function isPureQuestClutter(itemID, itemFlags, hasStarterRole, hasSourceRo
   local isBound = containerInfo and open(containerInfo.isBound) and containerInfo.isBound or false
   local itemQuality = quality or (containerInfo and open(containerInfo.quality) and containerInfo.quality) or 1
   local liveIsQuest = liveQuestInfo and open(liveQuestInfo.isQuestItem) and liveQuestInfo.isQuestItem or false
-  if classID == questClass or bindType == bindQuest or liveIsQuest or (itemFlags and hasBit(itemFlags, 1)) then
-    return true, sellPrice or 0, itemQuality
-  end
-  -- 2.16.1: 「가지고 있어야 하는」(역할 4) 아이템은 도구인 경우가 많아서, 게임이 퀘스트 아이템으로 표시한 것만 잡동사니로 봄
-  --         (KeepOrToss 원본은 귀속 · 일반 품질 · 기타 분류면 잡동사니로 봤음 → 도적 도구가 「버려도 됨」 이 됨)
-  if hasStarterRole and isBound and itemQuality <= 1 and classID == 15 then
+  -- 안전 우선: 외부 DB의 아이템 플래그/퀘스트 연관 역할만으로는 폐기 가능하다고 판단하지 않는다.
+  -- 포에버가 실제로 퀘스트 분류/퀘스트 귀속/가방 퀘스트 표시 중 하나를 확인한 경우만 X 후보.
+  -- 귀속된 일반 기타 아이템은 퀘스트를 시작하거나 진행하는 재사용 도구일 수 있다.
+  if classID == questClass or bindType == bindQuest or liveIsQuest then
     return true, sellPrice or 0, itemQuality
   end
   return false, sellPrice or 0, itemQuality
@@ -484,7 +482,10 @@ function QI.EvaluateItem(itemID, bag, slot, containerInfo)
   local status = questList[1].state   -- 진행 중 > 시작 > 아직 안 받음 > 반복 > 완료 > 목록에 없음 > 회색 > 못 함
   local pure, sellPrice, quality = isPureQuestClutter(itemID, itemFlags, hasStarterRole, hasSourceRole, containerInfo, liveQuestInfo)
   if rewardSouvenir then pure = (status == "done") end
-  if NEVER_TOSS[itemID] then pure = false end   -- 2.16.1: 도구 · 재료는 어느 길로도 「버려도 됨」 아님
+  if NEVER_TOSS[itemID] then pure = false end   -- 도구 · 재료는 어느 길로도 「버려도 됨」 아님
+  -- 원본 DB에서 퀘스트에 필요하다고만 알려 준 물건은, 실제 퀘스트 아이템 확인 전에는 보관.
+  -- 가방의 퀘스트 아이템 표시가 누락되더라도 포에버의 일반 도구를 버리게 안내하지 않음.
+  if hasSourceRole and instClassID ~= questClass and liveBindType ~= bindQuest and not liveIsQuest then pure = false end
   local canCleanup = (status == "done" or status == "dropped" or status == "grey" or status == "unusable") and pure
   return { itemID = itemID, status = status, canCleanup = canCleanup, needsConfirm = canCleanup and (quality or 1) >= 2,
            pure = pure, sellPrice = sellPrice or 0, quality = quality or 1, quests = questList }
@@ -506,10 +507,10 @@ local VERDICT = {
   unknown = { "표에 없는 퀘스트 아이템 (판단 안 함)", C_UNKNOWN },
 }
 local CLEAN = {
-  done = { "팔거나 버려도 됨 · 퀘스트 완료", "퀘스트 완료 (다른 데 쓰임)" },
-  dropped = { "팔거나 버려도 됨 · 퀘스트 목록에 없음", "퀘스트 목록에 없음 (다른 데 쓰임)" },
-  grey = { "팔거나 버려도 됨 · 회색 퀘스트", "회색 퀘스트 (다른 데 쓰임)" },
-  unusable = { "팔거나 버려도 됨 · 이 캐릭터는 못 하는 퀘스트", "이 캐릭터는 못 하는 퀘스트 (다른 데 쓰임)" },
+  done = { "팔거나 버려도 됨 · 퀘스트 완료", "퀘스트 완료 (다른 용도 확인 필요)" },
+  dropped = { "팔거나 버려도 됨 · 퀘스트 목록에 없음", "퀘스트 목록에 없음 (다른 용도 확인 필요)" },
+  grey = { "팔거나 버려도 됨 · 회색 퀘스트", "회색 퀘스트 (다른 용도 확인 필요)" },
+  unusable = { "팔거나 버려도 됨 · 이 캐릭터는 못 하는 퀘스트", "이 캐릭터는 못 하는 퀘스트 (다른 용도 확인 필요)" },
 }
 
 function QI.Verdict(res)
