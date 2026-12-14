@@ -22,6 +22,7 @@ local COLORS = {
   subtle = { .43, .49, .53 }, accent = { .95, .69, .23 }, good = { .39, .83, .57 },
   blue = { .29, .72, .9 }, bad = { .9, .42, .36 },
 }
+local HOUR_SQ, HOUR_GAP = 8, 3   -- 2.16.1: 1시간 인스턴스 네모 크기 · 간격
 local ui, unlocked, page, lastRun = nil, false, 1, nil
 local SAMPLE = { name = "줄파락 · 미리보기", start = 0, gold = 255300, xp = 3398,
   deaths = 0, outside = 0, bosses = { { id = 1, name = "안투술", t = 180 }, { id = 2, name = "순교자 데카", t = 300 } },
@@ -228,8 +229,19 @@ local function build()
     if DR.ToggleHistory then DR:ToggleHistory() end
   end)
   p.historyButton:SetPoint("RIGHT", p.modeButton, "LEFT", -5, 0)
+  -- 2.16.1: 「이번 1시간 인스턴스」 앞 작은 네모 5칸 — 쓴 만큼 채우고 나머지는 회색 (사용자 요청)
+  p.hourBox = CreateFrame("Frame", nil, p)
+  p.hourBox:SetSize(HOUR_SQ * 5 + HOUR_GAP * 4, HOUR_SQ)
+  p.hourBox:SetPoint("TOPLEFT", 13, -63)
+  p.hourSq = {}
+  for i = 1, 5 do
+    local sq = rect(p.hourBox, "line", 1)
+    sq:SetSize(HOUR_SQ, HOUR_SQ)
+    sq:SetPoint("TOPLEFT", (i - 1) * (HOUR_SQ + HOUR_GAP), 0)
+    p.hourSq[i] = sq
+  end
   p.hour = text(p, 11, "muted")
-  p.hour:SetPoint("TOPLEFT", 13, -61); p.hour:SetWidth(WIDTH - 25)
+  p.hour:SetPoint("TOPLEFT", 13 + HOUR_SQ * 5 + HOUR_GAP * 4 + 7, -61); p.hour:SetWidth(WIDTH - 32 - HOUR_SQ * 5 - HOUR_GAP * 4)
   p.detail = CreateFrame("Frame", nil, p)
   p.detail:SetAllPoints(p)
   -- 2.14.0: 페이스 칸 = 보스 칸 막대 + 기준 한 줄 (2.15.0: 처치 시각 · 차이는 아래 보스 목록에)
@@ -384,7 +396,7 @@ function DR:PaintPanel()
     or (sample and "디자인 미리보기" or "던전 진행 중"))
   ui.modeButton.label:SetText(mini and "상세" or "미니")
   ui.mini:SetShown(mini); ui.detail:SetShown(not mini)
-  ui.hour:SetShown(not mini)
+  ui.hour:SetShown(not mini); ui.hourBox:SetShown(not mini)
   ui:SetScale(clamp(db.scale or 1, .8, 1.25))
   if ui.SetBackdropColor then ui:SetBackdropColor(.058, .073, .092, clamp(db.opacity or .95, .65, 1)) end
   local usage, release = 0, nil
@@ -392,6 +404,12 @@ function DR:PaintPanel()
   local hourText = string.format("이번 1시간 인스턴스 %d/5", usage)
   if release and release > 0 then hourText = hourText .. string.format(" · 다음 칸 %d분 뒤", math.ceil(release / 60)) end
   ui.hour:SetText(hourText)
+  -- 채운 칸 = 주황 (5칸 다 차면 빨강) · 빈 칸 = 회색
+  local full = usage >= 5
+  for i = 1, 5 do
+    local r, g, b = color(i <= usage and (full and "bad" or "accent") or "line")
+    ui.hourSq[i]:SetColorTexture(r, g, b, 1)
+  end
   if mini then
     ui:SetHeight(MINI_H)
     ui.mini.clock:SetText(self.Clock(dur))
