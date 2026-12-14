@@ -313,10 +313,11 @@ end
 local W = 300
 local ROW = 20
 local HOUR_LIMIT = 5   -- 클래식 · 포에버: 한 시간에 인스턴스 5개
+-- 2.16.1: 크기 0 = 글자 높이에 맞춤 (18 → 15 로 줄어도 같이 줄어듦)
 local COIN = {
-  g = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t",
-  s = "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:0:0|t",
-  c = "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t",
+  g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
+  s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
+  c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t",
 }
 local CHECK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 
@@ -328,13 +329,16 @@ local function col(key, fb)
 end
 local function accent() return col("accent", { 0, .81, 1 }) end
 
--- 골드 · 실버 · 코퍼 그림으로 (0 인 큰 단위는 뺌)
+-- 2.16.1: 골드 · 실버 · 코퍼를 와우 동전 그림으로 (사용자 「1골 15실 30코는 와우코인모양으로」)
+--   게임 돈 표시처럼 0 인 단위는 뺌 · 전부 0 이면 0코퍼
 function DR.Coins(copper)
   copper = math.floor(math.abs(tonumber(copper) or 0))
   local g, s, c = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
-  if g > 0 then return string.format("%s%s %d%s", comma(g), COIN.g, s, COIN.s) end
-  if s > 0 then return string.format("%d%s %d%s", s, COIN.s, c, COIN.c) end
-  return c .. COIN.c
+  local out = {}
+  if g > 0 then out[#out + 1] = comma(g) .. COIN.g end
+  if s > 0 then out[#out + 1] = s .. COIN.s end
+  if c > 0 or #out == 0 then out[#out + 1] = c .. COIN.c end
+  return table.concat(out, " ")
 end
 
 local function shortNum(n)

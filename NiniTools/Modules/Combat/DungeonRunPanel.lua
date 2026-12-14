@@ -126,13 +126,19 @@ local function makeCard(parent, x, y, label)
   c.name:SetPoint("TOPLEFT", 10, -7); c.name:SetText(label)
   c.value = text(c, 18, "txt", true)
   c.value:SetPoint("TOPLEFT", 10, -24); c.value:SetWidth(CARD_W - 16)
-  -- 2.15.0: 폭을 줄였으니 긴 값(예: + 1골 15실 30코)은 18 → 15 로 줄여서 잘리지 않게
+  -- 2.15.0: 폭을 줄였으니 긴 값(예: + 1,234골 15실 30코 동전 그림)은 18 → 15 로 줄여서 잘리지 않게
   function c:SetValue(s)
     local v = self.value
     local font, _, flags = (v.GetFont and v:GetFont())
     if font then v:SetFont(font, 18, flags) end
     v:SetText(s)
-    if font and v.GetStringWidth and (v:GetStringWidth() or 0) > CARD_W - 16 then v:SetFont(font, 15, flags) end
+    -- 2.16.1: 동전 그림 3개면 더 길어짐 → 15 · 13 · 12 차례로 줄여 봄 (그림도 글자 높이 따라 줄어듦)
+    if font and v.GetStringWidth then
+      for _, size in ipairs({ 15, 13, 12 }) do
+        if (v:GetStringWidth() or 0) <= CARD_W - 16 then break end
+        v:SetFont(font, size, flags)
+      end
+    end
   end
   return c
 end
@@ -390,7 +396,7 @@ function DR:PaintPanel()
     ui:SetHeight(MINI_H)
     ui.mini.clock:SetText(self.Clock(dur))
     ui.mini.experience:SetText("XP " .. short(run.xp))
-    ui.mini.gold:SetText("+ " .. self.Money(run.gold))
+    ui.mini.gold:SetText("+ " .. self.Coins(run.gold))
     ui.mini.seg:Paint(rows)
     local m = self:PaceModel(run, rows, dur, sample)
     local d, tint = diffText(m.last and m.last.diff)
@@ -402,7 +408,7 @@ function DR:PaintPanel()
   local c = ui.cards
   c[1]:SetValue(self.Clock(dur))
   c[2]:SetValue(short(run.xp) .. " XP")
-  c[3]:SetValue("+ " .. self.Money(run.gold))
+  c[3]:SetValue("+ " .. self.Coins(run.gold))
   c[4]:SetValue(dur > 60 and (short((run.xp or 0) / dur * 3600) .. " XP") or "-")
   ui.seg:Paint(rows)
   self:PaintPace(self:PaceModel(run, rows, dur, sample))
@@ -468,7 +474,7 @@ function DR:PaintPanel()
   if not sample and (tnow - lastLootScan) >= 5 then lastLootScan = tnow; pcall(self.ScanLoot, self, run) end
   local needWon, needAll = self:RollStats(run)
   ui.footer:SetText(string.format("죽음 %d회 · 밖 %s%s · 입찰 획득 %d/%d", run.deaths or 0, self.Clock(out),
-    (run.spent or 0) > 0 and (" · 지출 " .. self.Money(run.spent)) or "", needWon, needAll))
+    (run.spent or 0) > 0 and (" · 지출 " .. self.Coins(run.spent)) or "", needWon, needAll))
   -- 2.15.0: 획득한 아이템 (굴려서 이긴 것 · 최근 6개 · 사용자 「뭐뭐 먹었는지 나와야지」)
   local base = -BOSS_ROWS_Y + visible * ROW_H + (pages > 1 and 33 or 13)
   local won = {}
