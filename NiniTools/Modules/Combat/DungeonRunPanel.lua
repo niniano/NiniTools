@@ -64,10 +64,29 @@ local function rect(parent, tint, alpha)
   local r, g, b = color(tint); t:SetColorTexture(r, g, b, alpha or 1)
   return t
 end
+-- 2.16.1: 둥근 바탕 (니니툴 창과 같은 모서리) · NT.UI 가 없으면 네모 텍스처
+local function roundRect(parent, tint, alpha, radius, topOnly, anchor)
+  local U = NT.UI
+  if not (U and U.RoundFill) then
+    local t = rect(parent, tint, alpha)
+    if anchor then t:SetAllPoints(anchor) else t:SetAllPoints() end
+    return t
+  end
+  local t = U:RoundFill(parent, radius or 4, topOnly, anchor)
+  local r, g, b = color(tint); t:SetColorTexture(r, g, b, alpha or 1)
+  return t
+end
+-- 칸 하나 = 작은 프레임 + 둥근 바탕 (크기 · 위치는 프레임으로, 색은 :SetColorTexture 로)
+local function roundBox(parent, tint, radius)
+  local f = CreateFrame("Frame", nil, parent)
+  f.fill = roundRect(f, tint, 1, radius)
+  function f:SetColorTexture(r, g, b, a) self.fill:SetColorTexture(r, g, b, a) end
+  return f
+end
 local function button(parent, w, label, callback)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(w, 23)
-  b.bg = rect(b, "card", 1); b.bg:SetAllPoints()
+  b.bg = roundRect(b, "card", 1, 4)
   b.label = text(b, 11, "txt")
   b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
   b.label:SetText(label)
@@ -82,8 +101,9 @@ local function makeSegBar(parent, width, height)
   bar:SetSize(width, height)
   bar.w, bar.h = width, height
   bar.segs = {}
-  bar.fill = rect(bar, "good", 1); bar.fill:SetPoint("TOPLEFT"); bar.fill:SetHeight(height)
-  bar.back = rect(bar, "line", 1); bar.back:SetAllPoints(); bar.back:SetDrawLayer("BACKGROUND", -1)
+  bar.back = roundBox(bar, "line", 2); bar.back:SetAllPoints()
+  bar.fill = roundBox(bar, "good", 2); bar.fill:SetPoint("TOPLEFT"); bar.fill:SetHeight(height)
+  if bar.fill.SetFrameLevel and bar.back.GetFrameLevel then bar.fill:SetFrameLevel((bar.back:GetFrameLevel() or 0) + 1) end
   function bar:Paint(rows)
     local n = #rows
     local w, h = self.w, self.h
@@ -91,8 +111,8 @@ local function makeSegBar(parent, width, height)
       for _, t in ipairs(self.segs) do t:Hide() end
       local done = 0
       for _, r in ipairs(rows) do if r.done then done = done + 1 end end
-      self.back:Show(); self.fill:Show()
-      self.fill:SetWidth(math.max(.01, w * (n > 0 and done / n or 0)))
+      self.back:Show(); self.fill:SetShown(done > 0)
+      self.fill:SetWidth(math.max(4, w * (n > 0 and done / n or 0)))
       return
     end
     self.back:Hide(); self.fill:Hide()
@@ -101,8 +121,11 @@ local function makeSegBar(parent, width, height)
     for i = 1, math.max(n, #self.segs) do
       local t = self.segs[i]
       if i <= n then
-        if not t then t = rect(self, "line", 1); self.segs[i] = t end
-        t:ClearAllPoints(); t:SetPoint("TOPLEFT", self, "TOPLEFT", (i - 1) * (sw + gap), 0); t:SetSize(sw, h)
+        if not t then t = roundBox(self, "line", 2); self.segs[i] = t end
+        -- 2.16.1: 둥근 칸은 조각이 소수점 위치에서 만나면 틈이 보여서 정수 픽셀로 맞춤
+        local x0 = math.floor((i - 1) * (sw + gap) + .5)
+        local x1 = math.floor(i * (sw + gap) - gap + .5)
+        t:ClearAllPoints(); t:SetPoint("TOPLEFT", self, "TOPLEFT", x0, 0); t:SetSize(x1 - x0, h)
         local r = rows[i]
         local tint = r.done and "good" or (r.next and "accent" or "line")
         local cr, cg, cb = color(tint); t:SetColorTexture(cr, cg, cb, 1)
@@ -122,7 +145,7 @@ local function makeCard(parent, x, y, label)
   local c = CreateFrame("Frame", nil, parent)
   c:SetSize(CARD_W, CARD_H)
   c:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-  c.bg = rect(c, "card", 1); c.bg:SetAllPoints()
+  c.bg = roundRect(c, "card", 1, 5)
   c.name = text(c, 12, "muted")
   c.name:SetPoint("TOPLEFT", 10, -7); c.name:SetText(label)
   c.value = text(c, 18, "txt", true)
@@ -179,7 +202,7 @@ end
 local function makeBossRow(parent)
   local row = CreateFrame("Frame", nil, parent)
   row:SetSize(WIDTH - 24, ROW_H)
-  row.bg = rect(row, "card", .33); row.bg:SetAllPoints()
+  row.bg = roundRect(row, "card", .33, 4)
   -- 체크 하나로 처치 표시. 미처치는 열린 원, 다음 후보는 옅은 금색 배경.
   row.check = row:CreateTexture(nil, "ARTWORK")
   row.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
@@ -209,13 +232,18 @@ local function build()
   -- 위치 이동 중(편집 모드 · 「패널 위치 이동」)에만 바탕도 마우스를 받아 끌 수 있음
   p:EnableMouse(false)
   p:RegisterForDrag("LeftButton")
-  if p.SetBackdrop then
+  -- 2.16.1: 니니툴 창처럼 둥근 모서리 (반지름 6) · 머리 띠도 위 두 모서리만 둥글게
+  if NT.UI and NT.UI.Backdrop then
+    NT.UI:Backdrop(p, { .058, .073, .092 }, { .21, .27, .32 }, 6)
+    p:SetBackdropColor(.058, .073, .092, .95); p:SetBackdropBorderColor(.21, .27, .32, 1)
+  elseif p.SetBackdrop then
     p:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
     p:SetBackdropColor(.058, .073, .092, .95)
     p:SetBackdropBorderColor(.21, .27, .32, 1)
   end
-  p.header = rect(p, "top", 1)
-  p.header:SetPoint("TOPLEFT", 1, -1); p.header:SetPoint("TOPRIGHT", -1, -1); p.header:SetHeight(48)
+  p.headerArea = CreateFrame("Frame", nil, p)
+  p.headerArea:SetPoint("TOPLEFT", 1, -1); p.headerArea:SetPoint("TOPRIGHT", -1, -1); p.headerArea:SetHeight(48)
+  p.header = roundRect(p, "top", 1, 5, true, p.headerArea)
   p.title = text(p, 16, "accent")
   p.title:SetPoint("TOPLEFT", 13, -10); p.title:SetWidth(WIDTH - 127)
   p.summary = text(p, 11, "muted")
@@ -235,7 +263,7 @@ local function build()
   p.hourBox:SetPoint("TOPLEFT", 13, -63)
   p.hourSq = {}
   for i = 1, 5 do
-    local sq = rect(p.hourBox, "line", 1)
+    local sq = roundBox(p.hourBox, "line", 2)
     sq:SetSize(HOUR_SQ, HOUR_SQ)
     sq:SetPoint("TOPLEFT", (i - 1) * (HOUR_SQ + HOUR_GAP), 0)
     p.hourSq[i] = sq

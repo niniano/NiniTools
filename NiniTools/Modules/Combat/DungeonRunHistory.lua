@@ -32,7 +32,11 @@ local function build()
   f:SetMovable(true)
   f:EnableMouse(true)
   f:RegisterForDrag("LeftButton")
-  if f.SetBackdrop then
+  -- 2.16.1: 니니툴 창처럼 둥근 모서리 (반지름 6)
+  if NT.UI and NT.UI.Backdrop then
+    NT.UI:Backdrop(f, { .058, .073, .092 }, { .21, .27, .32 }, 6)
+    f:SetBackdropColor(.058, .073, .092, .97); f:SetBackdropBorderColor(.21, .27, .32, 1)
+  elseif f.SetBackdrop then
     f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
     f:SetBackdropColor(.058, .073, .092, .97)
     f:SetBackdropBorderColor(.21, .27, .32, 1)

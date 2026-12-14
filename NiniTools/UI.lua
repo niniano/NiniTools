@@ -120,6 +120,47 @@ end
 local function tintPieces(parts,r,g,b,a)
   for _,t in ipairs(parts) do t:SetVertexColor(r,g,b,a or 1) end
 end
+-- 2.16.1: 테두리 없는 둥근 바탕 (던전 기록 패널 카드 · 버튼 · 칸)
+--   owner 에 텍스처를 만들고 anchor(없으면 owner) 모서리에 붙임 · topOnly = 위 두 모서리만 둥글게
+--   돌려주는 표는 텍스처처럼 SetColorTexture · SetVertexColor · Show · Hide · SetShown 을 받음
+function UI:RoundFill(owner,radius,topOnly,anchor,layer,level)
+  anchor=anchor or owner; radius=radius or 4
+  local parts={}
+  local function piece(point,other,x,y,w,h,corner,flipX,flipY)
+    local t=owner:CreateTexture(nil,layer or "BACKGROUND",nil,level or 0)
+    t:SetPoint(point,anchor,point,x,y)
+    if other then t:SetPoint(other[1],anchor,other[1],other[2],other[3]) end
+    if w then t:SetWidth(w) end; if h then t:SetHeight(h) end
+    if corner then
+      t:SetTexture(ROUND_MEDIA.."CornerFill.tga")
+      t:SetTexCoord(flipX and 1 or 0,flipX and 0 or 1,flipY and 1 or 0,flipY and 0 or 1)
+    else t:SetTexture("Interface\\Buttons\\WHITE8x8") end
+    if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+    if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+    parts[#parts+1]=t
+  end
+  local r=radius
+  piece("TOPLEFT",nil,0,0,r,r,true,false,false)
+  piece("TOPRIGHT",nil,0,0,r,r,true,true,false)
+  piece("TOPLEFT",{"TOPRIGHT",-r,0},r,0,nil,r)
+  if topOnly then
+    piece("TOPLEFT",{"BOTTOMRIGHT",0,0},0,-r,nil,nil)
+  else
+    piece("BOTTOMLEFT",nil,0,0,r,r,true,false,true)
+    piece("BOTTOMRIGHT",nil,0,0,r,r,true,true,true)
+    piece("BOTTOMLEFT",{"BOTTOMRIGHT",-r,0},r,0,nil,r)
+    piece("TOPLEFT",{"BOTTOMRIGHT",0,r},0,-r,nil,nil)
+  end
+  local obj={parts=parts}
+  function obj:SetColorTexture(r2,g,b,a) tintPieces(parts,r2,g,b,a) end
+  obj.SetVertexColor=obj.SetColorTexture
+  function obj:Show() for _,t in ipairs(parts) do t:Show() end end
+  function obj:Hide() for _,t in ipairs(parts) do t:Hide() end end
+  function obj:SetShown(v) if v then self:Show() else self:Hide() end end
+  function obj:SetAllPoints() end
+  function obj:SetDrawLayer(l,sub) for _,t in ipairs(parts) do t:SetDrawLayer(l,sub) end end
+  return obj
+end
 function UI:Backdrop(frame,color,border,radius)
   if not frame.niniRound then
     radius=radius or 6

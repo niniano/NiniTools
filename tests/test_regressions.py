@@ -936,5 +936,19 @@ home=rd('HomeUI.lua')
 for cid,page in [('defensive','BuildKick'),('drun','BuildQOL'),('ctimer','BuildQOL'),('fmacro','BuildQOL')]:
     check('2.15 홈 카드 %s → 실제 칸 있음'%cid, ('AccordionSection(p,"%s"'%cid) in builder(page) and cid+'="'+cid+'"' in home)
 
+# 2.16.1 사용자: 「창이랑 안에 네모칸들 모서리 라운드」 → 던전 기록 패널 · 기록 창도 니니툴 창처럼 둥글게
+_ui=rd('UI.lua'); _rs=_ui[_ui.index('local ROUND_MEDIA='):]; _rs=_rs[:_rs.index('\nfunction UI:GoldColor')]
+_rs=_rs.replace('if not frame.niniRound then','if not rawget(frame,"niniRound") then')  # 가짜 프레임은 없는 키도 함수를 돌려줌
+D=dash_runtime()
+D.execute('local UI={}; NT.UI=UI; unpack=unpack or table.unpack\n'+_rs)
+_ok=D.eval("""(function()
+  local DR=NT.DungeonRun; DR:Begin("줄파락",209,"일반",nil); DR:OnBoss(595,"안투술",1,{8127}); DR:RefreshPanel()
+  DR:SetMode("mini"); DR:RefreshPanel(); DR:SetMode("full"); DR:RefreshPanel()
+  DR:Finish("manual"); DR:ToggleHistory(); DR:PaintHistory()
+  local p=NiniToolsDungeonRunPanel
+  return rawget(p,'niniRound') and p.niniRound.radius==6 and type(p.header)=="table" and p.header.parts and #p.header.parts==4
+    and p.cards[3].bg.parts and #p.cards[3].bg.parts==7 and p.hourSq[1].fill.parts and rawget(NiniToolsDungeonHistoryPanel,'niniRound') and true or false
+end)()""")
+check('2.16.1 던전 패널: 창 · 기록 창 둥근 모서리(6) · 머리 띠 위만 둥글게 · 카드 · 네모 칸도 둥근 바탕', _ok is True)
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
