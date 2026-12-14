@@ -1,0 +1,43 @@
+name: NiniTools CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'audit/**'
+    paths:
+      - 'NiniTools/**'
+      - 'tests/**'
+      - '.github/workflows/ninitools-ci.yml'
+      - '.github/workflows/release-zip.yml'
+  pull_request:
+    paths:
+      - 'NiniTools/**'
+      - 'tests/**'
+      - '.github/workflows/ninitools-ci.yml'
+      - '.github/workflows/release-zip.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Lua 5.1 and test dependency
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y lua5.1
+          python -m pip install --disable-pip-version-check --quiet 'lupa>=2.0,<3'
+      - name: Lua 5.1 syntax and TOC validation
+        run: |
+          find NiniTools -name '*.lua' -not -path '*/Libs/*' -print0 | xargs -0 -n 1 luac5.1 -p
+          python tests/check_lua51.py
+      - name: Mock WoW regression tests
+        run: python tests/test_regressions.py
