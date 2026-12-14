@@ -1,0 +1,60 @@
+name: Build NiniTools 2.16.1 download package
+on:
+  push:
+    branches:
+      - 'deliver/ninitools-2-16-1-package'
+    paths:
+      - '.github/workflows/build-2-16-1-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Version and TOC checks
+        run: |
+          set -euo pipefail
+          toc=$(sed -n 's/^## Version: *//p' NiniTools/NiniTools.toc | head -1)
+          forever=$(sed -n 's/^## Version: *//p' NiniTools/NiniTools_Camelot.toc | head -1)
+          core=$(sed -n 's/^NT.VERSION = "\([^"]*\)".*/\1/p' NiniTools/Core.lua | head -1)
+          echo "$toc $forever $core"
+          test "$toc" = 2.16.1
+          test "$toc" = "$forever"
+          test "$toc" = "$core"
+          for manifest in NiniTools/NiniTools.toc NiniTools/NiniTools_Camelot.toc; do
+            while IFS= read -r line; do
+              case "$line" in ""|\#*) continue;; esac
+              path="NiniTools/${line//\\//}"
+              test -f "$path" || { echo "Missing TOC file: $path"; exit 1; }
+            done < "$manifest"
+          done
+      - name: Lua syntax and regression tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1
+          find NiniTools -name '*.lua' -not -path '*/Libs/*' -print0 | xargs -0 -n 1 luac5.1 -p
+          python -m pip install --disable-pip-version-check --quiet 'lupa>=2.0,<3'
+          python tests/check_lua51.py
+          python tests/test_regressions.py
+      - name: Create installer ZIP with NiniTools folder at ZIP root
+        run: |
+          set -euo pipefail
+          git archive --format=zip -o NiniTools_2.16.1.zip HEAD NiniTools
+          unzip -t NiniTools_2.16.1.zip | tail -1
+          sha256sum NiniTools_2.16.1.zip
+      - name: Upload validated installer ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: NiniTools_2.16.1_INSTALLER
+          path: NiniTools_2.16.1.zip
+          retention-days: 30
+          if-no-files-found: error
