@@ -1056,6 +1056,9 @@ GetInboxNumItems=function() return #INBOX end
 GetInboxHeaderInfo=function(i) local m=INBOX[i]; return nil,nil,m.sender,m.subject,m.money end
 GetInboxInvoiceInfo=function(i) local m=INBOX[i]; if not m.inv then return nil end; return unpack(m.inv) end
 TakeInboxMoney=function() end
+SEND={money=0,price=30}
+SendMail=function() end; GetSendMailMoney=function() return SEND.money end; GetSendMailPrice=function() return SEND.price end
+Enum={BankType={Account=2}}; C_Bank={DepositMoney=function() end, WithdrawMoney=function() end}
 -- 상점
 BUYBACK={}
 GetNumBuybackItems=function() return #BUYBACK end
@@ -1124,6 +1127,26 @@ check('2.17.0 골드: 경매장 판매 내용 「경매장 판매 · 은광석 �
 _ui=rd('UI.lua')
 check('2.17.0 골드 화면: 줄에 마우스 → 상세 툴팁 · 휠은 목록으로 · 품목 이름으로도 검색',
       'row:SetScript("OnEnter",showGoldEntryTip)' in _ui and 'row:EnableMouseWheel(true)' in _ui and 'parts[#parts+1]=tostring(it.name or "")' in _ui and 'row.entry=e' in _ui)
+
+# 2.17.0 (GoldNote 0.4.0 참고): 일괄 우편 나눠 적기 · 우편 보냄 · 부캐 · 전투부대 은행
+G=gold_runtime()
+G.execute("""NiniGoldDB.characters["부캐-서버"]={gold=1}
+INBOX={{sender="경매장",subject="s",money=300,inv={"seller","약초 (2)","x",330,330,0,30}},{sender="부캐",subject="용돈",money=700},{sender="친구",subject="빚",money=55}}
+ev("MAIL_SHOW"); call("TakeInboxMoney",1); call("TakeInboxMoney",2); money(1000)
+e=entries(); n1=#e; a1,a2=e[1],e[2]""")
+check('2.17.0 골드: 두 통을 한꺼번에 받아 합계가 맞으면 한 통씩 (경매장 판매 · 부캐 우편)',
+      G.eval('n1')==2 and G.eval('a1.kind')=='auction' and G.eval('a1.amount')==300 and G.eval('a1.batch')==2 and G.eval('a2.kind')=='mail' and G.eval('a2.amount')==700 and G.eval('a2.alt')==True and G.eval('a2.detail')=='부캐 · 용돈')
+G.execute("""call("TakeInboxMoney",3); money(40); n2=#entries(); x=last()""")
+check('2.17.0 골드: 합계가 안 맞으면 나누지 않음 (금액을 지어내지 않음)', G.eval('n2')==3 and G.eval('x.amount')==40 and G.eval('x.batch')==None)
+G.execute("""SEND.money=5000; SEND.price=30; call("SendMail","부캐","선물",""); money(-5030); s1=last()
+SEND.money=0; call("SendMail","친구","x",""); money(-30); s2=last()
+SEND.money=100; call("SendMail","남","x",""); ev("MAIL_FAILED"); money(-130); s3=last()""")
+check('2.17.0 골드: 우편 보냄 = 보낸 골드 + 우편료 · 부캐 송금 표시', G.eval('s1.kind')=='mail_out' and G.eval('s1.who')=='부캐' and G.eval('s1.detail')=='부캐 송금' and G.eval('s1.sent')==5000 and G.eval('s1.postage')==30 and G.eval('s1.alt')==True)
+check('2.17.0 골드: 물건만 보내면 「우편료」 · 보내기 실패하면 기다리던 것 지움', G.eval('s2.detail')=='우편료' and G.eval('s2.sent')==None and G.eval('s3.kind')=='other_out')
+G.execute("""ev("MAIL_CLOSED"); call("DepositMoney",2,10000); money(-10000); b1=last(); call("WithdrawMoney",2,500); money(500); b2=last(); call("DepositMoney",1,77); money(-77); b3=last()""")
+check('2.17.0 골드: 전투부대 은행 입금 · 출금 (개인 은행 번호는 아님)', G.eval('b1.kind')=='bank_out' and G.eval('b2.kind')=='bank_in' and G.eval('b3.kind')=='other_out')
+_c=rd('Core.lua'); _u=rd('UI.lua')
+check('2.17.0 골드 화면: 우편 보냄은 우편 필터 · 은행은 기타 필터 · 툴팁에 우편료/일괄', 'mail_out="우편 보냄"' in _c and 'kind=="mail" or kind=="mail_out"' in _u and 'kind=="bank_in" or kind=="bank_out"' in _u and '"우편료",UI:MoneyInline(e.postage,false)' in _u)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

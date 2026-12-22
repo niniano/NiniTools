@@ -2844,12 +2844,12 @@ function UI:BuildGold()
   local function filterMatch(kind,filter)
     if filter=="ALL" then return true end
     if filter=="REPAIR" then return kind=="repair" end
-    if filter=="MAIL" then return kind=="mail" end
+    if filter=="MAIL" then return kind=="mail" or kind=="mail_out" end
     if filter=="AUCTION" then return kind=="auction" end
     if filter=="TRADE" then return kind=="trade_in" or kind=="trade_out" end
     if filter=="VENDOR" then return kind=="vendor_in" or kind=="vendor_out" end
     if filter=="QUEST" then return kind=="quest" end
-    if filter=="OTHER" then return kind=="other_in" or kind=="other_out" end
+    if filter=="OTHER" then return kind=="other_in" or kind=="other_out" or kind=="bank_in" or kind=="bank_out" end
     return true
   end
 
@@ -2871,6 +2871,13 @@ function UI:BuildGold()
       lines[#lines+1]={"받은 금액",UI:MoneyInline(e.amount,false)}
     end
     if e.kind=="quest" then lines[#lines+1]={"퀘스트 보상",tostring(e.detail or "")} end
+    if e.kind=="mail_out" then
+      if e.who then lines[#lines+1]={"받는 사람",tostring(e.who)..(e.alt and " (부캐)" or "")} end
+      if e.sent then lines[#lines+1]={"보낸 골드",UI:MoneyInline(e.sent,false)} end
+      if e.postage then lines[#lines+1]={"우편료",UI:MoneyInline(e.postage,false)} end
+    end
+    if e.kind=="mail" and e.alt then lines[#lines+1]={"부캐에게서 받은 우편"} end
+    if (tonumber(e.batch) or 0)>1 then lines[#lines+1]={"한꺼번에 받은 우편 "..e.batch.."통 중 하나 (합계가 맞아 나눠 적음)"} end
     return lines
   end
   local function showGoldEntryTip(row)

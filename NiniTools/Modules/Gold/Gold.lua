@@ -525,10 +525,12 @@ local function noteQuestMoney(amount, title, questID)
     if h.kind == "quest" and h.amount == amount then
       h.detail = title or h.detail
       h.questID = questID or h.questID
+      h.extra = { questID = h.questID }
       return
     end
   end
-  state.hints[#state.hints + 1] = { kind = "quest", amount = amount, detail = title or "퀘스트", questID = questID, at = GetTime() }
+  state.hints[#state.hints + 1] = { kind = "quest", amount = amount, detail = title or "퀘스트", questID = questID, at = GetTime(),
+    extra = { questID = questID } }
 end
 
 local function readTradePartner()
@@ -625,6 +627,47 @@ local function consumePendingMail(amount)
   if #state.pendingMail > 0 then return table.remove(state.pendingMail, 1) end
 end
 
+-- 2.17.0 (GoldNote 0.4.0 참고): 여러 통을 한꺼번에 받아 골드가 한 번에 들어왔으면,
+-- 기다리던 우편 금액 합이 실제 변화와 딱 맞을 때만 한 통씩 나눠 적는다. 안 맞으면 나누지 않음 (금액을 지어내지 않음).
+local function takeMailBatch(amount)
+  local q = state.pendingMail
+  if #q < 2 then return end
+  local sum = 0
+  for _, m in ipairs(q) do sum = sum + (tonumber(m.money) or 0) end
+  if sum ~= amount then return end
+  local out = {}
+  for i = 1, #q do out[i] = q[i] end
+  wipe(q)
+  return out
+end
+
+-- 2.17.0: 이 계정에 기록된 다른 캐릭터인지 (부캐 우편)
+local function isOwnCharacter(name)
+  name = safeString(name)
+  if not name or name == "" or not db or type(db.characters) ~= "table" then return false end
+  if not name:find("-", 1, true) then name = name .. "-" .. (realmName() or "") end
+  local want = name:gsub("%s", ""):lower()
+  for key in pairs(db.characters) do
+    if key ~= charKey and tostring(key):gsub("%s", ""):lower() == want then return true end
+  end
+  return false
+end
+
+local function recordMail(delta, m)
+  local who = m.sender
+  if m.invoice == "seller" and m.money == math.abs(delta) then
+    local item = m.item or "경매 물품"
+    local count = tonumber(m.count)
+    return recordEntry(delta, "auction", who, "경매장 판매 · " .. item .. ((count and count > 1) and (" ×" .. count) or ""),
+      { item = m.item, count = count, gross = m.gross, fee = m.fee, deposit = m.deposit, sale = true, batch = m.batch })
+  end
+  if AUCTION_HOUSE_MAIL_SELLER and safeString(AUCTION_HOUSE_MAIL_SELLER) == who then
+    return recordEntry(delta, "auction", who, m.subject or "경매장 우편", { batch = m.batch })
+  end
+  local own = isOwnCharacter(who)
+  return recordEntry(delta, "mail", who, (own and "부캐 · " or "") .. (m.subject or "우편 골드"), { alt = own or nil, batch = m.batch })
+end
+
 local function classifyAndRecord(delta, trade)
   local kind, who, detail
   local absAmount = math.abs(delta)
@@ -642,11 +685,11 @@ local function classifyAndRecord(delta, trade)
     return
   end
 
-  -- 2.17.0: 미리 알고 있던 거래 (퀘스트 보상) 와 금액이 같으면 그걸로
-  if delta > 0 then
+  -- 2.17.0: 미리 알고 있던 거래 (퀘스트 보상 · 우편 보냄 · 전투부대 은행) 와 금액이 같으면 그걸로
+  do
     local h = takeHint(delta)
     if h then
-      recordEntry(delta, h.kind, nil, h.detail, { questID = h.questID })
+      recordEntry(delta, h.kind, h.who, h.detail, h.extra)
       return
     end
   end
@@ -658,24 +701,14 @@ local function classifyAndRecord(delta, trade)
   end
 
   if state.mail and delta > 0 then
+    local batch = takeMailBatch(absAmount)
+    if batch then
+      for _, m in ipairs(batch) do m.batch = #batch; recordMail(m.money, m) end
+      return
+    end
     local m = consumePendingMail(absAmount)
     if m then
-      who = m.sender
-      if m.invoice == "seller" and m.money == absAmount then
-        local item = m.item or "경매 물품"
-        local count = tonumber(m.count)
-        recordEntry(delta, "auction", who, "경매장 판매 · " .. item .. ((count and count > 1) and (" ×" .. count) or ""),
-          { item = m.item, count = count, gross = m.gross, fee = m.fee, deposit = m.deposit, sale = true })
-        return
-      end
-      if AUCTION_HOUSE_MAIL_SELLER and safeString(AUCTION_HOUSE_MAIL_SELLER) == who then
-        kind = "auction"
-        detail = m.subject or "경매장 우편"
-      else
-        kind = "mail"
-        detail = m.subject or "우편 골드"
-      end
-      recordEntry(delta, kind, who, detail)
+      recordMail(delta, m)
       return
     end
   end
@@ -971,6 +1004,37 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if type(BuyMerchantItem) == "function" then
       hooksecurefunc("BuyMerchantItem", function(index, qty) pcall(onBuyMerchantItem, index, qty) end)
     end
+    -- 2.17.0 (GoldNote 0.4.0 참고): 우편으로 골드 보냄 (보낸 금액 + 우편료) · 부캐면 표시
+    if type(SendMail) == "function" and type(GetSendMailMoney) == "function" and type(GetSendMailPrice) == "function" then
+      hooksecurefunc("SendMail", function(name)
+        pcall(function()
+          if not state.mail then return end
+          local cash = safeNumber(GetSendMailMoney()) or 0
+          local postage = safeNumber(GetSendMailPrice()) or 0
+          if cash <= 0 and postage <= 0 then return end
+          local who = safeString(name)
+          local own = isOwnCharacter(who)
+          dropStaleHints()
+          state.hints[#state.hints + 1] = { kind = "mail_out", amount = -(cash + postage), who = who, at = GetTime(),
+            detail = cash > 0 and ((own and "부캐 송금" or "우편 송금")) or "우편료",
+            extra = { sent = cash > 0 and cash or nil, postage = postage > 0 and postage or nil, alt = own or nil } }
+        end)
+      end)
+    end
+    -- 2.17.0 (본섭): 전투부대 은행 입금 · 출금
+    if C_Bank and Enum and Enum.BankType and Enum.BankType.Account then
+      local function bankHook(sign, kind, label)
+        return function(bankType, amount)
+          amount = safeNumber(amount)
+          if bankType == Enum.BankType.Account and amount and amount > 0 then
+            dropStaleHints()
+            state.hints[#state.hints + 1] = { kind = kind, amount = sign * amount, detail = label, at = GetTime() }
+          end
+        end
+      end
+      if type(C_Bank.DepositMoney) == "function" then hooksecurefunc(C_Bank, "DepositMoney", bankHook(-1, "bank_out", "전투부대 은행 입금")) end
+      if type(C_Bank.WithdrawMoney) == "function" then hooksecurefunc(C_Bank, "WithdrawMoney", bankHook(1, "bank_in", "전투부대 은행 출금")) end
+    end
     if type(GetQuestReward) == "function" then
       hooksecurefunc("GetQuestReward", function()
         local offer = state.questOffer
@@ -1055,6 +1119,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
     snapshotInbox()
   elseif event == "MAIL_INBOX_UPDATE" then
     snapshotInbox()
+  elseif event == "MAIL_FAILED" then
+    -- 2.17.0: 보내기 실패 → 기다리던 우편 보냄 하나 지움
+    for i = #state.hints, 1, -1 do if state.hints[i].kind == "mail_out" then table.remove(state.hints, i) break end end
   elseif event == "MAIL_CLOSED" then
     state.mail = false
     wipe(state.mailSnapshot)
@@ -1089,7 +1156,7 @@ for _, event in ipairs({
   "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED",
   "QUEST_COMPLETE", "QUEST_TURNED_IN",
   "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
-  "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED",
+  "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "MAIL_FAILED",
   "TRADE_SHOW", "TRADE_MONEY_CHANGED", "TRADE_ACCEPT_UPDATE",
   "TRADE_PLAYER_ITEM_CHANGED", "TRADE_TARGET_ITEM_CHANGED",
   "TRADE_CLOSED", "TRADE_REQUEST_CANCEL", "UI_INFO_MESSAGE",

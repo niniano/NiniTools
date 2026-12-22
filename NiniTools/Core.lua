@@ -538,6 +538,7 @@ NT.GOLD_KIND_LABEL = {
   auction="경매장", mail="우편", repair="수리",
   other_in="기타 수입", other_out="기타 지출",
   quest="퀘스트",   -- 2.17.0
+  mail_out="우편 보냄", bank_in="전투부대 출금", bank_out="전투부대 입금",   -- 2.17.0
 }
 
 function NT:GetGoldKindLabel(kind)
