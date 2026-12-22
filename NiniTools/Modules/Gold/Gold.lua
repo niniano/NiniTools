@@ -15,6 +15,10 @@ local state = {
   repairPending = false,
   mailSnapshot = {},
   pendingMail = {},
+  hints = {},                                   -- 2.17.0: 퀘스트 보상처럼 골드보다 먼저 알 수 있는 거래
+  buyback = {},                                 -- 2.17.0: 상점 재매입 목록 (판 물건 찾기)
+  pendingVendor = { vendor_in = {}, vendor_out = {} },
+  questOffer = nil,
   trade = {
     active = false,
     partner = nil,
@@ -276,7 +280,47 @@ local function pruneOldDays()
   for i = 91, #keys do db.days[keys[i]] = nil end
 end
 
-local function recordEntry(amount, kind, who, detail)
+-- ── 2.17.0: 거래 상세 (GoldNote 방식 참고 · 코드 복사 없음) ──
+-- 상점: 판 물건은 재매입 목록이 늘어난 것, 산 물건은 BuyMerchantItem 후크로 품목 · 수량 · 금액을 잡아
+-- 이번 방문 줄(상점 · n건)에 붙인다. 금액끼리 맞추지 않고 방문 줄에 붙여서 같은 금액이 겹쳐도 안 꼬임.
+local VENDOR_ITEMS_MAX = 30
+local HINT_TTL = 10
+
+local function vendorDetail(e)
+  local items = type(e.items) == "table" and e.items or nil
+  if items and #items > 0 then
+    local first = items[1]
+    local n = tonumber(first.n) or 1
+    local text = tostring(first.name or "?") .. (n > 1 and (" ×" .. n) or "")
+    local more = #items - 1 + (tonumber(e.itemsMore) or 0)
+    if more > 0 then text = text .. " 외 " .. more .. "종" end
+    return "상점 · " .. text
+  end
+  local n = tonumber(e.n) or 1
+  return n > 1 and ("상점 · " .. n .. "건") or "상점"
+end
+
+local function addVendorItem(e, it)
+  e.items = type(e.items) == "table" and e.items or {}
+  for _, x in ipairs(e.items) do
+    if x.name == it.name then
+      x.n = (tonumber(x.n) or 0) + (tonumber(it.n) or 1)
+      x.money = (tonumber(x.money) or 0) + (tonumber(it.money) or 0)
+      return
+    end
+  end
+  if #e.items >= VENDOR_ITEMS_MAX then e.itemsMore = (tonumber(e.itemsMore) or 0) + 1; return end
+  e.items[#e.items + 1] = { name = it.name, link = it.link, n = tonumber(it.n) or 1, money = tonumber(it.money) or 0 }
+end
+
+local function drainPendingVendor(e, kind)
+  local q = state.pendingVendor[kind]
+  if not q or #q == 0 then return end
+  for _, it in ipairs(q) do addVendorItem(e, it) end
+  wipe(q)
+end
+
+local function recordEntry(amount, kind, who, detail, extra)
   if not db or not charKey or not amount or amount == 0 then return end
   local d = ensureDay()
   local ts = nowTime()
@@ -289,11 +333,13 @@ local function recordEntry(amount, kind, who, detail)
     last.amount = (tonumber(last.amount) or 0) + amount
     last.n = (tonumber(last.n) or 1) + 1
     last.t = ts
-    last.detail = "상점 · " .. last.n .. "건"
+    drainPendingVendor(last, kind)
+    last.detail = vendorDetail(last)
     merged = true
   end
+  local entry = last
   if not merged then
-    d.entries[#d.entries + 1] = {
+    entry = {
       t = ts,
       char = charKey,
       amount = amount,
@@ -302,6 +348,14 @@ local function recordEntry(amount, kind, who, detail)
       detail = safeString(detail),
       visit = ((kind == "vendor_in" or kind == "vendor_out") and state.merchant and state.merchantVisit) or nil,
     }
+    if type(extra) == "table" then
+      for k, v in pairs(extra) do if entry[k] == nil and v ~= nil then entry[k] = v end end
+    end
+    if entry.visit then
+      drainPendingVendor(entry, kind)
+      entry.detail = vendorDetail(entry)
+    end
+    d.entries[#d.entries + 1] = entry
   end
 
   db.stats = db.stats or { lifetime = newSummaryBucket(), months = {} }
@@ -313,6 +367,168 @@ local function recordEntry(amount, kind, who, detail)
   accumulateSummary(db.stats.months[mk], amount, kind, charKey)
 
   if #d.entries > 1000 then table.remove(d.entries, 1) end
+  return entry
+end
+
+-- 상점 품목을 이번 방문 줄에 붙임. 마지막 줄이 이번 방문의 같은 종류면 거기에, 아니면 골드가 들어올 때 붙도록 대기.
+local function noteVendorItem(kind, it)
+  if not it or not it.name or not db or not charKey then return end
+  local d = db.days and db.days[dayKey()]
+  local last = d and d.entries and d.entries[#d.entries]
+  if last and last.kind == kind and last.char == charKey and state.merchantVisit and last.visit == state.merchantVisit then
+    addVendorItem(last, it)
+    last.detail = vendorDetail(last)
+  else
+    local q = state.pendingVendor[kind]
+    q[#q + 1] = it
+  end
+end
+
+-- 상점을 닫을 때 아직 못 붙인 품목은 이번 방문의 같은 종류 줄 아무 데나 (없으면 버림)
+local function flushPendingVendor()
+  for kind, q in pairs(state.pendingVendor) do
+    if #q > 0 and db and charKey and state.merchantVisit then
+      local d = db.days and db.days[dayKey()]
+      local list = d and d.entries or {}
+      for i = #list, math.max(1, #list - 30), -1 do
+        local e = list[i]
+        if e.kind == kind and e.char == charKey and e.visit == state.merchantVisit then
+          drainPendingVendor(e, kind)
+          e.detail = vendorDetail(e)
+          break
+        end
+      end
+    end
+    wipe(q)
+  end
+end
+
+local function readBuyback()
+  local out = {}
+  local n = safeNumber(type(GetNumBuybackItems) == "function" and GetNumBuybackItems() or 0) or 0
+  for i = 1, n do
+    local name, _, price, qty = GetBuybackItemInfo(i)
+    name, price, qty = safeString(name), safeNumber(price), safeNumber(qty)
+    if name and price and price > 0 then
+      local link = type(GetBuybackItemLink) == "function" and safeString(GetBuybackItemLink(i)) or nil
+      local key = (link or name) .. ":" .. price .. ":" .. (qty or 1)
+      local slot = out[key]
+      if not slot then
+        slot = { name = name, link = link, n = (qty and qty > 0) and qty or 1, money = price, count = 0 }
+        out[key] = slot
+      end
+      slot.count = slot.count + 1
+    end
+  end
+  return out
+end
+
+-- record=true: 지난번보다 늘어난 재매입 칸 = 방금 판 물건
+local function scanBuyback(record)
+  local ok, fresh = pcall(readBuyback)
+  if not ok or type(fresh) ~= "table" then return end
+  if record then
+    for key, slot in pairs(fresh) do
+      local before = state.buyback[key] and state.buyback[key].count or 0
+      for _ = 1, slot.count - before do
+        noteVendorItem("vendor_in", { name = slot.name, link = slot.link, n = slot.n, money = slot.money })
+      end
+    end
+  end
+  state.buyback = fresh
+end
+
+local function merchantItem(index)
+  if C_MerchantFrame and type(C_MerchantFrame.GetItemInfo) == "function" then
+    local ok, info = pcall(C_MerchantFrame.GetItemInfo, index)
+    if ok and type(info) == "table" then
+      return safeString(info.name), safeNumber(info.price), safeNumber(info.stackCount)
+    end
+  end
+  if type(GetMerchantItemInfo) == "function" then
+    local ok, name, _, price, stack = pcall(GetMerchantItemInfo, index)
+    if ok then return safeString(name), safeNumber(price), safeNumber(stack) end
+  end
+end
+
+local function onBuyMerchantItem(index, qty)
+  if not state.merchant then return end
+  index = safeNumber(index)
+  if not index then return end
+  local name, price, stack = merchantItem(index)
+  if not name or not price or price <= 0 then return end   -- 골드 말고 다른 화폐만 쓰는 물건은 뺌
+  stack = (stack and stack > 0) and stack or 1
+  qty = safeNumber(qty)
+  qty = (qty and qty > 0) and qty or stack
+  local link = type(GetMerchantItemLink) == "function" and safeString(GetMerchantItemLink(index)) or nil
+  noteVendorItem("vendor_out", { name = name, link = link, n = qty, money = math.floor(price * qty / stack + 0.5) })
+end
+
+-- ── 2.17.0: 퀘스트 보상 골드 ──
+-- 보상 창에서 금액 · 제목을 읽어 두고(QUEST_COMPLETE → GetQuestReward), 골드가 들어오면 같은 금액으로 맞춰 「퀘스트」.
+-- 골드가 먼저 들어와 「기타 수입」으로 적혔으면 QUEST_TURNED_IN 때 10초 안의 같은 금액 줄을 퀘스트로 바꿈.
+local function dropStaleHints()
+  local now = GetTime()
+  for i = #state.hints, 1, -1 do
+    if now - (state.hints[i].at or 0) > HINT_TTL then table.remove(state.hints, i) end
+  end
+end
+
+local function takeHint(amount)
+  dropStaleHints()
+  for i, h in ipairs(state.hints) do
+    if h.amount == amount then return table.remove(state.hints, i) end
+  end
+end
+
+local function questTitle(questID)
+  questID = safeNumber(questID)
+  if not questID then return end
+  if C_QuestLog and type(C_QuestLog.GetTitleForQuestID) == "function" then
+    local ok, t = pcall(C_QuestLog.GetTitleForQuestID, questID)
+    t = ok and safeString(t) or nil
+    if t and t ~= "" then return t end
+  end
+  if C_QuestLog and type(C_QuestLog.GetQuestInfo) == "function" then
+    local ok, t = pcall(C_QuestLog.GetQuestInfo, questID)
+    t = ok and safeString(t) or nil
+    if t and t ~= "" then return t end
+  end
+end
+
+local function noteQuestMoney(amount, title, questID)
+  amount = safeNumber(amount)
+  if not amount or amount <= 0 then return end
+  title = safeString(title)
+  if title == "" then title = nil end
+  questID = safeNumber(questID)
+  -- 이미 적힌 줄 (기타 수입, 또는 보상 창으로 맞춘 퀘스트 줄에 퀘스트 번호만 없는 것)
+  local d = db and db.days and db.days[dayKey()]
+  local list = d and d.entries
+  local ts = nowTime()
+  if list and charKey then
+    for i = #list, math.max(1, #list - 10), -1 do
+      local e = list[i]
+      if e.char == charKey and tonumber(e.amount) == amount and ts - (tonumber(e.t) or 0) <= HINT_TTL
+        and (e.kind == "other_in" or (e.kind == "quest" and not e.questID)) then
+        local wasQuest = e.kind == "quest"
+        e.kind = "quest"
+        e.detail = title or (wasQuest and e.detail) or "퀘스트"
+        e.questID = questID or e.questID
+        notifyGoldChanged()
+        return
+      end
+    end
+  end
+  dropStaleHints()
+  for _, h in ipairs(state.hints) do
+    if h.kind == "quest" and h.amount == amount then
+      h.detail = title or h.detail
+      h.questID = questID or h.questID
+      return
+    end
+  end
+  state.hints[#state.hints + 1] = { kind = "quest", amount = amount, detail = title or "퀘스트", questID = questID, at = GetTime() }
 end
 
 local function readTradePartner()
@@ -377,7 +593,24 @@ local function snapshotInbox()
     local _, _, sender, subject, money = GetInboxHeaderInfo(i)
     sender, subject, money = safeString(sender), safeString(subject), safeNumber(money)
     if money and money > 0 then
-      state.mailSnapshot[i] = { sender = sender, subject = subject, money = money }
+      local m = { sender = sender, subject = subject, money = money }
+      -- 2.17.0: 경매장 판매 우편이면 품목 · 판매가 · 수수료 · 보증금
+      if type(GetInboxInvoiceInfo) == "function" then
+        local ok, itype, iname, _, bid, _, deposit, fee, _, _, _, count = pcall(GetInboxInvoiceInfo, i)
+        if ok and safeString(itype) == "seller" then
+          m.invoice = "seller"
+          m.item = safeString(iname)
+          m.gross = safeNumber(bid)
+          m.deposit = safeNumber(deposit)
+          m.fee = safeNumber(fee)
+          m.count = safeNumber(count)
+          if not m.count and m.item then
+            local base, n = m.item:match("^(.-)%s*%((%d+)%)$")
+            if base and n then m.item, m.count = base, tonumber(n) end
+          end
+        end
+      end
+      state.mailSnapshot[i] = m
     end
   end
 end
@@ -409,6 +642,15 @@ local function classifyAndRecord(delta, trade)
     return
   end
 
+  -- 2.17.0: 미리 알고 있던 거래 (퀘스트 보상) 와 금액이 같으면 그걸로
+  if delta > 0 then
+    local h = takeHint(delta)
+    if h then
+      recordEntry(delta, h.kind, nil, h.detail, { questID = h.questID })
+      return
+    end
+  end
+
   if state.merchant and delta < 0 and state.repairPending then
     state.repairPending = false
     recordEntry(delta, "repair", nil, "장비 수리")
@@ -419,6 +661,13 @@ local function classifyAndRecord(delta, trade)
     local m = consumePendingMail(absAmount)
     if m then
       who = m.sender
+      if m.invoice == "seller" and m.money == absAmount then
+        local item = m.item or "경매 물품"
+        local count = tonumber(m.count)
+        recordEntry(delta, "auction", who, "경매장 판매 · " .. item .. ((count and count > 1) and (" ×" .. count) or ""),
+          { item = m.item, count = count, gross = m.gross, fee = m.fee, deposit = m.deposit, sale = true })
+        return
+      end
       if AUCTION_HOUSE_MAIL_SELLER and safeString(AUCTION_HOUSE_MAIL_SELLER) == who then
         kind = "auction"
         detail = m.subject or "경매장 우편"
@@ -706,13 +955,27 @@ frame:SetScript("OnEvent", function(_, event, ...)
         state.repairPending = true
       end)
     end
-    if type(TakeInboxMoney) == "function" then
-      hooksecurefunc("TakeInboxMoney", function(index)
-        local i = safeNumber(index)
-        local m = i and state.mailSnapshot[i]
-        if m and m.money and m.money > 0 then
-          state.pendingMail[#state.pendingMail + 1] = { sender=m.sender, subject=m.subject, money=m.money }
-        end
+    -- 2.17.0: 경매장 판매 상세도 같이 넘김 · 같은 칸을 두 번 눌러도 한 번만
+    local function takeMail(index)
+      local i = safeNumber(index)
+      local m = i and state.mailSnapshot[i]
+      if m and m.money and m.money > 0 then
+        state.mailSnapshot[i] = nil
+        local copy = {}
+        for k, v in pairs(m) do copy[k] = v end
+        state.pendingMail[#state.pendingMail + 1] = copy
+      end
+    end
+    if type(TakeInboxMoney) == "function" then hooksecurefunc("TakeInboxMoney", takeMail) end
+    if type(AutoLootMailItem) == "function" then hooksecurefunc("AutoLootMailItem", takeMail) end
+    if type(BuyMerchantItem) == "function" then
+      hooksecurefunc("BuyMerchantItem", function(index, qty) pcall(onBuyMerchantItem, index, qty) end)
+    end
+    if type(GetQuestReward) == "function" then
+      hooksecurefunc("GetQuestReward", function()
+        local offer = state.questOffer
+        state.questOffer = nil
+        if offer then pcall(noteQuestMoney, offer.money, offer.title, nil) end
       end)
     end
   elseif event == "PLAYER_LOGIN" then
@@ -767,9 +1030,22 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "MERCHANT_SHOW" then
     state.merchant = true
     state.merchantVisit = nowTime()   -- 2.8.9: 이번 상점 방문 표시 (같은 방문의 판매를 한 줄로)
+    wipe(state.pendingVendor.vendor_in); wipe(state.pendingVendor.vendor_out)
+    scanBuyback(false)                -- 2.17.0: 지금 재매입 목록이 기준
+  elseif event == "MERCHANT_UPDATE" then
+    if state.merchant then scanBuyback(true) end
   elseif event == "MERCHANT_CLOSED" then
+    if state.merchant then scanBuyback(true) end
+    flushPendingVendor()
     state.merchant = false
     state.repairPending = false
+  elseif event == "QUEST_COMPLETE" then
+    -- 2.17.0: 보상 창이 열렸을 때 금액 · 제목을 읽어 둠 (완료 버튼을 누르면 GetQuestReward 후크가 씀)
+    local money = type(GetRewardMoney) == "function" and safeNumber(GetRewardMoney()) or nil
+    state.questOffer = (money and money > 0) and { money = money, title = type(GetTitleText) == "function" and safeString(GetTitleText()) or nil } or nil
+  elseif event == "QUEST_TURNED_IN" then
+    local questID, _, money = ...
+    pcall(noteQuestMoney, money, questTitle(questID), questID)
   elseif event == "AUCTION_HOUSE_SHOW" then
     state.auction = true
   elseif event == "AUCTION_HOUSE_CLOSED" then
@@ -810,7 +1086,8 @@ end)
 
 for _, event in ipairs({
   "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_MONEY",
-  "MERCHANT_SHOW", "MERCHANT_CLOSED",
+  "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED",
+  "QUEST_COMPLETE", "QUEST_TURNED_IN",
   "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
   "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED",
   "TRADE_SHOW", "TRADE_MONEY_CHANGED", "TRADE_ACCEPT_UPDATE",

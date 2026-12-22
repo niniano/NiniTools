@@ -2836,6 +2836,7 @@ function UI:BuildGold()
     {id="AUCTION",text="경매장"},
     {id="TRADE",text="거래"},
     {id="VENDOR",text="상점"},
+    {id="QUEST",text="퀘스트"},   -- 2.17.0
     {id="OTHER",text="기타"},
   }
   local PERIODS={{1,"오늘"},{7,"7일"},{30,"30일"},{90,"90일"}}
@@ -2847,9 +2848,44 @@ function UI:BuildGold()
     if filter=="AUCTION" then return kind=="auction" end
     if filter=="TRADE" then return kind=="trade_in" or kind=="trade_out" end
     if filter=="VENDOR" then return kind=="vendor_in" or kind=="vendor_out" end
+    if filter=="QUEST" then return kind=="quest" end
     if filter=="OTHER" then return kind=="other_in" or kind=="other_out" end
     return true
   end
+
+  -- 2.17.0: 거래 줄에 마우스를 올리면 상점 품목 · 경매장 판매 상세 · 퀘스트
+  local function goldEntryTipLines(e)
+    local lines={}
+    if type(e.items)=="table" and #e.items>0 then
+      for _,it in ipairs(e.items) do
+        local n=tonumber(it.n) or 1
+        lines[#lines+1]={tostring(it.name or "?")..(n>1 and (" ×"..n) or ""),UI:MoneyInline(tonumber(it.money) or 0,false)}
+      end
+      if (tonumber(e.itemsMore) or 0)>0 then lines[#lines+1]={"외 "..e.itemsMore.."종 (줄이 길어 생략)"} end
+    end
+    if e.sale then
+      if e.item then lines[#lines+1]={tostring(e.item)..((tonumber(e.count) or 0)>1 and (" ×"..e.count) or "")} end
+      if e.gross then lines[#lines+1]={"판매가",UI:MoneyInline(e.gross,false)} end
+      if e.fee then lines[#lines+1]={"수수료",UI:MoneyInline(e.fee,false)} end
+      if e.deposit and e.deposit>0 then lines[#lines+1]={"보증금 반환",UI:MoneyInline(e.deposit,false)} end
+      lines[#lines+1]={"받은 금액",UI:MoneyInline(e.amount,false)}
+    end
+    if e.kind=="quest" then lines[#lines+1]={"퀘스트 보상",tostring(e.detail or "")} end
+    return lines
+  end
+  local function showGoldEntryTip(row)
+    local e=row.entry
+    if not e or not GameTooltip then return end
+    local lines=goldEntryTipLines(e)
+    if #lines==0 then return end
+    GameTooltip:SetOwner(row,"ANCHOR_RIGHT")
+    GameTooltip:AddLine(NT:GetGoldKindLabel(e.kind).."  "..UI:MoneyInline(e.amount,true))
+    for _,l in ipairs(lines) do
+      if l[2] then GameTooltip:AddDoubleLine(l[1],l[2],1,1,1,1,1,1) else GameTooltip:AddLine(l[1],1,1,1) end
+    end
+    GameTooltip:Show()
+  end
+  NT.GoldEntryTipLines=goldEntryTipLines
 
   local function makeCard(x,w,title)
     local card=CreateFrame("Frame",nil,p,"BackdropTemplate")
@@ -3083,6 +3119,11 @@ function UI:BuildGold()
     row.kind=self:Font(row,9,"",C.text); row.kind:SetPoint("LEFT",91,0); row.kind:SetWidth(82); row.kind:SetJustifyH("LEFT")
     row.amount=self:Font(row,9,"",C.text); row.amount:SetPoint("LEFT",177,0); row.amount:SetWidth(143); row.amount:SetJustifyH("LEFT")
     row.who=self:Font(row,9,"",C.muted); row.who:SetPoint("LEFT",324,0); row.who:SetPoint("RIGHT",-4,0); row.who:SetJustifyH("LEFT")
+    -- 2.17.0: 상세 툴팁 · 휠은 목록으로 넘김
+    row:EnableMouse(true); row:EnableMouseWheel(true)
+    row:SetScript("OnEnter",showGoldEntryTip)
+    row:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+    row:SetScript("OnMouseWheel",function(_,delta) local fn=list:GetScript("OnMouseWheel"); if fn then fn(list,delta) end end)
     p.ledgerRows[i]=row
   end
   p.ledgerEmpty=self:Font(right,10,"",C.muted); p.ledgerEmpty:SetPoint("TOPLEFT",20,-198); p.ledgerEmpty:SetPoint("RIGHT",-18,0); p.ledgerEmpty:SetJustifyH("LEFT")
@@ -3125,7 +3166,9 @@ function UI:BuildGold()
       if filterMatch(e.kind,self.goldFilter) then
         local matched=true
         if query~="" then
-          local hay=table.concat({tostring(e.who or ""),tostring(e.detail or ""),tostring(NT:GetGoldKindLabel(e.kind) or "")}," "):lower()
+          local parts={tostring(e.who or ""),tostring(e.detail or ""),tostring(NT:GetGoldKindLabel(e.kind) or ""),tostring(e.item or "")}
+          if type(e.items)=="table" then for _,it in ipairs(e.items) do parts[#parts+1]=tostring(it.name or "") end end   -- 2.17.0: 상점 품목으로도 검색
+          local hay=table.concat(parts," "):lower()
           matched=hay:find(query,1,true)~=nil
         end
         if matched then entries[#entries+1]=e end
@@ -3153,8 +3196,8 @@ function UI:BuildGold()
           text=(detail and detail~="") and (shown.." · "..detail) or shown
         elseif isTrade then text=UI:ColorText("상대 확인 불가",C.warn)
         else text=detail or "" end
-        row.who:SetText(text); row:Show()
-      else row:Hide() end
+        row.who:SetText(text); row.entry=e; row:Show()
+      else row.entry=nil; row:Hide() end
     end
     self.ledgerEmpty:SetShown(#entries==0)
     if #entries==0 then self.ledgerEmpty:SetText("조건에 맞는 골드 기록이 아직 없어요.") end

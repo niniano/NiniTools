@@ -1029,5 +1029,101 @@ check('2.16.2 던전 기록: 매초 그리기 3번 → 보스 줄 표 0~1번 · 
 _drsrc=rd('Modules/Combat/DungeonRun.lua')
 check('2.16.2 던전 기록: 전리품 다시 훑기는 보스를 잡았을 때만', '(success == 1 or success == true)' in _drsrc)
 
+# ---------- 2.17.0 골드 장부: 퀘스트 보상 · 상점 품목 · 경매장 판매 우편 (GoldNote 방식 참고 · 코드 복사 없음) ----------
+def gold_runtime():
+    G=lupa.LuaRuntime(unpack_returned_tuples=True)
+    G.execute(r"""
+issecretvalue=function() return false end
+NOW=1000; CLOCK=100
+GetTime=function() return CLOCK end; GetServerTime=function() return NOW end; time=function(t) if t then return os.time(t) end return NOW end
+date=os.date
+wipe=function(t) for k in pairs(t) do t[k]=nil end return t end
+C_Timer={After=function(_,fn) fn() end}
+MONEY=100000
+GetMoney=function() return MONEY end
+UnitName=function() return "니니" end; GetRealmName=function() return "서버" end; UnitClass=function() return "도적","ROGUE" end
+UnitFullName=function() return nil end; GetUnitName=function() return nil end
+CreateFrame=function() return {RegisterEvent=function() end, UnregisterEvent=function() end, SetScript=function(s,k,fn) s[k]=fn end, Show=function() end, Hide=function() end} end
+NT={VERSION="test"}; NiniToolsDB={modules={}}; SlashCmdList={}
+function NT:GetDB() return NiniToolsDB end
+function NT:BindModuleDB() end
+HOOKS={}
+hooksecurefunc=function(a,b,c) local name=c and b or a; local fn=c or b; HOOKS[name]=fn end
+function call(name,...) if HOOKS[name] then HOOKS[name](...) end end
+-- 우편
+INBOX={}
+GetInboxNumItems=function() return #INBOX end
+GetInboxHeaderInfo=function(i) local m=INBOX[i]; return nil,nil,m.sender,m.subject,m.money end
+GetInboxInvoiceInfo=function(i) local m=INBOX[i]; if not m.inv then return nil end; return unpack(m.inv) end
+TakeInboxMoney=function() end
+-- 상점
+BUYBACK={}
+GetNumBuybackItems=function() return #BUYBACK end
+GetBuybackItemInfo=function(i) local b=BUYBACK[i]; return b.name,1,b.price,b.n end
+GetBuybackItemLink=function(i) return "item:"..BUYBACK[i].id end
+MERCHANT={[3]={"빵",1,100,5}}
+GetMerchantItemInfo=function(i) local m=MERCHANT[i]; return m[1],m[2],m[3],m[4] end
+GetMerchantItemLink=function(i) return "item:44" end
+BuyMerchantItem=function() end
+-- 퀘스트
+REWARD=0; TITLE=""
+GetRewardMoney=function() return REWARD end; GetTitleText=function() return TITLE end
+GetQuestReward=function() end
+C_QuestLog={GetTitleForQuestID=function(id) return id==77 and "늑대 사냥" or nil end}
+""")
+    G.execute('NiniTools=NT')
+    G.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('EventDispatcher.lua'))
+    G.execute('''NT.EventDispatcher=NiniTools.EventDispatcher
+local cp=NT.EventDispatcher.CreateProxy
+NT.EventDispatcher.CreateProxy=function(self,owner) local p=cp(self,owner); if owner=="Gold" then GOLD=p end; return p end''')
+    G.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('Modules/Gold/Gold.lua'))
+    G.execute('''function ev(e,...) GOLD:GetScript("OnEvent")(GOLD,e,...) end
+function money(delta) MONEY=MONEY+delta; ev("PLAYER_MONEY") end
+function entries() local d=NiniGoldDB.days[date("%Y-%m-%d",NOW)]; return d and d.entries or {} end
+function last() local e=entries(); return e[#e] end
+ev("ADDON_LOADED","NiniTools"); ev("PLAYER_LOGIN")''')
+    return G
+G=gold_runtime()
+# 퀘스트: 보상 창 → 완료 → 골드 (보상 창 순서)
+G.execute('REWARD=1500; TITLE="빵 배달"; ev("QUEST_COMPLETE"); call("GetQuestReward"); money(1500); ev("QUEST_TURNED_IN",77,0,1500)')
+check('2.17.0 골드: 퀘스트 보상 → 「퀘스트」 · 제목 · 퀘스트 번호', G.eval('last().kind')=='quest' and G.eval('last().detail')=='늑대 사냥' and G.eval('last().questID')==77 and G.eval('#entries()')==1)
+# 골드가 먼저 → 기타 수입 → QUEST_TURNED_IN 이 퀘스트로 바꿈
+G.execute('CLOCK=200; NOW=NOW+100; money(700); k1=last().kind; ev("QUEST_TURNED_IN",78,0,700)')
+check('2.17.0 골드: 골드가 먼저 와서 기타 수입 → 퀘스트로 바꿈', G.eval('k1')=='other_in' and G.eval('last().kind')=='quest' and G.eval('last().detail')=='퀘스트' and G.eval('last().questID')==78)
+# QUEST_TURNED_IN 이 먼저 → 대기 → 골드 들어오면 퀘스트
+G.execute('CLOCK=300; NOW=NOW+100; ev("QUEST_TURNED_IN",77,0,900); money(900)')
+check('2.17.0 골드: 퀘스트 완료 알림이 먼저 와도 퀘스트', G.eval('last().kind')=='quest' and G.eval('last().amount')==900)
+# 10초 지난 대기는 버림
+G.execute('CLOCK=400; NOW=NOW+100; ev("QUEST_TURNED_IN",77,0,333); CLOCK=420; NOW=NOW+20; money(333)')
+check('2.17.0 골드: 10초 지난 퀘스트 대기는 안 씀 (기타 수입)', G.eval('last().kind')=='other_in')
+check('2.17.0 골드: 이름표 「퀘스트」 · 필터', 'quest="퀘스트"' in rd('Core.lua') and '{id="QUEST",text="퀘스트"}' in rd('UI.lua') and 'if filter=="QUEST" then return kind=="quest" end' in rd('UI.lua'))
+
+# 상점: 판 물건 2개 · 산 물건 1개 (방문 한 줄씩 · 품목 붙음)
+G=gold_runtime()
+G.execute('''BUYBACK={}; ev("MERCHANT_SHOW")
+BUYBACK[1]={name="리넨 천",price=40,n=20,id=2589}; money(40); ev("MERCHANT_UPDATE")
+ev("MERCHANT_UPDATE"); BUYBACK[2]={name="늑대 고기",price=12,n=4,id=750}; ev("MERCHANT_UPDATE"); money(12)
+s1=last()
+call("BuyMerchantItem",3,10); money(-200); boughtBeforeClose=(last().items and #last().items or 0)
+ev("MERCHANT_CLOSED")''')
+check('2.17.0 골드: 상점 판매 한 줄에 판 품목 2개 (골드가 먼저든 나중이든)', G.eval('s1.kind')=='vendor_in' and G.eval('#s1.items')==2 and G.eval('s1.items[1].name')=='리넨 천' and G.eval('s1.items[1].n')==20 and G.eval('s1.items[2].money')==12 and G.eval('s1.amount')==52)
+check('2.17.0 골드: 상점 판매 내용 「상점 · 리넨 천 ×20 외 1종」', G.eval('s1.detail')=='상점 · 리넨 천 ×20 외 1종')
+check('2.17.0 골드: 상점 구매 품목 · 수량 · 금액 (5개 묶음 100 → 10개 200)', G.eval('boughtBeforeClose')==1 and G.eval('last().kind')=='vendor_out' and G.eval('last().items[1].name')=='빵' and G.eval('last().items[1].n')==10 and G.eval('last().items[1].money')==200 and G.eval('last().detail')=='상점 · 빵 ×10')
+check('2.17.0 골드: 같은 재매입 칸을 다시 읽어도 두 번 안 붙음', G.eval('#entries()')==2 and G.eval('s1.items[1].n')==20)
+G.execute('''ev("MERCHANT_SHOW"); BUYBACK[3]={name="리넨 천",price=40,n=20,id=2589}; ev("MERCHANT_UPDATE"); money(40); s2=last()''')
+check('2.17.0 골드: 다음 방문은 새 줄 · 같은 묶음을 또 팔아도 잡힘', G.eval('#entries()')==3 and G.eval('s2.items[1].name')=='리넨 천' and G.eval('#s2.items')==1)
+
+# 경매장 판매 우편: 품목 · 판매가 · 수수료 · 보증금
+G=gold_runtime()
+G.execute('''INBOX={{sender="경매장",subject="경매 판매 완료: 은광석",money=1910000,inv={"seller","은광석 (5)","구매자",2000000,2000000,10000,100000}},
+               {sender="친구",subject="용돈",money=50000}}
+ev("MAIL_SHOW"); call("TakeInboxMoney",1); call("TakeInboxMoney",1); money(1910000); a=last()
+call("TakeInboxMoney",2); money(50000); b=last(); n=#entries()''')
+check('2.17.0 골드: 경매장 판매 우편 → 품목 · 수량 · 판매가 · 수수료 · 보증금', G.eval('a.kind')=='auction' and G.eval('a.sale')==True and G.eval('a.item')=='은광석' and G.eval('a.count')==5 and G.eval('a.gross')==2000000 and G.eval('a.fee')==100000 and G.eval('a.deposit')==10000)
+check('2.17.0 골드: 경매장 판매 내용 「경매장 판매 · 은광석 ×5」 · 일반 우편은 그대로', G.eval('a.detail')=='경매장 판매 · 은광석 ×5' and G.eval('b.kind')=='mail' and G.eval('b.who')=='친구' and G.eval('n')==2)
+_ui=rd('UI.lua')
+check('2.17.0 골드 화면: 줄에 마우스 → 상세 툴팁 · 휠은 목록으로 · 품목 이름으로도 검색',
+      'row:SetScript("OnEnter",showGoldEntryTip)' in _ui and 'row:EnableMouseWheel(true)' in _ui and 'parts[#parts+1]=tostring(it.name or "")' in _ui and 'row.entry=e' in _ui)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
