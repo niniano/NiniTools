@@ -971,5 +971,63 @@ _ok=D.eval("""(function()
     and p.cards[3].bg.parts and #p.cards[3].bg.parts==7 and p.hourSq[1].fill.parts and rawget(NiniToolsDungeonHistoryPanel,'niniRound') and true or false
 end)()""")
 check('2.16.1 던전 패널: 창 · 기록 창 둥근 모서리(6) · 머리 띠 위만 둥글게 · 카드 · 네모 칸도 둥근 바탕', _ok is True)
+# ---------- 2.16.2 성능 정리 (AllTheThings 방식 참고 · 코드 복사 없음) ----------
+# NT.Callback: 같은 함수는 기다리는 동안 한 번만 · 인자 전달 · 오류는 그 함수만
+_core=rd('Core.lua'); _cb=_core[_core.index('-- 2.16.2: 같은 함수가'):]; _cb=_cb[:_cb.index('\nend\n',_cb.index('function NT.IsCallbackPending'))+5]
+L=lupa.LuaRuntime(unpack_returned_tuples=True)
+L.execute("""NT={}; queue={}; errs={}
+C_Timer={After=function(sec,fn) table.insert(queue,{sec=sec,fn=fn}) end}
+geterrorhandler=function() return function(e) table.insert(errs,tostring(e)) end end
+function flush() local q=queue; queue={}; for _,t in ipairs(q) do t.fn() end; return #q end
+""")
+L.execute(_cb)
+L.execute("""hits=0; last=nil
+function work(a,b) hits=hits+1; last=tostring(a)..tostring(b) end
+r1=NT.Callback(work,1,2); r2=NT.Callback(work,3,4); r3=NT.DelayedCallback(work,5,9,9)
+n1=flush(); after1=hits; last1=last
+r4=NT.DelayedCallback(work,2,"x","y"); delay=queue[1].sec; flush()
+function bad() error("boom") end
+NT.Callback(bad); NT.Callback(work,"ok",""); flush()""")
+check('2.16.2 NT.Callback: 같은 프레임에 세 번 불러도 한 번 (첫 인자)', L.eval('r1==true and r2==false and r3==false and n1==1 and after1==1 and last1=="12"'))
+check('2.16.2 NT.Callback: 인자 그대로 · DelayedCallback 초 전달', L.eval('delay')==2 and L.eval('last')=='ok')
+check('2.16.2 NT.Callback: 오류난 함수만 오류 창으로 · 다른 예약은 실행', L.eval('#errs')==1 and L.eval('hits')==3 and not L.eval('NT.IsCallbackPending(bad)'))
+
+# 퀘템: 몹 잡을 때마다 오는 QUEST_LOG_UPDATE 는 무시 · 퀘스트 받기/완료 표시가 바뀔 때만 다시 판정
+L=qi_case(1,'Alliance',5,"""CLASS[182]=12; active[6]=true
+LOG={{title="x",header=false,complete=nil,id=6}}
+GetNumQuestLogEntries=function() return #LOG, #LOG end
+GetQuestLogTitle=function(i) local q=LOG[i]; return q.title,1,0,q.header,false,q.complete,0,q.id end
+""")
+L.execute("""local QI=NT.QuestItems
+QI.QuestLogChanged()
+calls=0; local orig=QI.EvaluateItem; QI.EvaluateItem=function(...) calls=calls+1; return orig(...) end
+r1=QI.EvaluateCached(182); r2=QI.EvaluateCached(182); c_after_two=calls""")
+check('2.16.2 퀘템: 같은 아이템 두 번 판정 → 한 번만 계산 (기억)', L.eval('c_after_two')==1 and L.eval('r1~=nil and r1==r2'))
+check('2.16.2 퀘템: 진행도만 바뀐 QUEST_LOG_UPDATE → 바뀐 것 없음', L.eval('NT.QuestItems.QuestLogChanged()')==False)
+L.execute('LOG[1].complete=1')
+check('2.16.2 퀘템: 완료 표시가 생기면 바뀐 것으로 봄', L.eval('NT.QuestItems.QuestLogChanged()')==True and L.eval('NT.QuestItems.QuestLogChanged()')==False)
+L.execute('NT.QuestItems.Invalidate(); r3=NT.QuestItems.EvaluateCached(182)')
+check('2.16.2 퀘템: Invalidate 뒤에는 다시 계산', L.eval('calls')==2)
+_qsrc=rd('Modules/QuestItems/QuestItems.lua')
+check('2.16.2 퀘템: 꺼 두면 이벤트 무시 · 가방 칸/Baganator/세기 모두 기억된 판정 사용',
+      'if not QI:IsEnabled() then return end' in _qsrc and _qsrc.count('QI.EvaluateCached(')>=4
+      and 'pcall(QI.EvaluateItem, itemID, bag, slot, info)\n      local glyph' not in _qsrc
+      and 'if QI.QuestLogChanged() then QI.Invalidate(); QI.ScheduleRefresh(.3) end' in _qsrc)
+
+# 던전 기록: 대상 · 마우스오버 · 이름표 이벤트는 던전 안에서만 · 매초 그리기는 5초 동안 보스 줄 표 다시 씀
+D=dash_runtime()
+D.execute("""local DR=NT.DungeonRun
+DR:SyncHotEvents(); off0=DR:HotEventsOn(); DR:Begin("줄파락",209,"일반",nil); DR:RefreshPanel(); on1=DR:HotEventsOn()
+rowsCalls=0; local orig=DR.DashboardRows; DR.DashboardRows=function(...) rowsCalls=rowsCalls+1; return orig(...) end
+DR:PaintPanel(false); DR:PaintPanel(false); DR:PaintPanel(false); tick3=rowsCalls
+DR:PaintPanel(true); full1=rowsCalls
+NOW=NOW+6; DR:PaintPanel(false); ttl=rowsCalls
+DR:Finish("manual"); DR:RefreshPanel(); off2=DR:HotEventsOn()""")
+check('2.16.2 던전 기록: 던전 밖엔 대상/이름표 이벤트 안 받음 · 안에선 받음 · 끝나면 다시 끔', D.eval('off0')==False and D.eval('on1')==True and D.eval('off2')==False)
+check('2.16.2 던전 기록: 매초 그리기 3번 → 보스 줄 표 0~1번 · 전체 그리기는 새로 · 5초 지나면 새로',
+      D.eval('tick3')<=1 and D.eval('full1')==D.eval('tick3')+1 and D.eval('ttl')==D.eval('full1')+1)
+_drsrc=rd('Modules/Combat/DungeonRun.lua')
+check('2.16.2 던전 기록: 전리품 다시 훑기는 보스를 잡았을 때만', '(success == 1 or success == true)' in _drsrc)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

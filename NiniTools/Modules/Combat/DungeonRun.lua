@@ -853,18 +853,31 @@ local proxy = NT.EventDispatcher and NT.EventDispatcher.CreateProxy and NT.Event
   or CreateFrame("Frame")
 for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_MONEY",
   "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PLAYER_DEAD", "ENCOUNTER_END", "CHAT_MSG_SYSTEM",
-  "ENCOUNTER_START", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER" }) do
+  "ENCOUNTER_START", "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER" }) do
   pcall(proxy.RegisterEvent, proxy, ev)
 end
+-- 2.16.2: 대상 · 마우스오버 · 이름표 이벤트는 자주 와서 던전 안에 있을 때만 받음 (필드에선 등록 자체를 안 함)
+local HOT_EVENTS = { "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }
+local hotOn = nil
+function DR:SyncHotEvents()
+  local want = (self:IsEnabled() and self:Inside()) and true or false
+  if want == hotOn then return end
+  hotOn = want
+  for _, ev in ipairs(HOT_EVENTS) do
+    if want then pcall(proxy.RegisterEvent, proxy, ev) else pcall(proxy.UnregisterEvent, proxy, ev) end
+  end
+end
+function DR:HotEventsOn() return hotOn == true end
 proxy:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
     snapshotPlayer()
     return
   end
-  if not DR:IsEnabled() then return end
+  if not DR:IsEnabled() then DR:SyncHotEvents(); return end
   if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
     if event == "PLAYER_ENTERING_WORLD" then snapshotPlayer() end
     DR:CheckZone(event == "PLAYER_ENTERING_WORLD")
+    DR:SyncHotEvents()
   elseif event == "PLAYER_MONEY" then
     DR:OnMoney()
   elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then
@@ -893,8 +906,8 @@ proxy:SetScript("OnEvent", function(_, event, ...)
     local npcs = (encounterID and DR.encNpcs[encounterID]) or DR:BossUnitNpcs()
     if encounterID then DR.encNpcs[encounterID] = nil end
     DR:OnBoss(encounterID, name, success, npcs)
-    -- 2.15.0: 보스 뒤 주사위가 끝날 즈음 전리품 기록을 다시 훑음
-    if C_Timer and C_Timer.After then
+    -- 2.15.0: 보스 뒤 주사위가 끝날 즈음 전리품 기록을 다시 훑음 (2.16.2: 잡았을 때만 · 전멸엔 주사위 없음)
+    if C_Timer and C_Timer.After and (success == 1 or success == true) then
       for _, sec in ipairs({ 5, 30, 75 }) do C_Timer.After(sec, function() if DR:ScanLoot() then DR:RefreshPanel() end end) end
     end
   elseif event == "LOOT_HISTORY_UPDATE_DROP" then

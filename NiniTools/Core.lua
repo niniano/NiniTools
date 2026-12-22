@@ -2,7 +2,7 @@ local ADDON_NAME, NT = ...
 NT = NT or {}
 _G.NiniTools = NT
 
-NT.VERSION = "2.16.1"
+NT.VERSION = "2.16.2"
 -- 2.8.0: WoW Forever (Classic+, Interface 16001, WOW_PROJECT_CAMELOT) 지원.
 -- 포에버에서는 NiniTools_Camelot.toc 가 대신 읽혀 본섭 전용 모듈(차단 · 쐐기 · NSRT · Naowh · EXBoss · 달력)을 아예 싣지 않는다.
 NT.FOREVER = (type(WOW_PROJECT_ID)=="number" and type(WOW_PROJECT_CAMELOT)=="number" and WOW_PROJECT_ID==WOW_PROJECT_CAMELOT) or false
@@ -18,6 +18,42 @@ local function resolveClassAccent()
 end
 
 NT.ACCENT,NT.CLASS_FILE = resolveClassAccent()
+
+-- 2.16.2: 같은 함수가 짧은 시간에 여러 번 불려도 한 번만 실행 (AllTheThings lib/Callback 방식 · 코드 복사 없음)
+-- NT.Callback(fn, ...)            = 다음 프레임에 한 번
+-- NT.DelayedCallback(fn, sec, ...) = sec 초 뒤 한 번 (기다리는 동안 다시 불러도 늘어나지 않고 무시)
+-- 오류는 그 함수만 멈추고 오류 창으로 보냄. 돌려주는 값: 새로 예약했으면 true, 이미 예약돼 있으면 false
+do
+  local pending = {}
+  local runners = setmetatable({}, { __mode = "k" })
+  local function runnerFor(fn)
+    local r = runners[fn]
+    if r then return r end
+    r = function()
+      local args = pending[fn]
+      pending[fn] = nil
+      if args == nil then return end
+      local ok, err
+      if args == true then ok, err = pcall(fn) else ok, err = pcall(fn, unpack(args, 1, args.n)) end
+      if not ok then
+        local h = geterrorhandler and geterrorhandler()
+        if h then h(err) end
+      end
+    end
+    runners[fn] = r
+    return r
+  end
+  function NT.DelayedCallback(fn, sec, ...)
+    if type(fn) ~= "function" or pending[fn] ~= nil then return false end
+    local n = select("#", ...)
+    pending[fn] = n > 0 and { n = n, ... } or true
+    local run = runnerFor(fn)
+    if C_Timer and C_Timer.After then C_Timer.After(math.max(0, tonumber(sec) or 0), run) else run() end
+    return true
+  end
+  function NT.Callback(fn, ...) return NT.DelayedCallback(fn, 0, ...) end
+  function NT.IsCallbackPending(fn) return pending[fn] ~= nil end
+end
 
 -- 2.5.2: unified NiniTools N branding. Keep a distinct asset for each UI role.
 NT.BRAND_ICON_ON_DARK = "Interface\\AddOns\\NiniTools\\Media\\NiniTools.tga"

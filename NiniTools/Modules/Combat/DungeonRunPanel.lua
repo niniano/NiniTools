@@ -286,8 +286,8 @@ local function build()
   p.source = text(p.detail, 11, "muted")
   p.source:SetPoint("TOPRIGHT", -12, BOSS_TITLE_Y - 2); p.source:SetJustifyH("RIGHT")
   p.rows = {}
-  p.navLeft = button(p.detail, 27, "‹", function() page = math.max(1, page - 1); DR:PaintPanel() end)
-  p.navRight = button(p.detail, 27, "›", function() page = page + 1; DR:PaintPanel() end)
+  p.navLeft = button(p.detail, 27, "‹", function() page = math.max(1, page - 1); DR:PaintPanel(true) end)
+  p.navRight = button(p.detail, 27, "›", function() page = page + 1; DR:PaintPanel(true) end)
   p.navText = text(p.detail, 10, "muted")
   p.itemHeader = text(p.detail, 12, "muted")
   p.itemRows = {}
@@ -322,7 +322,7 @@ local function build()
   p.ticker = 0
   p:SetScript("OnUpdate", function(self, elapsed)
     self.ticker = self.ticker + (elapsed or 0)
-    if self.ticker >= 1 then self.ticker = 0; DR:PaintPanel() end
+    if self.ticker >= 1 then self.ticker = 0; DR:PaintPanel(false) end   -- 2.16.2: 매초는 가벼운 그리기
   end)
   local db = DR:GetDB()
   p:SetPoint("CENTER", UIParent, "CENTER", db.x or ORIGIN_X, db.y or ORIGIN_Y)
@@ -403,8 +403,15 @@ function DR:PaintPace(m)
   ui.paceInfo:SetText(info)
 end
 
-function DR:PaintPanel()
+-- 2.16.2: 보스 줄 표(DashboardRows)는 보스 목록 · 파티 찾기 정보를 읽고 표를 새로 만들어서 무거움.
+-- 매초 그리기(full=false)는 5초 동안 같은 표를 다시 쓰고, 이벤트 · 설정 · 페이지 넘김(full=true)은 바로 새로 만든다.
+-- 대상 · 이름표로 쓰러진 보스를 본 것처럼 이벤트 없이 바뀌는 것도 5초 안에 반영된다.
+local ROWS_TTL = 5
+local rowsCache = { at = -1000 }
+function DR:InvalidateRows() rowsCache.at = -1000 end
+function DR:PaintPanel(full)
   if not ui or not ui:IsShown() then return end
+  if full == nil then full = true end
   local db = self:GetDB()
   local run = self:Current()
   local sample = false
@@ -412,9 +419,15 @@ function DR:PaintPanel()
     if not unlocked then return end
     sample, run = true, SAMPLE
   end
-  if run ~= lastRun then page = 1; lastRun = run end
+  if run ~= lastRun then page = 1; lastRun = run; full = true end
   local dur = sample and 436 or self:Elapsed(run)
-  local rows, src = self:DashboardRows(run, sample)
+  local rows, src
+  local tnowRows = GetTime and GetTime() or 0
+  if full or rowsCache.run ~= run or rowsCache.sample ~= sample or (tnowRows - rowsCache.at) >= ROWS_TTL then
+    rowsCache.rows, rowsCache.src = self:DashboardRows(run, sample)
+    rowsCache.run, rowsCache.sample, rowsCache.at = run, sample, tnowRows
+  end
+  rows, src = rowsCache.rows, rowsCache.src
   local total, done = #rows, 0
   for _, row in ipairs(rows) do if row.done then done = done + 1 end end
   ui.title:SetText(run.name or "던전 기록")
@@ -423,10 +436,13 @@ function DR:PaintPanel()
   ui.summary:SetText(mini and string.format("보스 %d/%d · %s", done, total, sample and "디자인 미리보기" or "던전 진행 중")
     or (sample and "디자인 미리보기" or "던전 진행 중"))
   ui.modeButton.label:SetText(mini and "상세" or "미니")
-  ui.mini:SetShown(mini); ui.detail:SetShown(not mini)
-  ui.hour:SetShown(not mini); ui.hourBox:SetShown(not mini)
-  ui:SetScale(clamp(db.scale or 1, .8, 1.25))
-  if ui.SetBackdropColor then ui:SetBackdropColor(.058, .073, .092, clamp(db.opacity or .95, .65, 1)) end
+  if full or ui._niniStyledMini ~= mini then   -- 2.16.2: 모드 · 배율 · 바탕은 바뀔 때만
+    ui._niniStyledMini = mini
+    ui.mini:SetShown(mini); ui.detail:SetShown(not mini)
+    ui.hour:SetShown(not mini); ui.hourBox:SetShown(not mini)
+    ui:SetScale(clamp(db.scale or 1, .8, 1.25))
+    if ui.SetBackdropColor then ui:SetBackdropColor(.058, .073, .092, clamp(db.opacity or .95, .65, 1)) end
+  end
   local usage, release = 0, nil
   if not sample then usage, release = self:HourUsage() end
   local hourText = string.format("이번 1시간 인스턴스 %d/5", usage)
@@ -558,13 +574,15 @@ function DR:PaintPanel()
 end
 
 function DR:RefreshPanel()
+  if self.SyncHotEvents then self:SyncHotEvents() end   -- 2.16.2: 던전 안에서만 대상 · 이름표 이벤트
   local db = self:GetDB()
   local want = unlocked or (db.enabled ~= false and db.panel ~= false and self:Inside())
   if not want then if ui then ui:Hide() end; return end
   local p = build()
   p:EnableMouse(unlocked)
   p:Show()
-  self:PaintPanel()
+  self:InvalidateRows()
+  self:PaintPanel(true)
 end
 function DR:SetEnabled(flag)
   local db = self:GetDB()

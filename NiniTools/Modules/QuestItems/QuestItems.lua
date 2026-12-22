@@ -28,6 +28,7 @@ end
 function QI:IsEnabled() return self:GetDB().enabled ~= false end
 function QI:Set(key, v)
   self:GetDB()[key] = v and true or false
+  if QI.Invalidate then QI.Invalidate() end
   QI.ScheduleRefresh(0.05)
 end
 
@@ -638,6 +639,58 @@ local function badgesOn()
   return db.enabled and db.badges
 end
 
+-- 2.16.2: 판정 결과 기억 (가방을 다시 그릴 때마다 칸마다 새로 계산하지 않게)
+-- 같은 아이템 · 같은 가방 퀘스트 표시 · 같은 품질/귀속이면 같은 결과. 퀘스트 받기 · 완료 · 포기 · 레벨업 ·
+-- 아이템 정보 도착 때 통째로 비운다 (QI.Invalidate). 아이템 정보가 아직 안 온 판정은 기억하지 않는다.
+local evalCache, evalCount = {}, 0
+local EVAL_CACHE_MAX = 400
+function QI.Invalidate()
+  evalCache, evalCount = {}, 0
+  QI.cacheVersion = (QI.cacheVersion or 0) + 1
+end
+local function bstr(v) if not open(v) then return "?" end return v and "1" or "0" end
+function QI.EvaluateCached(itemID, bag, slot, info)
+  if not open(itemID) or type(itemID) ~= "number" then return nil end
+  local lq = bag ~= nil and slot ~= nil and C_Container and C_Container.GetContainerItemQuestInfo
+    and C_Container.GetContainerItemQuestInfo(bag, slot) or nil
+  local key = itemID .. ":" .. (lq and (tostring(open(lq.questID) and lq.questID or "?") .. bstr(lq.isActive) .. bstr(lq.isQuestItem)) or "-")
+    .. ":" .. (info and (tostring(open(info.quality) and info.quality or "?") .. bstr(info.isBound) .. bstr(info.hasLoot)) or "-")
+  local hit = evalCache[key]
+  if hit ~= nil then return hit or nil end
+  local ok, res = pcall(QI.EvaluateItem, itemID, bag, slot, info)
+  if not ok then return nil end
+  if not pendingItemCache[itemID] then
+    if evalCount >= EVAL_CACHE_MAX then evalCache, evalCount = {}, 0 end
+    evalCache[key] = res or false
+    evalCount = evalCount + 1
+  end
+  return res
+end
+
+-- 2.16.2: 퀘스트 목록이 실제로 바뀌었는지 (받기 · 끝 · 완료 표시). 몹 한 마리 잡을 때마다 오는 QUEST_LOG_UPDATE 를 걸러냄
+local lastQuestSig
+function QI.QuestLogSignature()
+  local n
+  if C_QuestLog and type(C_QuestLog.GetNumQuestLogEntries) == "function" then n = C_QuestLog.GetNumQuestLogEntries()
+  elseif type(GetNumQuestLogEntries) == "function" then n = GetNumQuestLogEntries() end
+  if not open(n) or type(n) ~= "number" or type(GetQuestLogTitle) ~= "function" then return nil end
+  local parts = {}
+  for i = 1, n do
+    local ok, _, _, _, isHeader, _, isComplete, _, questID = pcall(GetQuestLogTitle, i)
+    if ok and open(isHeader) and not isHeader and open(questID) and questID then
+      parts[#parts + 1] = tostring(questID) .. ((open(isComplete) and isComplete) and "c" .. tostring(isComplete) or "")
+    end
+  end
+  return table.concat(parts, ",")
+end
+function QI.QuestLogChanged()
+  local sig = QI.QuestLogSignature()
+  if sig == nil then return true end
+  if sig == lastQuestSig then return false end
+  lastQuestSig = sig
+  return true
+end
+
 function QI.PaintButton(button)
   local existing = badges[button]
   local function hide() if existing then existing:Hide() end end
@@ -648,8 +701,8 @@ function QI.PaintButton(button)
   if not (okB and okS and open(bag) and open(slot) and type(bag) == "number" and type(slot) == "number") then return hide() end
   local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
   if not (info and open(info.itemID) and type(info.itemID) == "number" and info.itemID > 0) then return hide() end
-  local ok, res = pcall(QI.EvaluateItem, info.itemID, bag, slot, info)
-  local glyph, r, g, b = QI.Badge(ok and res or nil)
+  local res = QI.EvaluateCached(info.itemID, bag, slot, info)
+  local glyph, r, g, b = QI.Badge(res)
   if not glyph then return hide() end
   local ov = ensureBadge(button)
   ov.text:SetText(glyph)
@@ -697,8 +750,8 @@ local function registerBaganator()
       local bag = open(details.bagID) and details.bagID or nil
       local slot = open(details.slotID) and details.slotID or nil
       local info = (bag ~= nil and slot ~= nil and C_Container and C_Container.GetContainerItemInfo) and C_Container.GetContainerItemInfo(bag, slot) or nil
-      local ok, res = pcall(QI.EvaluateItem, itemID, bag, slot, info)
-      local glyph, r, g, b = QI.Badge(ok and res or nil)
+      local res = QI.EvaluateCached(itemID, bag, slot, info)
+      local glyph, r, g, b = QI.Badge(res)
       if not glyph then return false end
       widget.text:SetText(glyph)
       widget.text:SetTextColor(r, g, b)
@@ -740,8 +793,8 @@ function QI.CountBags()
     for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and open(info.itemID) and type(info.itemID) == "number" then
-        local ok, res = pcall(QI.EvaluateItem, info.itemID, bag, slot, info)
-        if ok and res then
+        local res = QI.EvaluateCached(info.itemID, bag, slot, info)
+        if res then
           if res.canCleanup then n.toss = n.toss + 1 else n.keep = n.keep + 1 end
         end
       end
@@ -750,16 +803,13 @@ function QI.CountBags()
   return n
 end
 
--- ── 새로 그리기 (이벤트가 몰려도 한 번만) ──
-local pending = false
+-- ── 새로 그리기 (이벤트가 몰려도 한 번만 · 2.16.2 부터 NT.DelayedCallback) ──
 function QI.ScheduleRefresh(delay)
-  if pending then return end
-  pending = true
-  local function run()
-    pending = false
+  if NT.DelayedCallback then
+    NT.DelayedCallback(QI.RedrawBags, delay or .15)
+  else
     QI.RedrawBags()
   end
-  if C_Timer and C_Timer.After then C_Timer.After(delay or .15, run) else run() end
 end
 
 local ev = CreateFrame("Frame")
@@ -771,16 +821,29 @@ ev:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "PLAYER_LOGIN" then
     QI.RefreshPlayerInfo()
     hookTooltip()
+    QI.QuestLogChanged()
     QI.ScheduleRefresh(.2)
-  elseif event == "PLAYER_LEVEL_UP" then
+    return
+  end
+  -- 2.16.2: 꺼 두면 아무것도 안 함 (켜고 끌 때는 QI:Set 이 다시 그림)
+  if not QI:IsEnabled() then return end
+  if event == "PLAYER_LEVEL_UP" then
     QI.RefreshPlayerInfo()
+    QI.Invalidate()
     QI.ScheduleRefresh(.2)
   elseif event == "GET_ITEM_INFO_RECEIVED" then
     if open(arg1) and pendingItemCache[arg1] then
       pendingItemCache[arg1] = nil
-      if arg2 ~= false then QI.ScheduleRefresh(.15) end
+      if arg2 ~= false then QI.Invalidate(); QI.ScheduleRefresh(.15) end
     end
-  else
+  elseif event == "BAG_UPDATE_DELAYED" then
+    QI.ScheduleRefresh(.15)   -- 가방 내용만 바뀜 · 판정 기억은 그대로 씀
+  elseif event == "QUEST_LOG_UPDATE" then
+    -- 몹 잡을 때마다 오는 진행도 갱신은 무시 · 퀘스트를 받거나 끝내거나 완료 표시가 바뀌었을 때만
+    if QI.QuestLogChanged() then QI.Invalidate(); QI.ScheduleRefresh(.3) end
+  else   -- QUEST_TURNED_IN · QUEST_ACCEPTED · QUEST_REMOVED · QUEST_DATA_LOAD_RESULT
+    QI.QuestLogChanged()
+    QI.Invalidate()
     QI.ScheduleRefresh(.15)
   end
 end)
