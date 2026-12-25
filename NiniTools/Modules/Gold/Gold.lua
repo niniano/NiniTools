@@ -653,13 +653,23 @@ local function isOwnCharacter(name)
   return false
 end
 
+-- 2.17.1: 경매장 판매 우편엔 아이템 링크가 없어서 이름으로 찾아 둠 (캐시에 있을 때만 · 없으면 화면에서 다시 찾음)
+local function itemLinkByName(name)
+  name = safeString(name)
+  if not name or name == "" or type(GetItemInfo) ~= "function" then return nil end
+  local ok, _, link = pcall(GetItemInfo, name)
+  link = ok and safeString(link) or nil
+  return (link and link ~= "") and link or nil
+end
+
 local function recordMail(delta, m)
   local who = m.sender
   if m.invoice == "seller" and m.money == math.abs(delta) then
     local item = m.item or "경매 물품"
     local count = tonumber(m.count)
     return recordEntry(delta, "auction", who, "경매장 판매 · " .. item .. ((count and count > 1) and (" ×" .. count) or ""),
-      { item = m.item, count = count, gross = m.gross, fee = m.fee, deposit = m.deposit, sale = true, batch = m.batch })
+      { item = m.item, count = count, gross = m.gross, fee = m.fee, deposit = m.deposit, sale = true, batch = m.batch,
+        link = itemLinkByName(m.item) })
   end
   if AUCTION_HOUSE_MAIL_SELLER and safeString(AUCTION_HOUSE_MAIL_SELLER) == who then
     return recordEntry(delta, "auction", who, m.subject or "경매장 우편", { batch = m.batch })

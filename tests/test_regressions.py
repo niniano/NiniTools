@@ -1148,5 +1148,36 @@ check('2.17.0 골드: 전투부대 은행 입금 · 출금 (개인 은행 번호
 _c=rd('Core.lua'); _u=rd('UI.lua')
 check('2.17.0 골드 화면: 우편 보냄은 우편 필터 · 은행은 기타 필터 · 툴팁에 우편료/일괄', 'mail_out="우편 보냄"' in _c and 'kind=="mail" or kind=="mail_out"' in _u and 'kind=="bank_in" or kind=="bank_out"' in _u and '"우편료",UI:MoneyInline(e.postage,false)' in _u)
 
+# 2.17.1: 골드 내역 「상대 · 내용」 칸 · 툴팁 = 아이템 툴팁 모양 (아이콘 + 품질 색 이름)
+_ui=rd('UI.lua')
+_snip=_ui[_ui.index('  -- 2.17.1: 품목은 아이템 툴팁처럼'):_ui.index('  NT.GoldEntryItemText=goldEntryItemText')+len('  NT.GoldEntryItemText=goldEntryItemText')]
+L=lupa.LuaRuntime(unpack_returned_tuples=True)
+L.execute("""NT={}
+C_Item={GetItemIconByID=function(id) return id==2589 and 132889 or nil end}
+GetItemInfo=function(name) if name=="은광석" then return "은광석","|cff1eff00|Hitem:2775::::::::60:::::|h[은광석]|h|r" end end
+""")
+L.execute('do\n'+_snip+'\nend')
+L.execute('''t1=NT.GoldItemText("리넨 천","|cffffffff|Hitem:2589::::::::60:::::|h[리넨 천]|h|r",20)
+t2=NT.GoldItemText("고대 검","|cnIQ4:|Hitem:999::::|h[고대 검]|h|r",1)
+t3=NT.GoldItemText("이름만",nil,3)
+e1={kind="vendor_in",items={{name="리넨 천",link="|cffffffff|Hitem:2589::|h[리넨 천]|h|r",n=4},{name="빵",n=1}},itemsMore=6}
+v1=NT.GoldEntryItemText(e1)
+e2={kind="auction",sale=true,item="은광석",count=5}
+v2=NT.GoldEntryItemText(e2)
+e3={kind="mail",detail="용돈",who="친구"}
+v3=NT.GoldEntryItemText(e3)''')
+check('2.17.1 골드: 품목 = 아이콘 + 품질 색 이름 · [ ] · |H 링크는 벗김', L.eval('t1')=='|T132889:14:14|t |cffffffff리넨 천|r|cffd8dde6 ×20|r')
+check('2.17.1 골드: 본섭 새 색 형식(|cnIQ4:)도 그대로 · 아이콘 없으면 이름만', L.eval('t2')=='|cnIQ4:고대 검|r' and L.eval('t3')=='|cffffffff이름만|r|cffd8dde6 ×3|r')
+check('2.17.1 골드: 상점 줄 = 첫 품목 + 외 n종 (「상점 ·」 은 뺌)', L.eval('v1')=='|T132889:14:14|t |cffffffff리넨 천|r|cffd8dde6 ×4|r|cff9aa3ad  외 7종|r')
+check('2.17.1 골드: 경매장 판매 = 이름으로 찾은 링크 (상대 「경매장」 은 뺌) · 찾은 링크 기억 · 일반 우편은 예전대로',
+      L.eval('v2')=='|cff1eff00은광석|r|cffd8dde6 ×5|r' and L.eval('e2.link')=='|cff1eff00|Hitem:2775::::::::60:::::|h[은광석]|h|r' and L.eval('v3') is None)
+check('2.17.1 골드: 품목 하나면 게임 아이템 툴팁 + 거래 내용 · 내용 칸 한 줄 (넘치면 …)',
+      'pcall(GameTooltip.SetHyperlink,GameTooltip,single)' in _ui and 'row.who:SetWordWrap(false)' in _ui and 'local itemText=goldEntryItemText(e)' in _ui)
+G=gold_runtime()
+G.execute('''GetItemInfo=function(name) if name=="은광석" then return "은광석","|cff1eff00|Hitem:2775|h[은광석]|h|r" end end
+INBOX={{sender="경매장",subject="s",money=300,inv={"seller","은광석 (2)","x",330,330,0,30}}}
+ev("MAIL_SHOW"); call("TakeInboxMoney",1); money(300); s1=last()''')
+check('2.17.1 골드: 경매장 판매 우편 기록 때 아이템 링크도 저장', G.eval('s1.link')=='|cff1eff00|Hitem:2775|h[은광석]|h|r' and G.eval('s1.item')=='은광석')
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

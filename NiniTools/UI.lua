@@ -2854,17 +2854,63 @@ function UI:BuildGold()
   end
 
   -- 2.17.0: 거래 줄에 마우스를 올리면 상점 품목 · 경매장 판매 상세 · 퀘스트
-  local function goldEntryTipLines(e)
+  -- 2.17.1: 품목은 아이템 툴팁처럼 (아이콘 + 품질 색 이름). 링크가 없으면 캐시에 있는 이름으로 찾아봄
+  local function goldItemID(link)
+    return type(link)=="string" and tonumber(link:match("item:(%d+)")) or nil
+  end
+  local function goldItemIcon(link)
+    local id=goldItemID(link)
+    if not id then return nil end
+    if C_Item and type(C_Item.GetItemIconByID)=="function" then
+      local ok,icon=pcall(C_Item.GetItemIconByID,id); if ok and icon then return icon end
+    end
+    if type(GetItemIcon)=="function" then
+      local ok,icon=pcall(GetItemIcon,id); if ok and icon then return icon end
+    end
+  end
+  local function goldItemLink(name,link)
+    if type(link)=="string" and link:find("item:",1,true) then return link end
+    if type(name)~="string" or name=="" or type(GetItemInfo)~="function" then return nil end
+    local ok,_,found=pcall(GetItemInfo,name)
+    if ok and type(found)=="string" then return found end
+  end
+  -- 링크의 색 코드는 그대로 두고 |H..|h 와 [ ] 만 벗김 (본섭 새 색 형식 |cnIQ4: 도 그대로)
+  local function goldItemText(name,link,n,iconSize)
+    local text
+    if type(link)=="string" then
+      text=link:gsub("|H.-|h(.-)|h","%1"):gsub("%[(.-)%]","%1",1)
+    end
+    if not text or text=="" then text="|cffffffff"..tostring(name or "?").."|r" end
+    local icon=goldItemIcon(link)
+    n=tonumber(n) or 1
+    return (icon and ("|T"..icon..":"..(iconSize or 14)..":"..(iconSize or 14).."|t ") or "")..text..(n>1 and ("|cffd8dde6 ×"..n.."|r") or "")
+  end
+  NT.GoldItemText=goldItemText
+  -- 거래 줄 「상대 · 내용」 칸: 품목이 있으면 아이템 모양으로 (상대 이름 · 「상점」 같은 말은 구분 칸과 겹쳐서 뺌)
+  local function goldEntryItemText(e)
+    if type(e.items)=="table" and #e.items>0 then
+      local first=e.items[1]
+      local more=#e.items-1+(tonumber(e.itemsMore) or 0)
+      return goldItemText(first.name,first.link,first.n)..(more>0 and ("|cff9aa3ad  외 "..more.."종|r") or "")
+    end
+    if e.sale and e.item then
+      local link=goldItemLink(e.item,e.link)
+      if link and not e.link then e.link=link end
+      return goldItemText(e.item,link,e.count)
+    end
+  end
+  NT.GoldEntryItemText=goldEntryItemText
+
+  local function goldEntryTipLines(e,skipSaleItem)
     local lines={}
     if type(e.items)=="table" and #e.items>0 then
       for _,it in ipairs(e.items) do
-        local n=tonumber(it.n) or 1
-        lines[#lines+1]={tostring(it.name or "?")..(n>1 and (" ×"..n) or ""),UI:MoneyInline(tonumber(it.money) or 0,false)}
+        lines[#lines+1]={goldItemText(it.name,it.link,it.n),UI:MoneyInline(tonumber(it.money) or 0,false)}
       end
       if (tonumber(e.itemsMore) or 0)>0 then lines[#lines+1]={"외 "..e.itemsMore.."종 (줄이 길어 생략)"} end
     end
     if e.sale then
-      if e.item then lines[#lines+1]={tostring(e.item)..((tonumber(e.count) or 0)>1 and (" ×"..e.count) or "")} end
+      if e.item and not skipSaleItem then lines[#lines+1]={goldItemText(e.item,goldItemLink(e.item,e.link),e.count)} end
       if e.gross then lines[#lines+1]={"판매가",UI:MoneyInline(e.gross,false)} end
       if e.fee then lines[#lines+1]={"수수료",UI:MoneyInline(e.fee,false)} end
       if e.deposit and e.deposit>0 then lines[#lines+1]={"보증금 반환",UI:MoneyInline(e.deposit,false)} end
@@ -2883,9 +2929,28 @@ function UI:BuildGold()
   local function showGoldEntryTip(row)
     local e=row.entry
     if not e or not GameTooltip then return end
-    local lines=goldEntryTipLines(e)
-    if #lines==0 then return end
+    -- 2.17.1: 품목이 하나면 게임 아이템 툴팁을 그대로 띄우고 그 아래에 거래 내용을 붙임
+    local single
+    if e.sale and e.item then single=goldItemLink(e.item,e.link)
+    elseif type(e.items)=="table" and #e.items==1 and (tonumber(e.itemsMore) or 0)==0 then single=goldItemLink(e.items[1].name,e.items[1].link) end
     GameTooltip:SetOwner(row,"ANCHOR_RIGHT")
+    local shownItem=false
+    if single then
+      shownItem=pcall(GameTooltip.SetHyperlink,GameTooltip,single) and GameTooltip:NumLines()>0
+    end
+    local lines
+    if shownItem then
+      lines={}
+      if e.sale then lines=goldEntryTipLines(e,true)
+      elseif e.items then
+        local it=e.items[1]
+        lines={{"수량 "..(tonumber(it.n) or 1),UI:MoneyInline(tonumber(it.money) or 0,false)}}
+      end
+      GameTooltip:AddLine(" ")
+    else
+      lines=goldEntryTipLines(e)
+      if #lines==0 then GameTooltip:Hide(); return end
+    end
     GameTooltip:AddLine(NT:GetGoldKindLabel(e.kind).."  "..UI:MoneyInline(e.amount,true))
     for _,l in ipairs(lines) do
       if l[2] then GameTooltip:AddDoubleLine(l[1],l[2],1,1,1,1,1,1) else GameTooltip:AddLine(l[1],1,1,1) end
@@ -3126,6 +3191,7 @@ function UI:BuildGold()
     row.kind=self:Font(row,9,"",C.text); row.kind:SetPoint("LEFT",91,0); row.kind:SetWidth(82); row.kind:SetJustifyH("LEFT")
     row.amount=self:Font(row,9,"",C.text); row.amount:SetPoint("LEFT",177,0); row.amount:SetWidth(143); row.amount:SetJustifyH("LEFT")
     row.who=self:Font(row,9,"",C.muted); row.who:SetPoint("LEFT",324,0); row.who:SetPoint("RIGHT",-4,0); row.who:SetJustifyH("LEFT")
+    row.who:SetWordWrap(false); if row.who.SetMaxLines then row.who:SetMaxLines(1) end   -- 2.17.1: 두 줄로 넘치지 않게 (넘치면 …)
     -- 2.17.0: 상세 툴팁 · 휠은 목록으로 넘김
     row:EnableMouse(true); row:EnableMouseWheel(true)
     row:SetScript("OnEnter",showGoldEntryTip)
@@ -3198,7 +3264,9 @@ function UI:BuildGold()
         local col=UI:GoldColor(e.amount); row.amount:SetTextColor(col[1],col[2],col[3],1)
         local who=e.who; local detail=e.detail; local isTrade=e.kind=="trade_in" or e.kind=="trade_out"
         local text=""
-        if who and who~="" then
+        local itemText=goldEntryItemText(e)   -- 2.17.1
+        if itemText then text=itemText
+        elseif who and who~="" then
           local shown=isTrade and UI:ColorText(who,C.accent) or who
           text=(detail and detail~="") and (shown.." · "..detail) or shown
         elseif isTrade then text=UI:ColorText("상대 확인 불가",C.warn)
