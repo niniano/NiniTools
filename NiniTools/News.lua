@@ -6,6 +6,13 @@ local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
 
 local NEWS = {
+  { version = "2.17.2", flavor = "retail", cards = {
+    { title = "쐐기 Kick 소리: 주시 몹은 내 순번에만", lines = {
+      "EXBoss(Naowh 프로필)가 쓰레기 시전마다 내던 Kick 소리를, 주시 몹이 시전할 때는 끄고 NiniKick 이 내 순번(또는 백업)일 때만 냅니다.",
+      "주시를 안 잡았거나 다른 몹이 시전하면 EXBoss Kick 소리는 예전처럼 납니다.",
+      "설정 › 차단 알림 / 쐐기 자동화 › 「EXBoss Kick 소리 · 주시 몹은 내 순번에만」 (기본 켬).",
+    } },
+  } },
   { version = "2.17.1", cards = {
     { title = "골드 내역: 품목을 아이템처럼", lines = {
       "「상대 · 내용」 칸의 품목이 아이콘과 품질 색 이름으로 나옵니다 (경매장 판매 · 상점).",

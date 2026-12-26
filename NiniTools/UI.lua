@@ -2410,7 +2410,7 @@ function UI:BuildKick()
     function(v) if _G.NiniKick and _G.NiniKick.SetInterruptOrder then _G.NiniKick.SetInterruptOrder(v) end end)
 
   -- 2) M+ automation / interrupt --------------------------------------------------------
-  local automation=self:AccordionSection(p,"automation","차단 알림 / 쐐기 자동화","브리핑 감지 · 인사 · 오토",252,false)
+  local automation=self:AccordionSection(p,"automation","차단 알림 / 쐐기 자동화","브리핑 감지 · 인사 · 오토",292,false)
   -- These are grouped together because they all automate the M+ flow.
   local autoRows={}
   autoRows[1]=self:Toggle(automation.body,"자동 브리핑 감지","autoBriefing",get,nil,-8)
@@ -2426,6 +2426,13 @@ function UI:BuildKick()
   p.autoMacroRow.sub:SetPoint("RIGHT",p.autoMacroRow.switch,"LEFT",-14,0)
   p.autoMacroRow.sub:SetJustifyH("LEFT")
   p.kickRows[#p.kickRows+1]=p.autoMacroRow
+  -- 2.17.2: EXBoss(Naowh 프로필) 쓰레기 시전 Kick 소리 — 주시 몹은 내 순번에만
+  p.exbossKickGateRow=self:Toggle(automation.body,"EXBoss Kick 소리 · 주시 몹은 내 순번에만","exbossKickFocusGate",get,nil,-208)
+  p.exbossKickGateRow.sub=self:Font(p.exbossKickGateRow,8,"주시 없을 때 · 다른 몹은 그대로",C.muted)
+  p.exbossKickGateRow.sub:SetPoint("LEFT",p.exbossKickGateRow.text,"RIGHT",12,0)
+  p.exbossKickGateRow.sub:SetPoint("RIGHT",p.exbossKickGateRow.switch,"LEFT",-14,0)
+  p.exbossKickGateRow.sub:SetJustifyH("LEFT")
+  p.kickRows[#p.kickRows+1]=p.exbossKickGateRow
   p.autoMacroRefresh=self:Button(automation.body,"오토 갱신",112,26,function()
     if _G.NiniKick and _G.NiniKick.UpdateAutoInterruptMacro then _G.NiniKick.UpdateAutoInterruptMacro(false,true) end   -- 2.13.1: 직접 누름 = 덮어쓰기 허용
     UI:RefreshVisiblePage()

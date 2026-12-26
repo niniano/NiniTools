@@ -21,6 +21,8 @@ local defaults = {
   -- 2.0.23: 아이콘/텍스트 각각 끌 수 있다. 기존 사용자는 둘 다 켜진 상태로 시작한다.
   alertIconEnabled=true, alertTextEnabled=true,
   iconSize=40, timerTextSize=18, alertTextSize=18, textGap=8,
+  -- 2.17.2: EXBoss 쓰레기 시전 「Kick」 소리를 주시 몹에서는 끄고 NiniKick 순번 판단만 남김
+  exbossKickFocusGate=true,
 }
 local db, isRogue, alert
 -- 2.0.12: 단순 상태 플래그를 한 테이블로 묶어 top-level local 한도(200) 여유 확보
@@ -2190,6 +2192,31 @@ local function beginFocusInterruptCast(eventName,castBarID)
     evaluateFocusInterruptCast(true,"시전 시작")
     scheduleCooldownRechecks(rule)
   end)
+end
+
+-- 2.17.2: 다른 애드온(EXBoss 쓰레기 시전 음성 · Naowh 프로필의 「Kick -Naowh」)이 차단 소리를 내려 할 때,
+-- 그 시전이 내 주시 몹의 시전이면 끈다. 주시 몹 차단 소리는 NiniKick 이 내 순번(또는 백업)일 때만 낸다.
+-- 주시가 없거나 주시가 시전 중이 아니거나, 주문 번호를 둘 다 읽을 수 있는데 서로 다르면 그대로 둔다 (다른 몹).
+local function focusCastSpellIDSafe()
+  local function read(fn,index)
+    if type(fn)~="function" then return nil end
+    local r={pcall(fn,"focus")}
+    if not r[1] then return nil end
+    return safeNum(r[index+1])
+  end
+  return read(UnitCastingInfo,9) or read(UnitChannelInfo,8)
+end
+
+function RDE.ShouldMuteExternalKick(spellID)
+  if not db or db.exbossKickFocusGate==false or not db.interruptEnabled then return false,"off" end
+  if not activeMythicPlus() then return false,"not-mplus" end
+  if not UnitExists("focus") then return false,"no-focus" end
+  local casting=interruptState.active or focusCastRemaining()~=nil
+  if not casting then return false,"focus-idle" end
+  local mine=focusCastSpellIDSafe()
+  local theirs=safeNum(spellID)
+  if mine and theirs and mine~=theirs then return false,"other-mob" end
+  return true,"focus"
 end
 
 function RDE.ApplyBriefingAssignment(result)

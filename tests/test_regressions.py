@@ -1179,5 +1179,61 @@ INBOX={{sender="경매장",subject="s",money=300,inv={"seller","은광석 (2)","
 ev("MAIL_SHOW"); call("TakeInboxMoney",1); money(300); s1=last()''')
 check('2.17.1 골드: 경매장 판매 우편 기록 때 아이템 링크도 저장', G.eval('s1.link')=='|cff1eff00|Hitem:2775|h[은광석]|h|r' and G.eval('s1.item')=='은광석')
 
+# ---------- 2.17.2: EXBoss 쓰레기 시전 「Kick」 소리 — 주시 몹은 NiniKick 순번에 맡김 ----------
+_k=rd('Modules/Kick/Core.lua')
+_a=_k.index('local function focusCastSpellIDSafe()'); _b=_k.index('function RDE.ApplyBriefingAssignment(result)')
+L=lupa.LuaRuntime(unpack_returned_tuples=True)
+L.execute("""RDE={}; db={interruptEnabled=true, exbossKickFocusGate=true}
+MPLUS=true; FOCUS=true; ACTIVE=false; REMAIN=nil; FSPELL=nil
+local function safeNum(v) if type(v)=="number" then return v end return nil end
+local function activeMythicPlus() return MPLUS end
+local interruptState=setmetatable({}, {__index=function(_,k) if k=="active" then return ACTIVE end end})
+local function focusCastRemaining() return REMAIN end
+UnitExists=function(u) return FOCUS end
+UnitCastingInfo=function() if FSPELL then return "x",nil,nil,nil,nil,nil,nil,false,FSPELL end end
+UnitChannelInfo=function() return nil end
+""" + _k[_a:_b] + "\nShould=RDE.ShouldMuteExternalKick")
+def mute(sid='nil'):
+    return L.eval('(function() local m,w=Should(%s); return tostring(m)..":"..tostring(w) end)()' % sid)
+check('2.17.2 Kick 판단: 주시 없음 → EXBoss 소리 그대로', (L.execute('FOCUS=false'), mute())[1]=='false:no-focus')
+check('2.17.2 Kick 판단: 주시가 시전 안 함 → 그대로 (다른 몹 시전)', (L.execute('FOCUS=true; ACTIVE=false; REMAIN=nil'), mute(123))[1]=='false:focus-idle')
+check('2.17.2 Kick 판단: 주시 시전 중 → 끔 (NiniKick 순번만)', (L.execute('ACTIVE=true'), mute())[1]=='true:focus')
+check('2.17.2 Kick 판단: 주시 주문과 EXBoss 주문이 다르면 다른 몹 → 그대로', (L.execute('FSPELL=111'), mute(222))[1]=='false:other-mob' and mute(111)=='true:focus')
+check('2.17.2 Kick 판단: 시전 추적 전이라도 주시 시전 시간이 있으면 끔', (L.execute('ACTIVE=false; REMAIN=1.2; FSPELL=nil'), mute(5))[1]=='true:focus')
+check('2.17.2 Kick 판단: 쐐기 밖 · 차단 알림 끔 · 설정 끔 → 그대로',
+      (L.execute('MPLUS=false'), mute())[1]=='false:not-mplus' and (L.execute('MPLUS=true; db.interruptEnabled=false'), mute())[1]=='false:off'
+      and (L.execute('db.interruptEnabled=true; db.exbossKickFocusGate=false'), mute())[1]=='false:off')
+
+G=lupa.LuaRuntime(unpack_returned_tuples=True)
+G.execute("""played={}; MUTE=false; seen={}
+NiniKick={ShouldMuteExternalKick=function(sid) table.insert(seen,tostring(sid)); return MUTE,"t" end}
+local engine={}
+function engine:TryPlayStandaloneSound(cfg,key) table.insert(played,key); return true end
+local sched={}
+function sched:PlayTrashObservedCastStartVoice(runtime,spellID,cfg) return ExBoss.Voice.Engine:TryPlayStandaloneSound(cfg,"trash-cast:r:"..spellID) end
+ExBoss={Voice={Engine=engine}, Timeline={Scheduler=sched}}
+FR={}
+CreateFrame=function() local f={RegisterEvent=function() end, UnregisterAllEvents=function() end}; f.SetScript=function(s,k,fn) s[k]=fn end; table.insert(FR,f); return f end
+""")
+G.execute('local f=assert(loadstring(...)); f("NiniTools", {})', rd('Modules/Kick/ExBossKickGate.lua'))
+G.execute('''FR[1].OnEvent(FR[1],"PLAYER_LOGIN")
+local S=ExBoss.Timeline.Scheduler
+KICK={sourceType="lsm",customLSM="|cff0091edKick -Naowh|r",label="打断",enabled=true}
+AOE={sourceType="pack",label="AOE",enabled=true}
+MUTE=true; r1=S:PlayTrashObservedCastStartVoice({},4242,KICK); r2=S:PlayTrashObservedCastStartVoice({},77,AOE)
+MUTE=false; r3=S:PlayTrashObservedCastStartVoice({},4243,KICK)
+r4=ExBoss.Voice.Engine:TryPlayStandaloneSound(KICK,"boss:1")
+n=#played; s1=seen[1]''')
+check('2.17.2 EXBoss 감싸기: 주시 몹이면 Kick 소리 안 냄(낸 것으로 돌려줌 · 재시도 없음) · 주문 번호 넘김', G.eval('r1')==True and G.eval('played[1]')=='trash-cast:r:77' and G.eval('s1')=='4242')
+check('2.17.2 EXBoss 감싸기: Kick 아닌 음성(AOE) · 다른 몹 Kick · 보스 음성은 그대로', G.eval('r2')==True and G.eval('r3')==True and G.eval('r4')==True and G.eval('n')==3)
+check('2.17.2 EXBoss 감싸기: Kick 소리 알아보기 (LSM · 파일 · 음성팩 「打断」 · TTS)',
+      G.eval('NiniKick.ExBossKickGate.IsKickTrigger({sourceType="file",customPath="x\\\\Kick.ogg"})')==True
+      and G.eval('NiniKick.ExBossKickGate.IsKickTrigger({sourceType="pack",label="打断"})')==True
+      and G.eval('NiniKick.ExBossKickGate.IsKickTrigger({sourceType="tts",ttsText="차단"})')==True
+      and G.eval('NiniKick.ExBossKickGate.IsKickTrigger({sourceType="lsm",customLSM="Sonar"})')==False)
+_ui=rd('UI.lua'); _toc=rd('NiniTools.toc'); _ctoc=rd('NiniTools_Camelot.toc')
+check('2.17.2 설정: 「EXBoss Kick 소리 · 주시 몹은 내 순번에만」 스위치 (기본 켬) · 본섭 toc 에만',
+      '"exbossKickFocusGate",get' in _ui and 'exbossKickFocusGate=true' in _k and 'Modules\\Kick\\ExBossKickGate.lua' in _toc and 'ExBossKickGate' not in _ctoc)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
