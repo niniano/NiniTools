@@ -2207,12 +2207,35 @@ local function focusCastSpellIDSafe()
   return read(UnitCastingInfo,9) or read(UnitChannelInfo,8)
 end
 
+-- 2.18.0: 주시가 「지금」 시전 중인지 (값이 숨겨져 있어도 있으면 시전 중)
+local function focusCastingNow()
+  for _,fn in ipairs({UnitCastingInfo,UnitChannelInfo}) do
+    if type(fn)=="function" then
+      local ok,name=pcall(fn,"focus")
+      if ok and ((type(issecretvalue)=="function" and issecretvalue(name)) or name~=nil) then return true end
+    end
+  end
+  return false
+end
+
+-- 2.18.0: 끄는 조건을 좁힘 — NiniKick 이 이 주시 시전을 실제로 맡고 있을 때만.
+--   · 담당 징표가 아니라 NiniKick 이 안 맡은 시전(브리핑 배정 · 다른 징표)은 EXBoss 소리 그대로
+--   · 주시 몹이 죽었거나 시전이 끝났는데 NiniKick 상태가 남아 있으면(종료 이벤트를 놓친 경우) 그대로
+--   · 차단 불가로 확인된 시전도 그대로
+function RDE.DebugPrint(msg) if db and db.debug then P(msg) end end
+
 function RDE.ShouldMuteExternalKick(spellID)
   if not db or db.exbossKickFocusGate==false or not db.interruptEnabled then return false,"off" end
   if not activeMythicPlus() then return false,"not-mplus" end
   if not UnitExists("focus") then return false,"no-focus" end
-  local casting=interruptState.active or focusCastRemaining()~=nil
-  if not casting then return false,"focus-idle" end
+  local okDead,dead=pcall(function() return UnitIsDead and UnitIsDead("focus")==true end)
+  if okDead and dead then return false,"focus-dead" end
+  if not interruptState.active then return false,"not-tracked" end
+  if not focusCastingNow() then return false,"focus-idle" end
+  if interruptState.interruptible==false then return false,"not-interruptible" end
+  local liveBar=focusCastBarIDSafe()
+  local trackedBar=safeNum(interruptState.castBarID)
+  if liveBar and trackedBar and liveBar~=trackedBar then return false,"stale" end
   local mine=focusCastSpellIDSafe()
   local theirs=safeNum(spellID)
   if mine and theirs and mine~=theirs then return false,"other-mob" end

@@ -1184,22 +1184,28 @@ _k=rd('Modules/Kick/Core.lua')
 _a=_k.index('local function focusCastSpellIDSafe()'); _b=_k.index('function RDE.ApplyBriefingAssignment(result)')
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
 L.execute("""RDE={}; db={interruptEnabled=true, exbossKickFocusGate=true}
-MPLUS=true; FOCUS=true; ACTIVE=false; REMAIN=nil; FSPELL=nil
+MPLUS=true; FOCUS=true; ACTIVE=false; CASTING=false; DEAD=false; FSPELL=nil; LIVEBAR=nil; TRACKBAR=nil; INTR=nil
+local function P(m) end
 local function safeNum(v) if type(v)=="number" then return v end return nil end
 local function activeMythicPlus() return MPLUS end
-local interruptState=setmetatable({}, {__index=function(_,k) if k=="active" then return ACTIVE end end})
-local function focusCastRemaining() return REMAIN end
+local interruptState=setmetatable({}, {__index=function(_,k) if k=="active" then return ACTIVE elseif k=="castBarID" then return TRACKBAR elseif k=="interruptible" then return INTR end end})
+local function focusCastRemaining() return nil end
+local function focusCastBarIDSafe() return LIVEBAR end
 UnitExists=function(u) return FOCUS end
-UnitCastingInfo=function() if FSPELL then return "x",nil,nil,nil,nil,nil,nil,false,FSPELL end end
+UnitIsDead=function(u) return DEAD end
+UnitCastingInfo=function() if CASTING then return "x",nil,nil,nil,nil,nil,nil,false,FSPELL end end
 UnitChannelInfo=function() return nil end
 """ + _k[_a:_b] + "\nShould=RDE.ShouldMuteExternalKick")
 def mute(sid='nil'):
     return L.eval('(function() local m,w=Should(%s); return tostring(m)..":"..tostring(w) end)()' % sid)
 check('2.17.2 Kick 판단: 주시 없음 → EXBoss 소리 그대로', (L.execute('FOCUS=false'), mute())[1]=='false:no-focus')
-check('2.17.2 Kick 판단: 주시가 시전 안 함 → 그대로 (다른 몹 시전)', (L.execute('FOCUS=true; ACTIVE=false; REMAIN=nil'), mute(123))[1]=='false:focus-idle')
-check('2.17.2 Kick 판단: 주시 시전 중 → 끔 (NiniKick 순번만)', (L.execute('ACTIVE=true'), mute())[1]=='true:focus')
-check('2.17.2 Kick 판단: 주시 주문과 EXBoss 주문이 다르면 다른 몹 → 그대로', (L.execute('FSPELL=111'), mute(222))[1]=='false:other-mob' and mute(111)=='true:focus')
-check('2.17.2 Kick 판단: 시전 추적 전이라도 주시 시전 시간이 있으면 끔', (L.execute('ACTIVE=false; REMAIN=1.2; FSPELL=nil'), mute(5))[1]=='true:focus')
+check('2.18.0 Kick 판단: NiniKick 이 안 맡은 주시 시전(담당 징표 아님 등) → 그대로', (L.execute('FOCUS=true; ACTIVE=false; CASTING=true'), mute(123))[1]=='false:not-tracked')
+check('2.17.2 Kick 판단: NiniKick 이 맡은 주시 시전 중 → 끔 (NiniKick 순번만)', (L.execute('ACTIVE=true; CASTING=true'), mute())[1]=='true:focus')
+check('2.18.0 Kick 판단: 주시 시전이 이미 끝났는데 상태만 남음 → 그대로', (L.execute('CASTING=false'), mute())[1]=='false:focus-idle')
+check('2.18.0 Kick 판단: 주시 몹이 죽음 → 그대로', (L.execute('CASTING=true; DEAD=true'), mute())[1]=='false:focus-dead')
+check('2.18.0 Kick 판단: 다른 시전 막대(예전 시전 상태) · 차단 불가 확인 → 그대로',
+      (L.execute('DEAD=false; LIVEBAR=5; TRACKBAR=4'), mute())[1]=='false:stale' and (L.execute('TRACKBAR=5; INTR=false'), mute())[1]=='false:not-interruptible')
+check('2.17.2 Kick 판단: 주시 주문과 EXBoss 주문이 다르면 다른 몹 → 그대로', (L.execute('INTR=nil; FSPELL=111'), mute(222))[1]=='false:other-mob' and mute(111)=='true:focus')
 check('2.17.2 Kick 판단: 쐐기 밖 · 차단 알림 끔 · 설정 끔 → 그대로',
       (L.execute('MPLUS=false'), mute())[1]=='false:not-mplus' and (L.execute('MPLUS=true; db.interruptEnabled=false'), mute())[1]=='false:off'
       and (L.execute('db.interruptEnabled=true; db.exbossKickFocusGate=false'), mute())[1]=='false:off')
@@ -1234,6 +1240,81 @@ check('2.17.2 EXBoss 감싸기: Kick 소리 알아보기 (LSM · 파일 · 음�
 _ui=rd('UI.lua'); _toc=rd('NiniTools.toc'); _ctoc=rd('NiniTools_Camelot.toc')
 check('2.17.2 설정: 「EXBoss Kick 소리 · 주시 몹은 내 순번에만」 스위치 (기본 켬) · 본섭 toc 에만',
       '"exbossKickFocusGate",get' in _ui and 'exbossKickFocusGate=true' in _k and 'Modules\\Kick\\ExBossKickGate.lua' in _toc and 'ExBossKickGate' not in _ctoc)
+
+# ---------- 2.18.0: 계정 달력 접속 알림 카드 (WeeklyChecklist 2.30 방식 참고 · 코드 복사 없음) ----------
+def cal_runtime():
+    C=lupa.LuaRuntime(unpack_returned_tuples=True)
+    C.execute("""
+issecretvalue=function() return false end
+NT={}; ROOT={modules={}}
+function NT:GetDB() return ROOT end
+PRINTS={}; function NT:Print(m) table.insert(PRINTS,m) end
+OPENED=nil; function NT:ToggleUI(p) OPENED=p end
+TIMERS={}
+C_Timer={After=function(s,fn) table.insert(TIMERS,{s=s,fn=fn}) end, NewTimer=function(s,fn) return {Cancel=function() end} end}
+function runTimers() local q=TIMERS; TIMERS={}; for _,t in ipairs(q) do t.fn() end end
+NOW={year=2026,month=12,monthDay=29,hour=19,minute=50}
+C_DateAndTime={GetCurrentCalendarTime=function() return NOW end}
+UnitFullName=function() return "니니","서버" end
+COMBAT=false; InCombatLockdown=function() return COMBAT end
+RAID_CLASS_COLORS={ROGUE={r=1,g=.96,b=.41},MAGE={r=.25,g=.78,b=.92}}
+local function fs() local f={}; f.SetPoint=function() end; f.ClearAllPoints=function() end; f.SetText=function(s,t) s.text=t end
+  f.Show=function(s) s.shown=true end; f.Hide=function(s) s.shown=false end; f.SetWidth=function() end; f.SetJustifyH=function() end
+  f.SetWordWrap=function() end; f.SetTextColor=function() end; f.GetFont=function() return nil end; return f end
+FRAMES={}
+CreateFrame=function(kind,name)
+  local f={shown=false, scripts={}}
+  for _,m in ipairs({"SetSize","SetFrameStrata","SetClampedToScreen","SetMovable","RegisterForDrag","RegisterForClicks","SetBackdrop","SetBackdropColor","SetBackdropBorderColor","SetPoint","ClearAllPoints","UnregisterEvent","StartMoving","StopMovingOrSizing"}) do f[m]=function() end end
+  f.RegisterEvent=function() end
+  f.SetScript=function(s,k,fn) s.scripts[k]=fn end
+  f.Show=function(s) s.shown=true end; f.Hide=function(s) s.shown=false end; f.IsShown=function(s) return s.shown end
+  f.SetHeight=function(s,h) s.h=h end
+  f.CreateFontString=function() return fs() end
+  table.insert(FRAMES,f); if name then _G[name]=f end
+  return f
+end
+UIParent={}
+""")
+    C.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('Modules/Calendar/AccountCalendar.lua'))
+    C.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('Modules/Calendar/CalendarAlert.lua'))
+    C.execute('''M=NT.AccountCalendar; A=M.Alert
+local db=M:DB()
+local function ev(y,m,d,h,mi,title,status,id,ctype) return {y=y,m=m,d=d,h=h,mi=mi,title=title,status=status,id=id,ctype=ctype or "PLAYER"} end
+db.chars["니니-서버"]={name="니니",class="ROGUE",events={
+  ev(2026,12,29,20,0,"화요 공대",0,"10"),           -- 오늘 · 응답 전 (내 캐릭만) → 미응답에만
+  ev(2026,12,29,21,0,"쐐기 파티",1,"11"),           -- 오늘 · 수락
+  ev(2026,12,31,20,0,"송년 레이드",0,"12"),          -- 앞으로 · 응답 전
+  ev(2026,12,29,10,0,"아침 일정",0,"13"),            -- 이미 지남
+  ev(2026,12,30,20,0,"길드 공지",0,"14","GUILD_ANNOUNCEMENT")}}
+db.chars["부캐-서버"]={name="부캐",class="MAGE",events={
+  ev(2026,12,29,21,0,"쐐기 파티",3,"11"),           -- 같은 일정 · 확정
+  ev(2026,12,29,22,0,"거절한 일정",2,"15")}}          -- 거절 → 오늘 목록에서 빠짐
+''')
+    return C
+C=cal_runtime()
+C.execute('pend=A:PendingList(); today=A:TodayList()')
+check('2.18.0 달력 알림: 미응답 = 이 캐릭 · 지금 이후 · 길드 공지 뺌', C.eval('#pend')==2 and C.eval('pend[1].e.title')=='화요 공대' and C.eval('pend[2].e.title')=='송년 레이드')
+check('2.18.0 달력 알림: 오늘 일정 = 계정 전체 · 같은 일정은 한 줄 · 거절/지난 일정 뺌',
+      C.eval('#today')==2 and C.eval('today[1].e.title')=='화요 공대' and C.eval('today[2].e.title')=='쐐기 파티' and C.eval('#today[2].people')==2)
+C.execute('A:_TestReset(true,false); r1=A:Check(); card=NiniToolsCalendarCard; shown1=card and card.shown; n1=0; for _,l in ipairs(card.lines) do if l.shown then n1=n1+1 end end')
+check('2.18.0 달력 알림: 카드 = 미응답 2 + 오늘 1 (내 캐릭 혼자 응답 전인 오늘 일정은 위와 겹쳐 뺌)',
+      C.eval('r1')==True and C.eval('shown1')==True and C.eval('card.lines[1].text')=='|cfff4b23a답하지 않은 초대 2개|r' and C.eval('card.lines[6].text')=='|cff38d6c4오늘 일정 1개|r')
+check('2.18.0 달력 알림: 오늘 일정 줄 = 시간 · 제목 / 캐릭(직업색) [응답]',
+      C.eval('card.lines[7].text')=='|cffd8dde621:00|r  |cffffffff쐐기 파티|r' and '부캐|r |cff9aa3ad[확정]|r' in C.eval('card.lines[8].text') and '니니|r |cff9aa3ad[수락]|r' in C.eval('card.lines[8].text'))
+C.execute('card:Hide(); r2,w2=A:Check()')
+check('2.18.0 달력 알림: 이번 접속에 보여 준 건 다시 안 띄움', C.eval('r2')==False and C.eval('w2')=='none' and C.eval('card.shown')==False)
+C.execute('table.insert(M:DB().chars["니니-서버"].events,{y=2027,m=1,d=2,h=20,mi=0,title="새해 공대",status=0,id="16",ctype="PLAYER"}); r3=A:Check()')
+check('2.18.0 달력 알림: 새 초대만 새로 띄움', C.eval('r3')==True and C.eval('card.lines[1].text')=='|cfff4b23a답하지 않은 초대 1개|r' and C.eval('card.lines[2].text')=='|cffffffff새해 공대|r')
+C.execute('card.scripts.OnClick(card,"LeftButton")')
+check('2.18.0 달력 알림: 카드 누르면 계정 달력 탭', C.eval('OPENED')=='CAL' and C.eval('card.shown')==False)
+C=cal_runtime()
+C.execute('A:_TestReset(true,true); s1,w1=A:Check(); A:_TestReset(true,false); COMBAT=true; s2,w2=A:Check(); COMBAT=false')
+C.execute('M:DB().settings.loginCard=false; s3,w3=A:Check()')
+check('2.18.0 달력 알림: /reload 직후 조용히 · 전투 중엔 미룸 · 끄면 안 띄움', C.eval('w1')=='silent' and C.eval('w2')=='combat' and C.eval('w3')=='off')
+_ac=rd('Modules/Calendar/AccountCalendar.lua'); _cu=rd('Modules/Calendar/CalendarUI.lua'); _toc=rd('NiniTools.toc')
+check('2.18.0 달력 알림: 달력 읽은 뒤 알림 · 설정 「접속 알림 카드」(기본 켬) · 미리보기 · 본섭 toc',
+      'pcall(self.Alert.Check, self.Alert)' in _ac and 'if s.loginCard == nil then s.loginCard = true end' in _ac
+      and 'check("접속 알림 카드", "loginCard"' in _cu and 'M.Alert:Preview()' in _cu and 'Modules\\Calendar\\CalendarAlert.lua' in _toc)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

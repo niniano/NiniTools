@@ -276,7 +276,7 @@ function UI:BuildCalendar()
 
   -- 동기화 상태 · 설정 (메모 아래)
   local infoY = memoY - 104 - 10
-  local info = panel(p, GX, infoY, 7 * (CW + GAP) - GAP, 112)
+  local info = panel(p, GX, infoY, 7 * (CW + GAP) - GAP, 138)
   p.syncText = F(info, 12, "", C.text)
   p.syncText:SetPoint("TOPLEFT", 12, -10); p.syncText:SetPoint("RIGHT", -12, 0)
   p.syncText:SetWordWrap(true)
@@ -305,7 +305,13 @@ function UI:BuildCalendar()
     check("계정 달력 켜기", "enabled", 12, -74, "끄면 접속할 때 달력을 읽지 않습니다 (모아 둔 내용은 남음)"),
     check("참가자 자동 읽기", "autoDetails", 200, -74, "접속한 캐릭의 2주 안 일정 몇 개의 참가자 목록을 미리 읽습니다"),
     check("길드 공지도 표시", "showAnnouncements", 388, -74, "초대가 아닌 길드 공지도 달력에 표시합니다"),
+    -- 2.18.0
+    check("접속 알림 카드", "loginCard", 12, -100, "접속하면 이 캐릭의 답하지 않은 초대와 계정 전체 오늘 일정을 화면 위에 잠깐 보여 줍니다"),
   }
+  p.cardPreview = smallButton(info, "카드 미리보기", 110, function()
+    if M.Alert and M.Alert.Preview then M.Alert:Preview() end
+  end)
+  p.cardPreview:SetPoint("TOPLEFT", 200, -100)
 
   -- 오른쪽: 그날 초대 목록
   local dayP = panel(p, RX, -10, RW, 40 + 28 + 8)

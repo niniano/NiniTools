@@ -65,6 +65,14 @@ function M.Install()
     if type(throttleKey) == "string" and throttleKey:find("trash-cast:", 1, true) == 1 and M.IsKickTrigger(triggerCfg)
       and type(RDE.ShouldMuteExternalKick) == "function" then
       local ok, mute, why = pcall(RDE.ShouldMuteExternalKick, currentSpellID)
+      -- 2.18.0: 최근 판단 20개 (확인용 · /dump NiniKick.ExBossKickGate.log)
+      M.log = M.log or {}
+      table.insert(M.log, { t = GetTime and GetTime() or 0, spell = tonumber(currentSpellID), mute = ok and mute or false, why = ok and tostring(why or "") or "error" })
+      if #M.log > 20 then table.remove(M.log, 1) end
+      if RDE.DebugPrint then
+        RDE.DebugPrint("EXBoss Kick 소리 " .. ((ok and mute) and "끔 (NiniKick 순번에 맡김)" or "그대로") .. " · " .. tostring(ok and why or "판단 오류")
+          .. (currentSpellID and (" · 주문 " .. tostring(currentSpellID)) or ""))
+      end
       if ok and mute then
         M.muted = M.muted + 1
         M.lastReason = "주시 몹 시전 · NiniKick 순번에 맡김"

@@ -122,6 +122,7 @@ function M:DB()
   if s.enabled == nil then s.enabled = true end
   if s.autoDetails == nil then s.autoDetails = true end
   if s.showAnnouncements == nil then s.showAnnouncements = false end
+  if s.loginCard == nil then s.loginCard = true end   -- 2.18.0: 접속 알림 카드
   s.monthsAhead = math.max(0, math.min(2, tonumber(s.monthsAhead) or 1))
   return db
 end
@@ -260,6 +261,7 @@ function M:Scan(reason)
   self.pendingScan = false
   self.lastScanCount = #collected
   self:NotifyUI()
+  if self.Alert and self.Alert.Check then pcall(self.Alert.Check, self.Alert) end   -- 2.18.0: 새 초대 · 오늘 일정 알림
   if db.settings.autoDetails and reason ~= "detail" then self:QueueAutoDetails() end
   return true, #collected
 end

@@ -6,11 +6,16 @@ local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
 
 local NEWS = {
-  { version = "2.17.2", flavor = "retail", cards = {
+  { version = "2.18.0", flavor = "retail", cards = {
+    { title = "계정 달력: 접속 알림 카드", lines = {
+      "접속하면 이 캐릭의 답하지 않은 초대와 계정 전체 캐릭의 오늘 일정을 화면에 잠깐 보여 줍니다. 누르면 계정 달력이 열립니다.",
+      "계정 달력 탭 아래 「접속 알림 카드」 로 끄고 켜며, 「카드 미리보기」 로 바로 볼 수 있습니다.",
+    } },
     { title = "쐐기 Kick 소리: 주시 몹은 내 순번에만", lines = {
       "EXBoss(Naowh 프로필)가 쓰레기 시전마다 내던 Kick 소리를, 주시 몹이 시전할 때는 끄고 NiniKick 이 내 순번(또는 백업)일 때만 냅니다.",
       "주시를 안 잡았거나 다른 몹이 시전하면 EXBoss Kick 소리는 예전처럼 납니다.",
       "설정 › 차단 알림 / 쐐기 자동화 › 「EXBoss Kick 소리 · 주시 몹은 내 순번에만」 (기본 켬).",
+      "NiniKick 이 맡지 않은 주시 시전(담당 징표가 아님 등) · 주시 몹이 죽었거나 시전이 끝난 뒤에는 EXBoss Kick 소리를 끄지 않습니다.",
     } },
   } },
   { version = "2.17.1", cards = {
