@@ -3207,10 +3207,14 @@ function UI:BuildGold()
 
   -- 2.19.0: 거래 내역 ↔ 주운 아이템 (같은 칸을 같이 씀)
   if NT.LootValue then
-    p.lootButton=self:Button(right,"주운 아이템",100,24,function()
-      p.goldLootView=not p.goldLootView; p.ledgerOffset=0; p:RefreshLedger()
-    end)
-    p.lootButton:SetPoint("TOPLEFT",px+8,-40)
+    -- 버튼 둘 중 누른 쪽이 보임 (사용자 12/31: 한 버튼을 다시 눌러야 돌아오던 것)
+    local function showLoot(on)
+      return function() p.goldLootView=on; p.ledgerOffset=0; p:RefreshLedger() end
+    end
+    p.ledgerButton=self:Button(right,"거래 내역",84,24,showLoot(false))
+    p.ledgerButton:SetPoint("TOPLEFT",px+12,-40)
+    p.lootButton=self:Button(right,"주운 아이템",92,24,showLoot(true))
+    p.lootButton:SetPoint("LEFT",p.ledgerButton,"RIGHT",6,0)
     p.lootNote=self:Font(right,9,"상점에 팔 때의 값이에요 · 경매장 시세가 아니고, 골드 합계에는 더하지 않아요.",C.muted)
     p.lootNote:SetPoint("TOPLEFT",16,-77); p.lootNote:SetPoint("RIGHT",-14,0); p.lootNote:SetJustifyH("LEFT")
     p.lootNote:Hide()
@@ -3323,6 +3327,7 @@ function UI:BuildGold()
     local loot=self.goldLootView and NT.LootValue~=nil
     if self.lootButton then
       setButtonActive(self.lootButton,loot)
+      setButtonActive(self.ledgerButton,not loot)
       self.lootNote:SetShown(loot)
       for _,b in ipairs(self.filterButtons) do b:SetShown(not loot) end
       self.ledgerTitleText:SetText(loot and "주운 아이템" or "최근 거래 내역")
