@@ -1181,33 +1181,27 @@ check('2.17.1 골드: 경매장 판매 우편 기록 때 아이템 링크도 저
 
 # ---------- 2.17.2: EXBoss 쓰레기 시전 「Kick」 소리 — 주시 몹은 NiniKick 순번에 맡김 ----------
 _k=rd('Modules/Kick/Core.lua')
-_a=_k.index('local function focusCastSpellIDSafe()'); _b=_k.index('function RDE.ApplyBriefingAssignment(result)')
+_a=_k.index('function RDE.DebugPrint(msg)'); _b=_k.index('function RDE.ApplyBriefingAssignment(result)')
 L=lupa.LuaRuntime(unpack_returned_tuples=True)
 L.execute("""RDE={}; db={interruptEnabled=true, exbossKickFocusGate=true}
-MPLUS=true; FOCUS=true; ACTIVE=false; CASTING=false; DEAD=false; FSPELL=nil; LIVEBAR=nil; TRACKBAR=nil; INTR=nil
+MPLUS=true; FOCUS=true; DEAD=false; ENEMY=true; RULE={}
 local function P(m) end
-local function safeNum(v) if type(v)=="number" then return v end return nil end
 local function activeMythicPlus() return MPLUS end
-local interruptState=setmetatable({}, {__index=function(_,k) if k=="active" then return ACTIVE elseif k=="castBarID" then return TRACKBAR elseif k=="interruptible" then return INTR end end})
-local function focusCastRemaining() return nil end
-local function focusCastBarIDSafe() return LIVEBAR end
+local function resolveInterruptRuleForFocus() return RULE end
 UnitExists=function(u) return FOCUS end
 UnitIsDead=function(u) return DEAD end
-UnitCastingInfo=function() if CASTING then return "x",nil,nil,nil,nil,nil,nil,false,FSPELL end end
-UnitChannelInfo=function() return nil end
+UnitCanAttack=function() return ENEMY end
 """ + _k[_a:_b] + "\nShould=RDE.ShouldMuteExternalKick")
 def mute(sid='nil'):
     return L.eval('(function() local m,w=Should(%s); return tostring(m)..":"..tostring(w) end)()' % sid)
 check('2.17.2 Kick 판단: 주시 없음 → EXBoss 소리 그대로', (L.execute('FOCUS=false'), mute())[1]=='false:no-focus')
-check('2.18.0 Kick 판단: NiniKick 이 안 맡은 주시 시전(담당 징표 아님 등) → 그대로', (L.execute('FOCUS=true; ACTIVE=false; CASTING=true'), mute(123))[1]=='false:not-tracked')
-check('2.17.2 Kick 판단: NiniKick 이 맡은 주시 시전 중 → 끔 (NiniKick 순번만)', (L.execute('ACTIVE=true; CASTING=true'), mute())[1]=='true:focus')
-check('2.18.0 Kick 판단: 주시 시전이 이미 끝났는데 상태만 남음 → 그대로', (L.execute('CASTING=false'), mute())[1]=='false:focus-idle')
-check('2.18.0 Kick 판단: 주시 몹이 죽음 → 그대로', (L.execute('CASTING=true; DEAD=true'), mute())[1]=='false:focus-dead')
-check('2.18.0 Kick 판단: 다른 시전 막대(예전 시전 상태) · 차단 불가 확인 → 그대로',
-      (L.execute('DEAD=false; LIVEBAR=5; TRACKBAR=4'), mute())[1]=='false:stale' and (L.execute('TRACKBAR=5; INTR=false'), mute())[1]=='false:not-interruptible')
-check('2.17.2 Kick 판단: 주시 주문과 EXBoss 주문이 다르면 다른 몹 → 그대로', (L.execute('INTR=nil; FSPELL=111'), mute(222))[1]=='false:other-mob' and mute(111)=='true:focus')
+check('2.18.1 Kick 판단: 맡은 주시가 있으면 주시 · 다른 몹 · 시전 중 아님 모두 끔 (내 순번에만)',
+      (L.execute('FOCUS=true'), mute())[1]=='true:focus' and mute(222)=='true:focus')
+check('2.18.1 Kick 판단: 담당 징표가 아닌 주시 · 죽은 주시 · 아군 주시 → 그대로',
+      (L.execute('RULE=nil'), mute())[1]=='false:not-assigned' and (L.execute('RULE={}; DEAD=true'), mute())[1]=='false:focus-dead'
+      and (L.execute('DEAD=false; ENEMY=false'), mute())[1]=='false:focus-friendly')
 check('2.17.2 Kick 판단: 쐐기 밖 · 차단 알림 끔 · 설정 끔 → 그대로',
-      (L.execute('MPLUS=false'), mute())[1]=='false:not-mplus' and (L.execute('MPLUS=true; db.interruptEnabled=false'), mute())[1]=='false:off'
+      (L.execute('ENEMY=true; MPLUS=false'), mute())[1]=='false:not-mplus' and (L.execute('MPLUS=true; db.interruptEnabled=false'), mute())[1]=='false:off'
       and (L.execute('db.interruptEnabled=true; db.exbossKickFocusGate=false'), mute())[1]=='false:off')
 
 G=lupa.LuaRuntime(unpack_returned_tuples=True)
@@ -1238,7 +1232,7 @@ check('2.17.2 EXBoss 감싸기: Kick 소리 알아보기 (LSM · 파일 · 음�
       and G.eval('NiniKick.ExBossKickGate.IsKickTrigger({sourceType="tts",ttsText="차단"})')==True
       and G.eval('NiniKick.ExBossKickGate.IsKickTrigger({sourceType="lsm",customLSM="Sonar"})')==False)
 _ui=rd('UI.lua'); _toc=rd('NiniTools.toc'); _ctoc=rd('NiniTools_Camelot.toc')
-check('2.17.2 설정: 「EXBoss Kick 소리 · 주시 몹은 내 순번에만」 스위치 (기본 켬) · 본섭 toc 에만',
+check('2.17.2 설정: 「EXBoss Kick 소리 · 주시가 있으면 내 순번에만」 스위치 (기본 켬) · 본섭 toc 에만',
       '"exbossKickFocusGate",get' in _ui and 'exbossKickFocusGate=true' in _k and 'Modules\\Kick\\ExBossKickGate.lua' in _toc and 'ExBossKickGate' not in _ctoc)
 
 # ---------- 2.18.0: 계정 달력 접속 알림 카드 (WeeklyChecklist 2.30 방식 참고 · 코드 복사 없음) ----------
@@ -1315,6 +1309,51 @@ _ac=rd('Modules/Calendar/AccountCalendar.lua'); _cu=rd('Modules/Calendar/Calenda
 check('2.18.0 달력 알림: 달력 읽은 뒤 알림 · 설정 「접속 알림 카드」(기본 켬) · 미리보기 · 본섭 toc',
       'pcall(self.Alert.Check, self.Alert)' in _ac and 'if s.loginCard == nil then s.loginCard = true end' in _ac
       and 'check("접속 알림 카드", "loginCard"' in _cu and 'M.Alert:Preview()' in _cu and 'Modules\\Calendar\\CalendarAlert.lua' in _toc)
+
+
+# ---------- 2.18.1 ----------
+C=cal_runtime()
+C.execute('''A:_TestReset(true,false); A:Check(); card=NiniToolsCalendarCard; s1=card.shown; n1=card.lines[1].text
+for _,f in ipairs(FRAMES) do if f.scripts.OnEvent then E=f end end
+local function ev(e) E.scripts.OnEvent(E,e) end
+COMBAT=true; ev("PLAYER_REGEN_DISABLED"); s2=card.shown
+COMBAT=false; ev("PLAYER_REGEN_ENABLED"); COMBAT=true; runTimers(); s3=card.shown
+COMBAT=false; ev("PLAYER_REGEN_ENABLED"); runTimers(); s4=card.shown; n4=card.lines[1].text
+card:Hide(); COMBAT=true; ev("PLAYER_REGEN_DISABLED"); COMBAT=false; ev("PLAYER_REGEN_ENABLED"); runTimers(); s5=card.shown''')
+check('2.18.1 달력 카드: 전투로 닫히면 전투 끝나고 다시 (곧바로 또 전투면 그다음에) · 내용 같음', C.eval('s1')==True and C.eval('s2')==False and C.eval('s3')==False and C.eval('s4')==True and C.eval('n1')==C.eval('n4'))
+check('2.18.1 달력 카드: 직접 닫은 카드는 전투 뒤에 다시 안 띄움', C.eval('s5')==False)
+C.execute('''P={}; card.SetPoint=function(s,...) P={...} end
+M:DB().settings.cardPos={x=0,y=-150}; A:Preview(); p1=P[1]; p1y=P[5]
+M:DB().settings.cardPos={x=30,y=200}; A:Preview(); p2=P[1]; p2x=P[4]''')
+check('2.18.1 달력 카드: 기본 자리 = 화면 위쪽 (예전 기본값 0/-150 도) · 옮긴 자리는 그대로', C.eval('p1')=='TOP' and C.eval('p1y')==-150 and C.eval('p2')=='CENTER' and C.eval('p2x')==30)
+G=gold_runtime()
+G.execute('''local s=NiniGoldDB.stats
+s.lifetime={income=900,expense=100,net=800,repair=0,byChar={["-니니"]={income=700,net=700},["서버-니니"]={income=200,expense=100,net=100}}}
+s.months={["2026-01"]={income=700,net=700,byChar={["-니니"]={income=700,net=700}}}}
+NiniGoldDB.characters["-니니"]={name="니니",gold=1,lastSeen=1}
+ev("PLAYER_LOGIN"); st=NiniGoldDB.stats; me=st.lifetime.byChar["서버-니니"]''')
+check('2.18.1 골드: 빈 서버 기록을 합쳐도 90일 지난 누적 · 월별 합계 그대로 · 캐릭터 몫만 옮김',
+      G.eval('st.lifetime.income')==900 and G.eval('st.months["2026-01"].income')==700 and G.eval('me.income')==900 and G.eval('me.net')==800
+      and G.eval('me.expense')==100 and G.eval('st.lifetime.byChar["-니니"]') is None and G.eval('st.months["2026-01"].byChar["서버-니니"].income')==700
+      and G.eval('NiniGoldDB.characters["-니니"]') is None)
+def uiscale_run(setup):
+    U=lupa.LuaRuntime(unpack_returned_tuples=True)
+    U.execute("""CV={}; ROOT={modules={}}; COMBAT=false; NT={}; SAID=0
+function NT:GetDB() return ROOT end
+function NT:Print() SAID=SAID+1 end
+SetCVar=function(k,v) CV[k]=v end; InCombatLockdown=function() return COMBAT end
+CreateFrame=function() F={ev={}}; F.RegisterEvent=function(s,e) s.ev[e]=true end; F.UnregisterAllEvents=function(s) s.ev={} end; F.SetScript=function(s,k,fn) s[k]=fn end; return F end
+"""+setup)
+    U.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('Modules/Media/UIScale.lua'))
+    U.execute('F:OnEvent("PLAYER_LOGIN")'); return U
+U=uiscale_run('ROOT.modules.uiScale={enabled=true,prev={use="0",scale="0.9"}}; COMBAT=true')
+_w=U.eval('CV.uiScale') is None and U.eval('F.ev.PLAYER_REGEN_ENABLED')==True
+U.execute('COMBAT=false; F:OnEvent("PLAYER_REGEN_ENABLED")')
+check('2.18.1 포에버 UI 배율 자동 없앰: 켜 뒀으면 켜기 전 값으로 한 번 (전투 중이면 끝나고)', _w and U.eval('CV.uiScale')=='0.9' and U.eval('CV.useUiScale')=='0' and U.eval('ROOT.modules.uiScale.enabled')==False and U.eval('next(F.ev)') is None)
+U=uiscale_run('')
+check('2.18.1 포에버 UI 배율 자동: 켠 적 없으면 아무것도 안 바꿈 · 설정 칸 없음', U.eval('next(CV)') is None and U.eval('SAID')==0 and 'uiscale' not in rd('UI.lua').lower().replace('ui_scale',''))
+_ui=rd('UI.lua'); _nc=rd('Modules/Media/NaviCursor.lua')
+check('2.18.1 Navi 미리보기: 고른 반짝임 = 실제 커서와 같은 함수', 'NT.NaviConfigureSparkModel(sm,id)' in _ui and 'NT.NaviConfigureSparkModel(sparkModel, id)' in _nc and 'function NT.NaviSparkLook()' in _nc)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

@@ -1,10 +1,10 @@
 local ADDON_NAME, NT = ...
--- NiniTools 2.17.2 · EXBoss 쓰레기 시전 「Kick」 소리를 주시 몹에서는 NiniKick 순번에 맡김
+-- NiniTools 2.17.2 · EXBoss 쓰레기 시전 「Kick」 소리를 주시가 있을 때는 NiniKick 순번에 맡김
 --
 -- Naowh EXBoss 프로필은 차단해야 하는 쓰레기 시전마다 「Kick -Naowh」(NiniTools 가 LSM 에 등록한 Kick.ogg) 를
 -- 울린다. 이건 어느 몹이 시전하든, 내 차례든 아니든 난다.
---   · 주시 몹이 시전 중이면 그 소리는 끄고, NiniKick 이 내 순번(또는 백업)일 때만 낸다.
---   · 주시가 없거나 다른 몹이 시전하면 EXBoss 소리는 그대로.
+--   · 2.18.1: 내가 맡은 주시 몹이 있으면 다른 몹 시전까지 그 소리는 끄고, NiniKick 이 내 순번(또는 백업)일 때만 낸다.
+--   · 주시가 없거나 담당이 아닌 주시면 EXBoss 소리는 그대로.
 -- EXBoss 파일은 건드리지 않고, 실행 중에 소리 내는 함수 두 개만 감싼다. EXBoss 구조가 바뀌어 함수가 없으면 아무것도 안 함.
 
 local RDE = _G.NiniKick
@@ -33,7 +33,7 @@ end
 
 local currentSpellID = nil
 
--- 어떤 주문의 시전 시작 음성인지 (주시 몹 주문과 비교용). 없어도 동작은 함 (주시가 시전 중이면 끔).
+-- 어떤 주문의 시전 시작 음성인지 (/nk debug · 최근 판단 기록에 표시용). 없어도 동작은 함.
 -- EXBoss 가 스케줄러를 늦게 만들 수 있어서 소리를 처음 낼 때 다시 시도.
 function M.WrapScheduler()
   if M.schedulerWrapped then return true end
@@ -75,7 +75,7 @@ function M.Install()
       end
       if ok and mute then
         M.muted = M.muted + 1
-        M.lastReason = "주시 몹 시전 · NiniKick 순번에 맡김"
+        M.lastReason = "주시 있음 · NiniKick 순번에 맡김"
         -- 「낸 것」으로 돌려줌: EXBoss 가 같은 시전에 다시 시도하지 않고(시전이 끝난 뒤 늦게 울리는 것 방지),
         -- 시전 음성 이벤트도 그대로 나가서 그 이벤트를 쓰는 기능(도적 광역 생존기 알림)은 예전처럼 돈다.
         return true

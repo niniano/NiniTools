@@ -1588,7 +1588,6 @@ local SEARCH_KEYWORDS={
   effects="뜌미 승리 초읽기 점프 소리",
   callme="이름 호출 니니 별명",
   navi="커서 마우스 Navi 채팅 꼬리 궤적 시전바 원거리 자동 사격 링 죽음 반짝임 효과 요정 직업 코스프레 컬러",
-  uiscale="UI 배율 스케일 해상도 픽셀 퍼펙트 FHD QHD",
   drun="던전 기록 런 스플릿 경험치 XP 골드",
   graphics="그래픽 CVar 최적화",
   waypoint="웨이포인트 길안내 기둥 목적지 핀",
@@ -2426,9 +2425,9 @@ function UI:BuildKick()
   p.autoMacroRow.sub:SetPoint("RIGHT",p.autoMacroRow.switch,"LEFT",-14,0)
   p.autoMacroRow.sub:SetJustifyH("LEFT")
   p.kickRows[#p.kickRows+1]=p.autoMacroRow
-  -- 2.17.2: EXBoss(Naowh 프로필) 쓰레기 시전 Kick 소리 — 주시 몹은 내 순번에만
-  p.exbossKickGateRow=self:Toggle(automation.body,"EXBoss Kick 소리 · 주시 몹은 내 순번에만","exbossKickFocusGate",get,nil,-208)
-  p.exbossKickGateRow.sub=self:Font(p.exbossKickGateRow,8,"주시 없을 때 · 다른 몹은 그대로",C.muted)
+  -- 2.17.2: EXBoss(Naowh 프로필) 쓰레기 시전 Kick 소리 — 2.18.1: 주시가 있으면 내 순번에만
+  p.exbossKickGateRow=self:Toggle(automation.body,"EXBoss Kick 소리 · 주시가 있으면 내 순번에만","exbossKickFocusGate",get,nil,-208)
+  p.exbossKickGateRow.sub=self:Font(p.exbossKickGateRow,8,"주시 없을 때는 그대로",C.muted)
   p.exbossKickGateRow.sub:SetPoint("LEFT",p.exbossKickGateRow.text,"RIGHT",12,0)
   p.exbossKickGateRow.sub:SetPoint("RIGHT",p.exbossKickGateRow.switch,"LEFT",-14,0)
   p.exbossKickGateRow.sub:SetJustifyH("LEFT")
@@ -3545,6 +3544,22 @@ function UI:BuildMedia()
   pcall(pvModel.SetModel,pvModel,166890); if pvModel.SetPortraitZoom then pcall(pvModel.SetPortraitZoom,pvModel,0) end; if pvModel.ClearTransform then pcall(pvModel.ClearTransform,pvModel) end; if pvModel.SetPosition then pcall(pvModel.SetPosition,pvModel,-5.05,0,-1.9) end; if pvModel.SetFacing then pcall(pvModel.SetFacing,pvModel,0) end
   local pvOrb=makePreviewTexture("orb",60,60,53.602864837646,45.025573730469,"Artifacts-Anim-Orb",{0.462745,0.549020,1,.65},1)
   p.naviPvOrb=pvOrb; p.naviPvModel=pvModelRegion
+  -- 2.18.1: 고른 「가운데 반짝임 효과」 도 미리보기에 (실제 커서와 같은 모델 · 자리 · 크기 · 층)
+  local pvSpark
+  if NT.NaviSparkLook then
+    pvSpark=CreateFrame("Frame",nil,center); pvSpark.baseX=0; pvSpark.baseY=0; pvSpark.baseWidth=1; pvSpark.baseHeight=1
+    local sm=CreateFrame("PlayerModel",nil,pvSpark); sm:SetAllPoints(pvSpark)
+    if sm.SetKeepModelOnHide then pcall(sm.SetKeepModelOnHide,sm,true) end
+    pvSpark:SetFrameLevel(center:GetFrameLevel()+6); pvSpark:Hide()
+    preview:HookScript("OnShow",function() pvSpark.modelID=nil end)
+    pvSpark.Sync=function(s)
+      local id,w,h,x,y=NT.NaviSparkLook()
+      s.baseWidth,s.baseHeight,s.baseX,s.baseY=w,h,x,y
+      if id~=s.modelID then s.modelID=id; if id~=0 then NT.NaviConfigureSparkModel(sm,id) end end
+      return id~=0
+    end
+    p.naviPvSpark=pvSpark
+  end
   local pvCircle=makePreviewTexture("circle",60,60,53.602864837646,45.025573730469,"BonusChest-CircleGlow",{0,0.05882353335619,1,1},1)   -- 2.9.0: 60 · 위크오라 색
   -- 2.9.0: 어두운 받침 (맨 아래 · 덮는 색)
   local pvBackdrop=makePreviewTexture("backdrop",50,50,53.602864837646,45.025573730469,"Interface\\AddOns\\NiniTools\\Media\\NaviBackdrop.tga",{0,0.0078431377187371,0.18823529779911,1},1)
@@ -3573,6 +3588,7 @@ function UI:BuildMedia()
     end
     pvBackground:SetShown(enabled and glow); pvCore:SetShown(enabled and glow); pvOrb:SetShown(enabled and glow); pvCircle:SetShown(enabled and ring); pvModelRegion:SetShown(enabled); cursorGlyph:SetShown(enabled)
     geometry(pvBackground,pulse); geometry(pvCore,pulse); geometry(pvOrb,pulse); geometry(pvCircle,pulse); geometry(pvModelRegion,1); geometry(pvBackdrop,pulse)
+    if pvSpark then local on=pvSpark:Sync(); pvSpark:SetShown(enabled and on); geometry(pvSpark,1) end
     local bd=(tonumber(db.naviBackdrop) or 100)/100
     pvBackdrop:SetShown(enabled and bd>0); pvBackdrop:SetAlpha(bd)
     pvBackground:SetAlpha(enabled and pvBackground.baseAlpha or .15); pvCore:SetAlpha(enabled and pvCore.baseAlpha or .1); pvOrb:SetAlpha(enabled and (pvOrb.baseAlpha or 1) or .15); pvCircle:SetAlpha(enabled and 1 or .15); pvModelRegion:SetAlpha(enabled and pvModelRegion.baseAlpha or .15)
@@ -3970,18 +3986,6 @@ function UI:BuildQOL()
     drun.body:HookScript("OnShow",function() p.drunLayoutSoon() end)
   end
 
-  -- 2.8.12: 포에버 UI 배율 자동 (픽셀 퍼펙트)
-  local USM=NT.UIScaleAuto
-  local uiscale=self:AccordionSection(p,"uiscale","UI 배율 자동","화면 해상도에 맞춰 픽셀 퍼펙트 배율 · FHD 0.711 · QHD 0.533 · 4K 0.711",112,false)
-  uiscale.forceHidden=not USM
-  if USM then
-    p.uiscaleRow=self:Toggle(uiscale.body,"UI 배율 자동 맞추기","enabled",function() return USM:GetDB() end,function(v) USM:SetEnabled(v); UI:RefreshVisiblePage() end,-8)
-    p.uiscaleText=self:Font(uiscale.body,9,"",C.muted)
-    p.uiscaleText:SetPoint("TOPLEFT",18,-52); p.uiscaleText:SetPoint("RIGHT",-18,0); p.uiscaleText:SetJustifyH("LEFT")
-    local usNote=self:Font(uiscale.body,8,"끄면 켜기 전 배율로 되돌립니다 · QHD 는 글자 · 창이 작아 보일 수 있어요",C.muted)
-    usNote:SetPoint("TOPLEFT",18,-74); usNote:SetPoint("RIGHT",-18,0); usNote:SetJustifyH("LEFT")
-  end
-
   -- 3) Chat bubbles -------------------------------------------------------------------
   local bubble=self:AccordionSection(p,"bubble","채팅 말풍선","머리 위 채팅 말풍선 글자 크기를 8~20px 사이에서 조절",100,false)
   p.bubbleSlider=self:SliderRow(bubble.body,"말풍선 글자 크기",-16,8,20,1,function()
@@ -4054,7 +4058,7 @@ function UI:BuildQOL()
   self:AccordionGroups(p,{
     {"screen","화면 표시"},{"combat","전투·던전"},{"party","파티·매크로"},{"nini","NiniTools 창"},
   },"QOL",{
-    graphics="screen",waypoint="screen",bubble="screen",uiscale="screen",qitems="screen",
+    graphics="screen",waypoint="screen",bubble="screen",qitems="screen",
     ctimer="combat",drun="combat",
     greet="party",lfgw="party",fmacro="party",tricks="party",finder="party",
     minimap="nini",window="nini",
@@ -4092,14 +4096,6 @@ function UI:BuildQOL()
       local st=TMM.state
       if on and st.userEdited then tricks:SetState("자동 갱신 멈춤 · 지금 갱신으로 교체","warn")
       else tricks:SetState(on and (st.label or "ON") or "OFF",on and "accent" or "warn") end
-    end
-    if USM and self.uiscaleRow then
-      self.uiscaleRow:Refresh()
-      self.uiscaleText:SetText(USM:StatusLine())
-      local on=USM:IsEnabled()
-      uiscale:SetEnabledState(on)
-      local t=USM:Target()
-      uiscale:SetState(t and string.format("%.3f",t) or "?",on and "accent" or "warn")
     end
     if DRM and self.drunRow then
       self.drunRow:Refresh(); self.drunPanelRow:Refresh()

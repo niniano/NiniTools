@@ -215,7 +215,20 @@ local function mergeBlankRealm(name, intoKey)
     ndb.goldBackupMerged[blank] = ndb.goldBackup[blank]
     ndb.goldBackup[blank] = nil
   end
-  rebuildSummaries()
+  -- 2.18.1: 합계는 다시 세지 않고 캐릭터 몫만 옮긴다. 거래 내역은 90일치만 남아서, 다시 세면 그 전 누적이 사라졌음.
+  local function moveShare(bucket)
+    local by = type(bucket) == "table" and type(bucket.byChar) == "table" and bucket.byChar or nil
+    local from = by and by[blank]
+    if type(from) ~= "table" then return end
+    local to = type(by[intoKey]) == "table" and by[intoKey] or {}
+    for k, v in pairs(from) do
+      if type(v) == "number" then to[k] = (tonumber(to[k]) or 0) + v end
+    end
+    by[intoKey], by[blank] = to, nil
+  end
+  local stats = type(db.stats) == "table" and db.stats or {}
+  moveShare(stats.lifetime)
+  for _, bucket in pairs(type(stats.months) == "table" and stats.months or {}) do moveShare(bucket) end
 end
 
 local function shortCharacterName(key)

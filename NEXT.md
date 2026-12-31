@@ -2,6 +2,15 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
+## 2.19.0 예정 — 시즌 3 (본섭 12.2 · 2027-02-16 예정, 바뀔 수 있음 · 시즌은 약 1주 뒤)
+- 쐐기 8곳 전부 바뀜: Thraegar's Stand · Magisters' Terrace · Maisara Caverns · The Underrot · Iron Docks · Sanguine Depths · The Stonecore · Uldaman: Legacy of Tyr (한글 이름 · 번호는 게임 자료로 확인)
+- 바꿀 곳: DungeonSearch.lua dungeons · EnrageShiv.lua ENRAGE · SmartRemindersProfile.lua AOE18 / abilityBindings / 레이드 줄 · TrashAoEFallback.lua
+- 새 레이드 = BigWigs TheWorldcore (보스 8 모듈 이미 있음) → tools/check_bw_bindings.py 로 대조
+- 12/31 대조: 지금 레이드 19줄 모두 BAR
+
+## 2.18.1 (12/31) — 고치기만
+- 게임 확인: 쐐기에서 주시 잡고 다른 몹 시전 → Kick 소리 없음 (/nk debug) · 달력 카드 위치 · 전투 뒤 다시 · Navi 미리보기 반짝임 · 포에버 접속 오류 없는지
+
 ## (12/14) v2.15.0 은 12/12 68a33bf 에서 이미 릴리스됨 → 그 뒤 10커밋(퀘템 · 입찰 · 귓 · 패널 합치기)은 2.16.0 으로 옮김. 버전 합치기 전엔 꼭 git fetch --tags 로 확인
 
 ## 2.15.0 (12/12) — 설정창 세로 세부 메뉴 (새 화면 → 가운데 숫자 · v2.14.0 = cde84a9 는 이미 릴리스됨)
@@ -186,7 +195,7 @@
 다른 AI 검토(2.8.20) 중 맞는 것만. 모델 9개 「연구실」 · SetModel 결과 검사 · 임시값 저장은 안 함 (2.8.16 에 4개만 남기기로 정함)
 - [x] 포에버 링 문구: UI.lua 3158 「Navi 둘레 시전바 · 자동공격 링」 → 「시전바 · 원거리 자동 사격 링」 · 1469 검색어 · NaviCursor.lua 머리 주석(8 · 378 · 476 · 683)
 - [x] README_KO.txt: 첫 줄 2.8.16 → 현재 버전 · 「포에버는 자동공격 링도」 → 원거리 자동 사격 링
-- [ ] (2.8.23 으로 미룸) 설정창 Navi 미리보기(UI.lua ~3214 pvModel 166890)에 고른 반짝임 모델도 그리기 (SparkModelID · 끄기면 안 그림 · 포에버 빛줄기 165816)
+- [x] (2.18.1) 설정창 Navi 미리보기(UI.lua ~3214 pvModel 166890)에 고른 반짝임 모델도 그리기 (SparkModelID · 끄기면 안 그림 · 포에버 빛줄기 165816)
 - [x] 죽은 나비 8자 좌표: 프레임마다 Spiral() 을 ApplyAnchor 마다 다시 계산 → 한 프레임에 한 번 계산해 같이 쓰기 (체감은 작음)
 - [x] 계정 달력 ↔ 분석기 안내 (2026-11-23 사용자): NiniAnalyzer(BLUE 1.0.16~)와 같이 쓰면 계정 달력 공대 초대가 구글 캘린더 「니니 레이드 (WoW)」에 저장된다고 적기
       · README_KO.txt [계정 달력] 단락 끝 한 줄 · 2.8.21 새 소식 카드 (본섭만 · 포에버는 계정 달력 없음) · 디스코드 체인지로그 한 줄 (제품명 영어: NiniAnalyzer)
@@ -212,7 +221,7 @@
   같은 이름 캐릭이 서버 여럿이면 고르지 않음 → "Unknown-이름" (포에버 서버 하나라 해당 없음)
 
 ## 대기 (버전 미정)
-- 포에버 UI 배율 자동 (2.8.12 · 기본 꺼짐): 사용자가 써 보고 없앨지 둘지 정하기로 함 (11/19). 없애면 UIScale.lua · Camelot TOC 줄 · QOL uiscale 칸 · News/CHANGELOG/README 한 줄씩
+- [x] 포에버 UI 배율 자동: 2.18.1 에서 없앰 (사용자 12/31) · UIScale.lua 는 켜 뒀던 사람 배율 되돌리기만 → 몇 버전 뒤 파일 · Camelot TOC 줄 삭제
 - 대기: 사용자가 포에버에 LittleWigs 설치 + BigWigs 승리·초읽기 소리를 뜌미로 설정함 (11/9) → 다음 인던에서 소리 나면 이 항목은 안 함
 - 포에버 인던 네임드 킬 → 「뜌미 승리」 소리 (사용자 요청 · 2.8.4 의 「인던 관련」 한 가지가 이것)
   · 본섭은 이미 됨: 니니툴은 LSM 에 「뜌미 승리」만 등록하고, 소리는 BigWigs 승리 소리 설정이 냄 → 본섭은 건드리지 않음

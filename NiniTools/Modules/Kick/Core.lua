@@ -2194,51 +2194,22 @@ local function beginFocusInterruptCast(eventName,castBarID)
   end)
 end
 
--- 2.17.2: 다른 애드온(EXBoss 쓰레기 시전 음성 · Naowh 프로필의 「Kick -Naowh」)이 차단 소리를 내려 할 때,
--- 그 시전이 내 주시 몹의 시전이면 끈다. 주시 몹 차단 소리는 NiniKick 이 내 순번(또는 백업)일 때만 낸다.
--- 주시가 없거나 주시가 시전 중이 아니거나, 주문 번호를 둘 다 읽을 수 있는데 서로 다르면 그대로 둔다 (다른 몹).
-local function focusCastSpellIDSafe()
-  local function read(fn,index)
-    if type(fn)~="function" then return nil end
-    local r={pcall(fn,"focus")}
-    if not r[1] then return nil end
-    return safeNum(r[index+1])
-  end
-  return read(UnitCastingInfo,9) or read(UnitChannelInfo,8)
-end
-
--- 2.18.0: 주시가 「지금」 시전 중인지 (값이 숨겨져 있어도 있으면 시전 중)
-local function focusCastingNow()
-  for _,fn in ipairs({UnitCastingInfo,UnitChannelInfo}) do
-    if type(fn)=="function" then
-      local ok,name=pcall(fn,"focus")
-      if ok and ((type(issecretvalue)=="function" and issecretvalue(name)) or name~=nil) then return true end
-    end
-  end
-  return false
-end
-
--- 2.18.0: 끄는 조건을 좁힘 — NiniKick 이 이 주시 시전을 실제로 맡고 있을 때만.
---   · 담당 징표가 아니라 NiniKick 이 안 맡은 시전(브리핑 배정 · 다른 징표)은 EXBoss 소리 그대로
---   · 주시 몹이 죽었거나 시전이 끝났는데 NiniKick 상태가 남아 있으면(종료 이벤트를 놓친 경우) 그대로
---   · 차단 불가로 확인된 시전도 그대로
+-- 다른 애드온(EXBoss 쓰레기 시전 음성 · Naowh 프로필의 「Kick -Naowh」)이 차단 소리를 내려 할 때 끌지 정한다.
+-- 2.18.1 (사용자 12/31 「주시가 있을 때는 내 순번에만」): 내가 맡은 주시 몹이 살아 있으면 누가 시전하든 끈다.
+--   차단 소리는 NiniKick 이 주시 시전에서 내 순번(또는 백업)일 때만 낸다.
+-- 그대로 두는 경우: 쐐기 밖 · 주시 없음 · 주시 몹 죽음 · 주시가 아군 ·
+--   담당 징표가 아니라 NiniKick 이 안 맡는 주시 (끄면 어느 쪽에서도 소리가 안 남 — 2.17.2 에서 겪은 문제)
 function RDE.DebugPrint(msg) if db and db.debug then P(msg) end end
 
-function RDE.ShouldMuteExternalKick(spellID)
+function RDE.ShouldMuteExternalKick()
   if not db or db.exbossKickFocusGate==false or not db.interruptEnabled then return false,"off" end
   if not activeMythicPlus() then return false,"not-mplus" end
   if not UnitExists("focus") then return false,"no-focus" end
   local okDead,dead=pcall(function() return UnitIsDead and UnitIsDead("focus")==true end)
   if okDead and dead then return false,"focus-dead" end
-  if not interruptState.active then return false,"not-tracked" end
-  if not focusCastingNow() then return false,"focus-idle" end
-  if interruptState.interruptible==false then return false,"not-interruptible" end
-  local liveBar=focusCastBarIDSafe()
-  local trackedBar=safeNum(interruptState.castBarID)
-  if liveBar and trackedBar and liveBar~=trackedBar then return false,"stale" end
-  local mine=focusCastSpellIDSafe()
-  local theirs=safeNum(spellID)
-  if mine and theirs and mine~=theirs then return false,"other-mob" end
+  local okFriend,friend=pcall(function() return UnitCanAttack and UnitCanAttack("player","focus")==false end)
+  if okFriend and friend then return false,"focus-friendly" end
+  if not resolveInterruptRuleForFocus() then return false,"not-assigned" end
   return true,"focus"
 end
 

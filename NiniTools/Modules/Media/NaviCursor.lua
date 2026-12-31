@@ -298,14 +298,21 @@ local function SparkModelID()
 end
 NT.NaviSparkModelID = SparkModelID
 
+-- 2.18.1: 설정창 미리보기도 같은 함수를 씀
+function NT.NaviConfigureSparkModel(model, id)
+  pcall(model.SetModel, model, id)
+  if model.SetPortraitZoom then pcall(model.SetPortraitZoom, model, 0) end
+  if model.ClearTransform then pcall(model.ClearTransform, model) end
+  if model.SetPosition then pcall(model.SetPosition, model, -3.45, 0, -1.05) end
+  if model.SetFacing then pcall(model.SetFacing, model, 0) end
+end
+function NT.NaviSparkLook()
+  return SparkModelID(), sparkRegion.baseWidth, sparkRegion.baseHeight, sparkRegion.baseX, sparkRegion.baseY
+end
 local function ConfigureSpark()
   local id = SparkModelID()
   if id == 0 then return end
-  pcall(sparkModel.SetModel, sparkModel, id)
-  if sparkModel.SetPortraitZoom then pcall(sparkModel.SetPortraitZoom, sparkModel, 0) end
-  if sparkModel.ClearTransform then pcall(sparkModel.ClearTransform, sparkModel) end
-  if sparkModel.SetPosition then pcall(sparkModel.SetPosition, sparkModel, -3.45, 0, -1.05) end
-  if sparkModel.SetFacing then pcall(sparkModel.SetFacing, sparkModel, 0) end
+  NT.NaviConfigureSparkModel(sparkModel, id)
 end
 ConfigureSpark()
 do

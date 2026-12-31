@@ -22,6 +22,7 @@ A.WIDTH = 340
 local seen = {}
 local ready, silent, deferred = false, false, false
 local card, closeTimer
+local current, interrupted   -- 2.18.1: 떠 있는 카드 내용 · 전투로 닫혀서 전투 끝나고 다시 띄울 내용
 
 local function after(sec, fn)
   if C_Timer and C_Timer.After then C_Timer.After(sec, fn) else fn() end
@@ -138,10 +139,14 @@ local function startTimer()
   end
 end
 
+-- 끌어서 옮긴 자리 (화면 가운데 기준). 옮긴 적 없으면 nil → 화면 위쪽 가운데
+-- 2.18.1: 2.18.0 은 기본 자리(0, -150)를 화면 가운데 기준으로 저장해서 가운데 아래에 떴음 → 그 값은 안 옮긴 것으로 봄
 local function savedPos()
   local s = M:DB().settings
-  s.cardPos = type(s.cardPos) == "table" and s.cardPos or { x = 0, y = -150 }
-  return s.cardPos
+  local pos = s.cardPos
+  if type(pos) ~= "table" or type(pos.x) ~= "number" or type(pos.y) ~= "number" then return nil end
+  if pos.x == 0 and pos.y == -150 then s.cardPos = nil; return nil end
+  return pos
 end
 
 local function buildCard()
@@ -184,8 +189,7 @@ local function buildCard()
     local cx, cy = self:GetCenter()
     local ux, uy = UIParent:GetCenter()
     local scale = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    local pos = savedPos()
-    pos.x, pos.y = math.floor(cx * scale - ux + .5), math.floor(cy * scale - uy + .5)
+    M:DB().settings.cardPos = { x = math.floor(cx * scale - ux + .5), y = math.floor(cy * scale - uy + .5) }
   end)
   f:SetScript("OnEnter", stopTimer)
   f:SetScript("OnLeave", startTimer)
@@ -243,8 +247,10 @@ function A:Show(pending, today)
   card:SetHeight(-y + 30)
   local pos = savedPos()
   card:ClearAllPoints()
-  card:SetPoint("CENTER", UIParent, "CENTER", pos.x or 0, pos.y or -150)
+  if pos then card:SetPoint("CENTER", UIParent, "CENTER", pos.x, pos.y)
+  else card:SetPoint("TOP", UIParent, "TOP", 0, -150) end
   card:Show()
+  current = { pending = pending, today = today }
   startTimer()
   return true
 end
@@ -255,7 +261,14 @@ function A:Check()
   if InCombatLockdown and InCombatLockdown() then deferred = true; return false, "combat" end
   deferred = false
   local pending, today = self:Collect()
-  if silent then return false, "silent" end
+  -- 전투로 닫혔던 카드 내용을 앞에 다시 붙임 (그 사이 새로 온 것과 같이)
+  local back = interrupted
+  interrupted = nil
+  if back then
+    for i = #back.pending, 1, -1 do table.insert(pending, 1, back.pending[i]) end
+    for i = #back.today, 1, -1 do table.insert(today, 1, back.today[i]) end
+  end
+  if silent and not back then return false, "silent" end
   if #pending + #today == 0 then return false, "none" end
   return self:Show(pending, today)
 end
@@ -270,7 +283,7 @@ function A:Preview()
   return self:Show(pending, today)
 end
 
-function A:_TestReset(isReady, isSilent) seen = {}; ready = isReady and true or false; silent = isSilent and true or false; deferred = false end
+function A:_TestReset(isReady, isSilent) seen = {}; ready = isReady and true or false; silent = isSilent and true or false; deferred = false; current = nil; interrupted = nil end
 
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -278,9 +291,12 @@ ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:SetScript("OnEvent", function(self, event, isLogin, isReload)
   if event == "PLAYER_REGEN_DISABLED" then
-    if card then card:Hide() end
+    if card and card:IsShown() then
+      interrupted = current
+      card:Hide()
+    end
   elseif event == "PLAYER_REGEN_ENABLED" then
-    if deferred then after(1, function() A:Check() end) end
+    if deferred or interrupted then after(1, function() A:Check() end) end
   elseif event == "PLAYER_ENTERING_WORLD" then
     self:UnregisterEvent("PLAYER_ENTERING_WORLD")
     silent = isReload == true
