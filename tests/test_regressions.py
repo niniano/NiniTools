@@ -1403,5 +1403,53 @@ check('2.18.2 주시 변경: 시전 안 함 · 아군 · 쐐기 밖 · 그 사�
       and (V.execute('interruptState.active=false; MID=function() interruptState.serial=interruptState.serial+1 end'),V.eval('RUN()'))[1]==0)
 check('2.18.2 설정: 「차단 되는 시전만 알림 (음성)」 스위치 (기본 끔) · 주시 변경에 연결', '"kickOnlyInterruptible",get' in rd('UI.lua') and 'kickOnlyInterruptible=false' in _k and 'RDE.CheckFocusMidCast()\n    return' in _k)
 
+
+_k=rd('Modules/Kick/Core.lua')
+def cut(a,b): i=_k.index(a); return _k[i:_k.index(b,i)]
+R=lupa.LuaRuntime(unpack_returned_tuples=True)
+R.execute("""RDE={}; db={interruptMarker=7,interruptOrder=2,interruptSize=2,rotationEnabled=true}; MS={}; rotationRoster={{},{unit="player"}}; partyKickState={}
+interruptState={currentOrder=1,expectedOrder=1,myOrder=2}; STATE="none"; MARK=nil; WHO=nil
+local SEC={}; issecretvalue=function(v) return v==SEC end; SECRET=SEC
+local function now() return 0 end
+local function readFocusMarker() return MARK,STATE end
+local function currentRotationSize(r) return r.size end
+local function currentInterruptOrder(r) return r.order end
+local function resolveActualInterrupter() return WHO end
+local function orderForUnit(u) for i,e in ipairs(rotationRoster) do if e.unit==u then return i end end end
+""" + cut('local function baseInterruptRule()','local function groupUnits()') + cut('local function nextOrder(','local function normalizeInterruptUnit(') + cut('local function setCurrentOrder(','local function alertDecision(') + """
+RES=function() local r=resolveInterruptRuleForFocus(); return r and r.source or "none" end
+UPD=function(exp,intr,by,who) interruptState.activeRule=nil; interruptState.expectedOrder=exp; WHO=who; updateOrderAfterCast(intr,"x",by); return interruptState.currentOrder end
+function Z() rebuilt=(rebuilt or 0)+1 end
+rebuildRotationRoster=Z; resetInterruptState=function() end; RDE.MarkBriefingSessionConfigured=function(s) SRC=s end
+""" + cut('function RDE.ApplyManualRotation()','-- ImportantCast.lua가'))
+check('2.18.2 징표 있는 주시만: 징표 없음 → 안 맡음 · 비밀값(징표 있음) → 맡음 · 끄면 예전대로 · 무징표 전담 브리핑은 그대로',
+      R.eval('RES()')=='none' and (R.execute('STATE="secret"'),R.eval('RES()'))[1]=='base'
+      and (R.execute('STATE="none"; db.kickMarkedFocusOnly=false'),R.eval('RES()'))[1]=='base'
+      and (R.execute('db.kickMarkedFocusOnly=true; db.briefingAssignmentActive=true; db.briefingUnmarkedSoloEnabled=true'),R.eval('RES()'))[1]=='unmarked')
+check('2.18.2 순번: 앞 순번 차례에 누군가 끊음(누군지 숨김 · 로테 명단에 없음) → 내 차례로',
+      R.eval('UPD(1,true,SECRET,nil)')==2 and R.eval('UPD(1,true,"guid","party3")')==2)
+check('2.18.2 순번: 내 차례에 남이 끊음 → 그대로 내 차례 · 내가 끊음 → 1번으로 · 스턴/끝까지 시전 → 그대로',
+      R.eval('UPD(2,true,SECRET,nil)')==2 and R.eval('UPD(2,true,SECRET,"player")')==1 and R.eval('UPD(1,true,nil,nil)')==1 and R.eval('UPD(1,false,nil,nil)')==1)
+check('2.18.2 순번: 앞 순번 차례에 내가 끊음 → 실제 순번 기준으로 넘어감', R.eval('UPD(1,true,SECRET,"player")')==1)
+R.execute('db={freeFocusSolo=true,interruptOrder=1}; RDE.SetRotationSize(2); RDE.SetInterruptOrder(2)')
+check('2.18.2 설정창 로테: 손으로 맞춘 배정으로 표시  · 「없음」 은 단독으로',
+      R.eval('SRC')=='manual-rotation' and R.eval('db.freeFocusSolo')==False and R.eval('db.interruptOrder')==2 and R.eval('rebuilt')==2
+      and (R.execute('RDE.SetRotationSize(1)'),R.eval('db.freeFocusSolo'))[1]==True)
+check('2.18.2 설정: 「징표 있는 주시만 내가 맡음」 스위치 (기본 켬)', '"kickMarkedFocusOnly",get' in rd('UI.lua') and 'kickMarkedFocusOnly=true' in _k)
+
+_b=rd('Modules/Kick/Briefing.lua'); _i=_b.index('  elseif event=="PLAYER_ENTERING_WORLD" then',_b.index('elseif event=="CHALLENGE_MODE_COMPLETED"')); _j=_b.index('    refreshListening()',_i)
+P=lupa.LuaRuntime(unpack_returned_tuples=True)
+P.execute("""RDE={ResetUnassignedInterruptSession=function() RESET=RESET+1 end}; ID=10; DB={briefingSessionInstanceID=10,rotationEnabled=true}
+local function activeChallenge() return false end
+local function partyInstanceInfo() return true,ID end
+local function getDB() return DB end
+sessionConfigured=false; unassignedResetDone=false
+function PEW(...) RESET=0; sessionConfigured=false; unassignedResetDone=false
+""" + _b[_i:_j].replace('  elseif event=="PLAYER_ENTERING_WORLD" then','') + """
+return sessionConfigured,RESET end""")
+check('2.18.2 순번: 같은 던전 /reload → 정한 순번 유지 · 새로 입장/다른 던전 → 예전처럼 비움',
+      tuple(P.eval('{PEW(false,true)}').values())==(True,0) and tuple(P.eval('{PEW(false,false)}').values())==(False,1)
+      and (P.execute('ID=11'),tuple(P.eval('{PEW(false,true)}').values()))[1][0]==False)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

@@ -880,10 +880,17 @@ frame:SetScript("OnEvent",function(_,event,...)
     challengeStarted=activeChallenge() and true or false
     local inPartyInstance,instanceID=partyInstanceInfo()
     local db=getDB()
-    if inPartyInstance and instanceID>0 and db and tonumber(db.briefingSessionInstanceID or 0)~=instanceID then
+    local sameDungeon=db and tonumber(db.briefingSessionInstanceID or 0)==instanceID
+    if inPartyInstance and instanceID>0 and db and not sameDungeon then
       unassignedResetDone=false
       sessionConfigured=false
       db.briefingSessionInstanceID=instanceID
+    end
+    -- 2.18.2: 같은 던전에서 /reload 하면 「배정됨」 표시만 사라져서, 쐐기가 시작될 때 순번이 단독으로 초기화됐다.
+    -- 던전에 들어올 때 이미 한 번 비우므로, 남아 있는 배정은 이 던전에서 정한 것이다.
+    if inPartyInstance and isReloadingUi and db and (db.rotationEnabled or db.briefingAssignmentActive) and sameDungeon then
+      sessionConfigured=true
+      unassignedResetDone=true
     end
     -- 로딩 화면을 거쳐 새 쐐기 준비 구역으로 들어온 경우 이전 자동 배정을 한 번만 제거한다.
     -- /reload는 현재 브리핑을 보존하고, 진행 중인 쐐기도 건드리지 않는다.

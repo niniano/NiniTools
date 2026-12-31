@@ -23,6 +23,7 @@ local defaults = {
   iconSize=40, timerTextSize=18, alertTextSize=18, textGap=8,
   -- 2.17.2: EXBoss 쓰레기 시전 「Kick」 소리를 주시 몹에서는 끄고 NiniKick 순번 판단만 남김
   exbossKickFocusGate=true,
+  kickMarkedFocusOnly=true,      -- 2.18.2: 징표 있는 주시만 NiniKick 이 맡음 · 나머지는 EXBoss 프로필대로
   kickOnlyInterruptible=false,   -- 2.18.2: 차단 되는 시전만 알림 (음성)
 }
 local db, isRogue, alert
@@ -1621,6 +1622,8 @@ local function resolveInterruptRuleForFocus()
   if assignmentActive and marker and marker~=base.marker then
     return nil,marker,"other-marker"
   end
+  -- 2.18.2 (사용자 「내가 징표 주시 잡았을 때만」): 징표가 없는 주시는 맡지 않음. 비밀값이면 징표가 있는 것.
+  if state=="none" and db.kickMarkedFocusOnly~=false then return nil,nil,"none" end
   return base,marker,state
 end
 
@@ -1988,6 +1991,11 @@ local function setCurrentOrder(value,reason)
   
 end
 
+-- 차단자 값이 있으면(숨겨져 있어도) 누군가 차단 기술로 끊은 것 · 없으면 스턴 등
+function RDE.IsKickedBySomeone(interruptedBy)
+  return (type(issecretvalue)=="function" and issecretvalue(interruptedBy)) or interruptedBy~=nil
+end
+
 local function updateOrderAfterCast(interrupted,eventName,interruptedBy)
   local rule=interruptState.activeRule or baseInterruptRule()
   if not rule.rotationEnabled then return end
@@ -2006,6 +2014,11 @@ local function updateOrderAfterCast(interrupted,eventName,interruptedBy)
     else
       setCurrentOrder(nextOrder(expected,rule),"정상 차단")
     end
+  elseif interrupted and expected~=(interruptState.myOrder or currentInterruptOrder(rule)) and actualUnit~="player"
+    and (actualUnit and not (rotationRoster[expected] and rotationRoster[expected].unit) or (not actualUnit and RDE.IsKickedBySomeone(interruptedBy))) then
+    -- 2.18.2: 파티원이 끊었는데 몇 순번인지 모름(손으로 맞춘 로테 · 게임이 차단자를 숨김). 내가 끊은 건 아니고
+    -- 내 차례도 아니었으므로 그 순번이 끊은 것으로 보고 넘긴다. 안 넘기면 내 차례가 영영 안 온다.
+    setCurrentOrder(nextOrder(expected,rule),expected.."순번이 끊은 것으로 봄")
   elseif interrupted and actualUnit then
     -- 로테이션 외 인원이 차단했다면 원래 담당자의 차단은 사용되지 않았으므로 순서를 유지한다.
     MS.adaptivePack=true
@@ -2556,7 +2569,9 @@ interruptEventFrame:SetScript("OnEvent",function(_,event,unit,castGUID,spellID,a
     RDE.CheckFocusMidCast()
     return
   elseif event=="RAID_TARGET_UPDATE" then
-    readFocusMarker()
+    local _,state=readFocusMarker()
+    -- 2.18.2: 주시 매크로의 징표가 시전 시작보다 늦게 찍히면 그때 맡는다
+    if state~="none" and not interruptState.active then RDE.CheckFocusMidCast() end
     return
   elseif event=="SPELL_UPDATE_COOLDOWN" then
     if interruptState.active and not interruptState.alertPlayed then evaluateFocusInterruptCast(true,"내 차단 쿨 갱신") end
@@ -2705,6 +2720,16 @@ RDE.SetInterruptMarker=function(index)
   return true
 end
 
+-- 2.18.2: 설정창에서 고른 로테 인원 · 순서도 「손으로 맞춘 배정」 으로 표시한다.
+--   (던전에 새로 들어가면 예전처럼 단독으로 시작 → 던전 안에서 고르거나 브리핑을 받음)
+function RDE.ApplyManualRotation()
+  if RDE.MarkBriefingSessionConfigured then RDE.MarkBriefingSessionConfigured("manual-rotation") end
+  if db.rotationEnabled then db.freeFocusSolo=false
+  elseif not db.briefingAssignmentActive then db.freeFocusSolo=true end
+  rebuildRotationRoster()
+  resetInterruptState(true)
+end
+
 RDE.SetRotationSize=function(size)
   if not db then return false end
   size=tonumber(size)
@@ -2713,12 +2738,14 @@ RDE.SetRotationSize=function(size)
     db.rotationEnabled=false
     db.interruptSize=2 -- keep a valid stored size for future 2/3-person re-enable
     db.interruptOrder=1
+    RDE.ApplyManualRotation()
     return true
   end
   if size~=2 and size~=3 then return false end
   db.rotationEnabled=true
   db.interruptSize=size
   if (db.interruptOrder or 1)>size then db.interruptOrder=size end
+  RDE.ApplyManualRotation()
   return true
 end
 
@@ -2727,7 +2754,7 @@ RDE.SetInterruptOrder=function(order)
   order=tonumber(order)
   if not order or order<1 or order>3 then return false end
   db.interruptOrder=order
-  
+  RDE.ApplyManualRotation()
   return true
 end
 
