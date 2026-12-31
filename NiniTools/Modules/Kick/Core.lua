@@ -23,6 +23,7 @@ local defaults = {
   iconSize=40, timerTextSize=18, alertTextSize=18, textGap=8,
   -- 2.17.2: EXBoss 쓰레기 시전 「Kick」 소리를 주시 몹에서는 끄고 NiniKick 순번 판단만 남김
   exbossKickFocusGate=true,
+  kickImportantNoFocus=true,     -- 2.18.2: 맡은 주시가 없을 때 「!」 시전에 차단 음성
   kickMarkedFocusOnly=true,      -- 2.18.2: 징표 있는 주시만 NiniKick 이 맡음 · 나머지는 EXBoss 프로필대로
   kickOnlyInterruptible=false,   -- 2.18.2: 차단 되는 시전만 알림 (음성)
 }
@@ -111,7 +112,18 @@ local function styleEdges(frame,r,g,b,a)
   for _,t in pairs(frame.__nkEdges) do t:SetColorTexture(r,g,b,a) end
 end
 
-local function P(msg) DEFAULT_CHAT_FRAME:AddMessage("|cff00cfff니니차단|r "..tostring(msg)) end
+-- 2.18.2: 디버그를 켜 두면 줄마다 시각을 붙여 저장한다 (/reload 하면 대화창이 비워져서 확인 기록이 사라짐 · /nk log 로 다시 봄)
+RDE.DEBUG_LOG_MAX=800
+function RDE.DebugLog(msg)
+  local d=RogueDefensivesDB
+  if type(d)~="table" or not d.debug then return end
+  if type(issecretvalue)=="function" and issecretvalue(msg) then return end
+  if type(d.debugLog)~="table" then d.debugLog={} end
+  local log=d.debugLog
+  log[#log+1]=date("%m/%d %H:%M:%S").." "..tostring(msg)
+  while #log>RDE.DEBUG_LOG_MAX do table.remove(log,1) end
+end
+local function P(msg) DEFAULT_CHAT_FRAME:AddMessage("|cff00cfff니니차단|r "..tostring(msg)); RDE.DebugLog(msg) end
 local function copyDefaultValue(value)
   if type(value)~="table" then return value end
   local copy={}
@@ -863,11 +875,14 @@ end
 -- 한밤 쐐기에서는 차단 가능 여부(notInterruptible)가 비밀값이라 애드온이 읽고 판단할 수 없다. 소리 파일도 비밀값을 못 받는다.
 -- 대신 게임이 허용한 길(비밀값 → 숫자 → 글자 → TTS)로 넘기면, 차단 되는 시전이면 「차단」, 아니면 빈 글자가 되어 조용하다.
 --   EvaluateColorValueFromBoolean(불가, 0, 1) → TruncateWhenZero("" 또는 "1") → WrapString(링크 모양으로 감쌈) → StripHyperlinks("차단"만 남김)
-local function interruptibleText(notInterruptible,text)
+local function interruptibleText(notInterruptible,text,important)
   local curve,str=C_CurveUtil,C_StringUtil
   if not (curve and curve.EvaluateColorValueFromBoolean and str and str.TruncateWhenZero and str.WrapString and str.StripHyperlinks) then return false end
   return pcall(function()
-    local n=curve.EvaluateColorValueFromBoolean(notInterruptible,0,1)
+    -- important 를 주면 「게임이 중요로 표시한 시전」 일 때만 1 (느낌표 「!」 와 같은 기준)
+    local on=1
+    if type(important)~="nil" then on=curve.EvaluateColorValueFromBoolean(important,1,0) end
+    local n=curve.EvaluateColorValueFromBoolean(notInterruptible,0,on)
     local wrapped=str.WrapString(str.TruncateWhenZero(n),"|Haddon:NiniKick:","|h"..text.."|h")
     return str.StripHyperlinks(wrapped)
   end)
@@ -895,6 +910,41 @@ local function focusCastState()
 end
 RDE.FocusCastState=focusCastState
 
+local function speakSecret(spoken)
+  local nt=_G.NiniTools
+  local rate=0
+  if C_TTSSettings and C_TTSSettings.GetSpeechRate then
+    local okR,v=pcall(C_TTSSettings.GetSpeechRate); if okR then rate=safeNum(v) or 0 end
+  end
+  return (pcall(C_VoiceChat.SpeakText,(nt and nt.TTSVoiceID) and nt:TTSVoiceID() or 0,spoken,rate,100,true))
+end
+
+-- 2.18.2 (사용자 「주시 안 잡고 있을 땐 느낌표 뜨는 주요 시전에 킥 소리」)
+-- 이름표에 「!」 가 뜨는 시전(중요 + 차단 가능)을 음성으로 알린다. 중요 여부도 비밀값이라 소리 파일 대신 TTS.
+function RDE.SpeakImportantCast(unit,channel)
+  if not db or db.enabled==false or not db.interruptEnabled or db.kickImportantNoFocus==false then return "off" end
+  if RDE.FocusIsMine() then return "focus" end
+  local left=RDE.PlayerKickRemaining()
+  if left==nil or left>.05 then return "cooldown" end
+  local fn,niAt,idAt=UnitCastingInfo,8,9
+  if channel then fn,niAt,idAt=UnitChannelInfo,7,8 end
+  if type(fn)~="function" or not (C_Spell and C_Spell.IsSpellImportant) then return "api" end
+  local r={pcall(fn,unit)}
+  if not r[1] or not (isSecret(r[2]) or r[2]~=nil) then return "no-cast" end
+  local ni=r[niAt+1]
+  local okI,important=pcall(C_Spell.IsSpellImportant,r[idAt+1])
+  if not okI or (not isSecret(important) and important==nil) then return "api" end
+  if not isSecret(ni) and not isSecret(important) then
+    if ni==true or important~=true then return "not-important" end
+    if PlaySoundFile then pcall(PlaySoundFile,RDE.BUILTIN_KICK_SOUND_PATH,db.soundChannel or "Master") end
+    return "sound"
+  end
+  if not RDE.InterruptibleVoiceReady() then return "voice-unavailable" end
+  local ok,spoken=interruptibleText(ni,"차단",important)
+  if not ok or not speakSecret(spoken) then return "voice-failed" end
+  return "voice"
+end
+
 -- true = 처리함(말했거나 조용히 넘어감) · false = 평소처럼 Kick 소리
 local function speakIfInterruptible(text)
   if not db.kickOnlyInterruptible then return false,"sound" end
@@ -907,12 +957,7 @@ local function speakIfInterruptible(text)
   if not RDE.InterruptibleVoiceReady() then return false,"음성 판정 못 씀 · 소리" end
   local ok,spoken=interruptibleText(ni,text)
   if not ok then return false,"음성 판정 실패 · 소리" end
-  local nt=_G.NiniTools
-  local rate=0
-  if C_TTSSettings and C_TTSSettings.GetSpeechRate then
-    local okR,v=pcall(C_TTSSettings.GetSpeechRate); if okR then rate=safeNum(v) or 0 end
-  end
-  if not pcall(C_VoiceChat.SpeakText,(nt and nt.TTSVoiceID) and nt:TTSVoiceID() or 0,spoken,rate,100,true) then return false,"TTS 실패 · 소리" end
+  if not speakSecret(spoken) then return false,"TTS 실패 · 소리" end
   return true,"음성 (끊을 수 있을 때만 들림)"
 end
 
@@ -1831,6 +1876,8 @@ local function playerKickRemaining()
   return remaining
 end
 
+RDE.PlayerKickRemaining=playerKickRemaining
+
 local function focusCastRemaining()
   local duration
   if UnitCastingDuration then
@@ -2274,6 +2321,16 @@ end
 -- 그대로 두는 경우: 쐐기 밖 · 주시 없음 · 주시 몹 죽음 · 주시가 아군 ·
 --   담당 징표가 아니라 NiniKick 이 안 맡는 주시 (끄면 어느 쪽에서도 소리가 안 남 — 2.17.2 에서 겪은 문제)
 function RDE.DebugPrint(msg) if db and db.debug then P(msg) end end
+
+-- NiniKick 이 지금 맡고 있는 주시가 있는지 (쐐기 · 살아 있는 적 · 담당 징표)
+function RDE.FocusIsMine()
+  if not db or not db.interruptEnabled or not activeMythicPlus() or not UnitExists("focus") then return false end
+  local okDead,dead=pcall(function() return UnitIsDead and UnitIsDead("focus")==true end)
+  if okDead and dead then return false end
+  local okFriend,friend=pcall(function() return UnitCanAttack and UnitCanAttack("player","focus")==false end)
+  if okFriend and friend then return false end
+  return resolveInterruptRuleForFocus()~=nil
+end
 
 function RDE.ShouldMuteExternalKick()
   if not db or db.exbossKickFocusGate==false or not db.interruptEnabled then return false,"off" end
@@ -2886,7 +2943,10 @@ SlashCmdList.NINIKICK=function(input)
     else
       db.debug=not db.debug
     end
-    P("디버그 "..(db.debug and "켜짐" or "꺼짐"))
+    P("디버그 "..(db.debug and "켜짐 · 기록은 저장됩니다 (/nk log 로 보기 · 복사)" or "꺼짐"))
+  elseif c=="log" then
+    if a=="clear" then db.debugLog={}; P("디버그 기록을 비웠습니다.")
+    elseif _G.NiniTools and _G.NiniTools.UI and _G.NiniTools.UI.ShowKickLog then _G.NiniTools.UI:ShowKickLog() end
   elseif c=="briefing" then
     if RDE.HandleBriefingCommand then RDE.HandleBriefingCommand(a) else P("브리핑 모듈을 찾지 못했습니다.") end
   elseif c=="hide" then

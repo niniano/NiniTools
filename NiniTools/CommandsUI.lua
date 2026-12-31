@@ -33,6 +33,7 @@ local GROUPS = {
     { "차단 상태", "NINIKICK", "status", "/nk status" },
     { "차단 순번 상태", "NINIKICK", "kickstate", "/nk kickstate" },
     { "차단 디버그", "NINIKICK", "debug", "/nk debug" },
+    { "차단 디버그 기록 보기 · 복사", "NINIKICK", "log", "/nk log" },
     { "생존기 알림(Naowh) 상태", "NINISR", "status", "/nininsr status" },
     { "생존기 대상 디버그", "NINISR", "targetdebug", "/nininsr targetdebug" },
     { "AoE18 대체 상태", "NINISR", "fallbackstatus", "/nininsr fallbackstatus" },

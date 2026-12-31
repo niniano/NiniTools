@@ -664,6 +664,17 @@ local function syncListening()
   if castEventsRegistered then refreshAll() end
 end
 
+-- 2.18.2: 맡은 주시가 없을 때 「!」 시전을 음성으로도 알림. 시전 시작에만 한 번 (쐐기 · 추종자 던전 · 레이드는 뺌)
+local function speakForUnit(unit,channel)
+  if type(unit)~="string" or not unit:match("^nameplate%d+$") then return end
+  if not enabled() or inRaidInstance() or not UnitAffectingCombat("player") or not hostileUnit(unit) then return end
+  if type(RDE.SpeakImportantCast)~="function" then return end
+  local ok,why=pcall(RDE.SpeakImportantCast,unit,channel)
+  -- 비밀값이라 들렸는지는 알 수 없음 → 대화창은 안 채우고 기록에만
+  if ok and why~="off" and why~="focus" and RDE.DebugLog then RDE.DebugLog("「!」 음성 · "..unit.." · "..tostring(why)) end
+end
+RDE.SpeakForUnit=speakForUnit
+
 -- 2.6.2: 확인용 테스트 (/nini bang test)
 -- 쐐기 밖에서도 「!」를 몇 초 동안 띄운다. 대상 이름표가 있으면 거기에, 없으면 화면 가운데 가짜 이름표에.
 -- 중요 여부를 secret 값으로 판단하지 않고 그냥 보이게 하는 것뿐이라 전투 판정과 상관없다.
@@ -822,12 +833,12 @@ frame:SetScript("OnEvent",function(_,event,unit)
     return
   elseif event=="UNIT_SPELLCAST_CHANNEL_START" then
     updateDisplay(unit,true,true)
-    C_Timer.After(0,function() updateDisplay(unit,true,false) end)
+    C_Timer.After(0,function() updateDisplay(unit,true,false); speakForUnit(unit,true) end)
     return
   elseif event=="UNIT_SPELLCAST_START" then
     updateDisplay(unit,false,true)
     -- Kick Core의 focus 상태가 같은 이벤트에서 먼저/나중에 갱신될 수 있으므로 다음 프레임에 한 번 더 담당 레이어만 맞춘다.
-    C_Timer.After(0,function() updateDisplay(unit,false,false) end)
+    C_Timer.After(0,function() updateDisplay(unit,false,false); speakForUnit(unit,false) end)
     return
   elseif event=="UNIT_SPELLCAST_STOP" or event=="UNIT_SPELLCAST_INTERRUPTED" or event=="UNIT_SPELLCAST_CHANNEL_STOP" then
     finishForUnit(unit)

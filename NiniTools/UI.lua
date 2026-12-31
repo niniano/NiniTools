@@ -2161,6 +2161,46 @@ function UI:BuildNSRT()
   p.RefreshVault()
 end
 
+-- 2.18.2: 차단 디버그 기록 (저장됨 · 복사용)
+function UI:ShowKickLog()
+  local d=NT:GetKickDB()
+  local log=d and type(d.debugLog)=="table" and d.debugLog or {}
+  local f=self.kickLogFrame
+  if not f then
+    f=CreateFrame("Frame","NiniToolsKickLog",UIParent,"BackdropTemplate")
+    f:SetSize(620,460); f:SetPoint("CENTER",0,40)
+    f:SetFrameStrata("DIALOG"); f:SetToplevel(true)
+    f:EnableMouse(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart",f.StartMoving); f:SetScript("OnDragStop",f.StopMovingOrSizing)
+    self:Backdrop(f,C.bg,C.border)
+    tinsert(UISpecialFrames,"NiniToolsKickLog")
+    local title=self:Font(f,13,"차단 디버그 기록",C.text); title:SetPoint("TOPLEFT",16,-14)
+    f.sub=self:Font(f,8,"",C.muted); f.sub:SetPoint("TOPLEFT",16,-36); f.sub:SetPoint("RIGHT",-16,0); f.sub:SetJustifyH("LEFT")
+    local close=self:Button(f,"×",24,24,function() f:Hide() end); close:SetWidth(24); close:SetPoint("TOPRIGHT",-8,-8)
+    local clear=self:Button(f,"비우기",72,24,function() local k=NT:GetKickDB(); if k then k.debugLog={} end; UI:ShowKickLog() end)
+    clear:SetPoint("TOPRIGHT",-40,-8)
+    local box=CreateFrame("Frame",nil,f,"BackdropTemplate")
+    box:SetPoint("TOPLEFT",14,-58); box:SetPoint("BOTTOMRIGHT",-14,14)
+    self:Backdrop(box,C.panel,C.border)
+    local scroll=self:ScrollArea(box)
+    scroll:SetPoint("TOPLEFT",8,-8); scroll:SetPoint("BOTTOMRIGHT",-22,8)
+    local edit=CreateFrame("EditBox",nil,scroll)
+    edit:SetMultiLine(true); edit:SetAutoFocus(false); edit:SetFontObject(ChatFontNormal)
+    edit:SetWidth(556); edit:SetTextInsets(2,2,2,2)
+    edit:SetScript("OnEscapePressed",function(s) s:ClearFocus() end)
+    edit:SetScript("OnTextChanged",function(s,user) if user and s:GetText()~=f.copyText then s:SetText(f.copyText); s:HighlightText() end end)
+    scroll:SetScrollChild(edit)
+    f.scroll,f.edit=scroll,edit
+    self.kickLogFrame=f
+  end
+  f.sub:SetText((d and d.debug) and "디버그 켜짐 · 최근 800줄까지 저장 · 전체 선택됨 → Ctrl+C" or "디버그 꺼짐 · 「차단 디버그」 를 켜면 그때부터 저장됩니다")
+  f.copyText=#log>0 and ("NiniTools "..tostring(NT.VERSION).." 차단 디버그 기록\n"..table.concat(log,"\n")) or "저장된 기록이 없습니다."
+  f:Show()
+  f.edit:SetText(f.copyText); f.edit:SetHeight(math.max(10,(#log+3)*16))
+  f.edit:SetFocus(); f.edit:HighlightText()
+  f.scroll:SetVerticalScroll(0); if f.scroll.NiniUpdate then f.scroll.NiniUpdate() end
+end
+
 -- 2.7.2: NSRT 메모 넣기 창. 지금 NSRT 프로필에 없는 보관 메모를 골라서 넣는다.
 -- 2.8.9: 보스 풀 애드온 부하 기록 보기 (최근 풀부터 · 풀마다 부하 큰 애드온 5개)
 function UI:ShowPerfLog()
@@ -2454,7 +2494,7 @@ function UI:BuildKick()
   autoNote:SetPoint("BOTTOMLEFT",216,18); autoNote:SetPoint("RIGHT",-18,0); autoNote:SetJustifyH("LEFT")
 
   -- 3) Important mob marker -------------------------------------------------------------
-  local important=self:AccordionSection(p,"important","중요몹 ! 표시","쐐기 · 추종자 던전 · 레이드 중요 시전을 이름표 느낌표로 강조",494,false)
+  local important=self:AccordionSection(p,"important","중요몹 ! 표시","쐐기 · 추종자 던전 · 레이드 중요 시전을 이름표 느낌표로 강조",516,false)
   local impLeft=CreateFrame("Frame",nil,important.body)
   impLeft:SetPoint("TOPLEFT",0,0); impLeft:SetPoint("BOTTOMLEFT",0,0); impLeft:SetWidth(450)
   p.importantRow=self:Toggle(impLeft,"중요몹 ! 표시 사용","importantCastMarkerEnabled",get,function(v)
@@ -2521,10 +2561,12 @@ function UI:BuildKick()
   p.importantRaidRow=self:Toggle(impLeft,"레이드에서도 표시","importantCastRaidEnabled",get,function()
     if _G.NiniKick and _G.NiniKick.ImportantCastRefreshAll then pcall(_G.NiniKick.ImportantCastRefreshAll) end
   end,-412)
+  -- 2.18.2: 맡은 주시가 없을 때 「!」 시전에 음성
+  p.importantVoiceRow=self:Toggle(impLeft,"주시 없을 때 「!」 시전에 「차단」 음성","kickImportantNoFocus",get,nil,-434)
   local bangTest=self:Button(impLeft,"이름표에 띄워 보기 (10초)",186,24,function()
     NT:CallSlash("NINIKICK","bang test 10")
   end)
-  bangTest:SetPoint("TOPLEFT",18,-458)
+  bangTest:SetPoint("TOPLEFT",18,-480)
   local posReset=self:Button(impLeft,"위치 초기화",96,24,function()
     local d=get(); if not d then return end
     d.importantCastOffsetX,d.importantCastOffsetY=0,0

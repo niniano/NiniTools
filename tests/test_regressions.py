@@ -1451,5 +1451,40 @@ check('2.18.2 순번: 같은 던전 /reload → 정한 순번 유지 · 새로 �
       tuple(P.eval('{PEW(false,true)}').values())==(True,0) and tuple(P.eval('{PEW(false,false)}').values())==(False,1)
       and (P.execute('ID=11'),tuple(P.eval('{PEW(false,true)}').values()))[1][0]==False)
 
+
+_a=_k.index('local function interruptibleText('); _b=_k.index("local function setFontSize(")
+V=lupa.LuaRuntime(unpack_returned_tuples=True)
+V.execute("""RDE={BUILTIN_KICK_SOUND_PATH="kick"}; db={interruptEnabled=true}; SAID={}; PLAYED=0; MINE=false; LEFT=0; SEC=true; NI=false; IMP=true; CH=false
+local function safeNum(v) if type(v)=="number" then return v end end
+local function S(v) if SEC then return {secret=true,v=v} end return v end
+issecretvalue=function(v) return type(v)=="table" and v.secret==true end
+local function un(v) if issecretvalue(v) then return v.v,true end return v,false end
+local function W(v,s) if s then return {secret=true,v=v} end return v end
+C_CurveUtil={EvaluateColorValueFromBoolean=function(b,t,f) local x,s=un(b); local r=x and t or f; if not x then r=f else r=t end; local rv,rs=un(r); return W(rv,s or rs) end}
+C_StringUtil={TruncateWhenZero=function(n) local x,s=un(n); return W(x==0 and "" or tostring(x),s) end,
+  WrapString=function(i,p,q) local x,s=un(i); return W(x=="" and "" or p..x..q,s) end,
+  StripHyperlinks=function(t) local x,s=un(t); x=x:gsub("|H.-|h(.-)|h","%1"); return W(x,s) end}
+C_VoiceChat={SpeakText=function(id,t) table.insert(SAID,(un(t))) end}
+PlaySoundFile=function() PLAYED=PLAYED+1 end
+C_Spell={IsSpellImportant=function() return S(IMP) end}
+UnitCastingInfo=function() if not CH then return S("x"),"","",1,2,false,S("g"),S(NI),S(5) end end
+UnitChannelInfo=function() if CH then return S("x"),"","",1,2,false,S(NI),S(5) end end
+RDE.FocusIsMine=function() return MINE end; RDE.PlayerKickRemaining=function() return LEFT end
+""" + _k[_a:_b] + "\nGO=function() SAID={}; PLAYED=0; local w=RDE.SpeakImportantCast('nameplate1',CH); return w..':'..#SAID..':'..tostring(SAID[1])..':'..PLAYED end")
+def imp(x): V.execute(x); return V.eval('GO()')
+check('2.18.2 「!」 음성: 중요 + 차단 가능 → 「차단」 · 중요 아님 / 차단 불가 → 빈 글자', imp('')=='voice:1:차단:0' and imp('IMP=false')=='voice:1::0' and imp('IMP=true; NI=true')=='voice:1::0' and imp('IMP=false; NI=true')=='voice:1::0')
+check('2.18.2 「!」 음성: 채널링도 같음 · 값이 안 숨겨졌으면 Kick 소리', imp('IMP=true; NI=false; CH=true')=='voice:1:차단:0' and imp('CH=false; SEC=false')=='sound:0:nil:1' and imp('NI=true')=='not-important:0:nil:0')
+check('2.18.2 「!」 음성: 맡은 주시 있음 · 내 차단 쿨 · 설정 끔 → 안 함', imp('NI=false; SEC=true; MINE=true')=='focus:0:nil:0' and imp('MINE=false; LEFT=5')=='cooldown:0:nil:0' and imp('LEFT=0; db.kickImportantNoFocus=false')=='off:0:nil:0')
+_a=_k.index('RDE.DEBUG_LOG_MAX=800'); _b=_k.index('local function copyDefaultValue(')
+D=lupa.LuaRuntime(unpack_returned_tuples=True)
+D.execute("""RDE={}; RogueDefensivesDB={debug=true}; date=function() return "12/31 20:00:00" end; CHAT=0
+DEFAULT_CHAT_FRAME={AddMessage=function() CHAT=CHAT+1 end}; BAD={}; issecretvalue=function(v) return v==BAD end
+""" + _k[_a:_b] + """
+P("첫 줄"); RDE.DebugLog(BAD); n1=#RogueDefensivesDB.debugLog; l1=RogueDefensivesDB.debugLog[1]
+for i=1,900 do RDE.DebugLog("x"..i) end; n2=#RogueDefensivesDB.debugLog; l2=RogueDefensivesDB.debugLog[800]
+RogueDefensivesDB={debug=false}; P("y"); n3=RogueDefensivesDB.debugLog""")
+check('2.18.2 디버그 기록: 시각 붙여 저장 · 800줄까지 · 비밀값/꺼짐이면 저장 안 함', D.eval('n1')==1 and D.eval('l1')=='12/31 20:00:00 첫 줄' and D.eval('n2')==800 and D.eval('l2').endswith('x900') and D.eval('n3') is None and D.eval('CHAT')==2)
+check('2.18.2 설정: 「!」 음성 스위치 (기본 켬) · 기록 보기 명령', '"kickImportantNoFocus",get' in rd('UI.lua') and 'kickImportantNoFocus=true' in _k and 'function UI:ShowKickLog()' in rd('UI.lua') and '"/nk log"' in rd('CommandsUI.lua') and 'speakForUnit(unit,false) end)' in rd('Modules/Kick/ImportantCast.lua'))
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
