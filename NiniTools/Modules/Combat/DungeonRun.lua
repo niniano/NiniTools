@@ -89,6 +89,7 @@ function DR:Finish(reason)
   run.ended = run.left or now()
   run.left = nil
   run.reason = reason
+  run.entryLoot = nil
   local dur = run.ended - (run.start or run.ended)
   if dur >= MIN_KEEP_SEC or #(run.bosses or {}) > 0 then
     table.insert(db.runs, run)
@@ -119,6 +120,7 @@ end
 local function markEntry(run)
   run.entryAt = now()
   run.entryGold, run.entrySpent, run.entryXP, run.entryDeaths = run.gold or 0, run.spent or 0, run.xp or 0, run.deaths or 0
+  run.entryLoot = NT.LootValue and NT.LootValue.CopyCounts(run.loot) or nil   -- 2.19.0
 end
 function DR:CheckZone(loading)
   if not self:IsEnabled() or type(GetInstanceInfo) ~= "function" then return end
@@ -287,14 +289,23 @@ function DR:RollSummary(run)
     needWon, needAll, #items > 0 and (" · 얻음 " .. table.concat(items, " ")) or "")
 end
 
+-- 2.19.0: 이 판에서 주운 아이템 값 (상점가) · 개수 · 값이 큰 순서 목록
+function DR:LootStats(run)
+  if not (NT.LootValue and run and run.loot) then return 0, 0, {} end
+  local list, n, v = NT.LootValue:List(run.loot)
+  return v, n, list
+end
+
 -- 한 줄 요약 (홈 · 설정 화면용)
 function DR:Line(run)
   local xpRate = ""
   local dur = self:Elapsed(run)
   if (run.xp or 0) > 0 and dur > 60 then xpRate = string.format(" (%s/시간)", DR.XP(run.xp / dur * 3600)) end
   local needWon, needAll = DR:RollStats(run)
-  return string.format("%s · %s · %s · 골드 +%s · XP %s%s · 보스 %d%s%s",
-    run.date or "?", run.name or "?", DR.Clock(dur), DR.Money(run.gold), DR.XP(run.xp), xpRate,
+  local lootV = DR:LootStats(run)
+  return string.format("%s · %s · %s · 골드 +%s%s · XP %s%s · 보스 %d%s%s",
+    run.date or "?", run.name or "?", DR.Clock(dur), DR.Money(run.gold),
+    lootV > 0 and (" · 아이템 +" .. DR.Money(lootV)) or "", DR.XP(run.xp), xpRate,
     #(run.bosses or {}), (run.deaths or 0) > 0 and (" · 죽음 " .. run.deaths) or "",
     needAll > 0 and string.format(" · 입찰 %d/%d", needWon, needAll) or "")
 end
@@ -525,9 +536,11 @@ function DR:SplitWing(run, wingKey)
     if (r.t or 0) >= offset then r.t = (r.t or 0) - offset; nr.rolls = nr.rolls or {}; nr.rolls[#nr.rolls + 1] = r else keepRolls[#keepRolls + 1] = r end
   end
   run.rolls = (#keepRolls > 0) and keepRolls or nil
+  if NT.LootValue then run.loot, nr.loot = NT.LootValue.SplitSince(run.loot, run.entryLoot) end   -- 2.19.0: 주운 아이템도 나눔
   run.gold, run.spent, run.xp, run.deaths = run.entryGold or run.gold, run.entrySpent or run.spent, run.entryXP or run.xp, run.entryDeaths or run.deaths
   run.ended, run.left, run.reason = at, nil, "wing"
   run.entryAt, run.entryGold, run.entrySpent, run.entryXP, run.entryDeaths = nil, nil, nil, nil, nil
+  run.entryLoot = nil
   if (run.ended - (run.start or run.ended)) >= MIN_KEEP_SEC or #run.bosses > 0 then
     table.insert(db.runs, run)
     while #db.runs > KEEP do table.remove(db.runs, 1) end

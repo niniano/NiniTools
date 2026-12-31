@@ -2990,6 +2990,16 @@ function UI:BuildGold()
     return lines
   end
   local function showGoldEntryTip(row)
+    local l=row.loot   -- 2.19.0: 주운 아이템 줄 = 게임 아이템 툴팁 + 개수 · 값
+    if l and GameTooltip then
+      GameTooltip:SetOwner(row,"ANCHOR_RIGHT")
+      if l.link and pcall(GameTooltip.SetHyperlink,GameTooltip,l.link) and GameTooltip:NumLines()>0 then GameTooltip:AddLine(" ")
+      else GameTooltip:AddLine("그 밖의 아이템",1,1,1) end
+      GameTooltip:AddDoubleLine("주운 개수",tostring(l.n),1,1,1,1,1,1)
+      GameTooltip:AddDoubleLine("상점가 합계",UI:MoneyInline(l.v,false),1,1,1,1,1,1)
+      GameTooltip:Show()
+      return
+    end
     local e=row.entry
     if not e or not GameTooltip then return end
     -- 2.17.1: 품목이 하나면 게임 아이템 툴팁을 그대로 띄우고 그 아래에 거래 내용을 붙임
@@ -3195,6 +3205,17 @@ function UI:BuildGold()
     px=px+54
   end
 
+  -- 2.19.0: 거래 내역 ↔ 주운 아이템 (같은 칸을 같이 씀)
+  if NT.LootValue then
+    p.lootButton=self:Button(right,"주운 아이템",100,24,function()
+      p.goldLootView=not p.goldLootView; p.ledgerOffset=0; p:RefreshLedger()
+    end)
+    p.lootButton:SetPoint("TOPLEFT",px+8,-40)
+    p.lootNote=self:Font(right,9,"상점에 팔 때의 값이에요 · 경매장 시세가 아니고, 골드 합계에는 더하지 않아요.",C.muted)
+    p.lootNote:SetPoint("TOPLEFT",16,-77); p.lootNote:SetPoint("RIGHT",-14,0); p.lootNote:SetJustifyH("LEFT")
+    p.lootNote:Hide()
+  end
+
   p.filterButtons={}
   local fx=14
   for _,it in ipairs(FILTERS) do
@@ -3220,7 +3241,7 @@ function UI:BuildGold()
   search:SetAutoFocus(false); search:SetFontObject("GameFontHighlight")
   search:SetTextInsets(0,0,0,0)
   p.searchBox=search
-  p.searchPlaceholder=self:Font(searchBg,9,"상대 / 내용 검색",C.muted)
+  p.searchPlaceholder=self:Font(searchBg,9,"상대 / 내용 / 아이템 검색",C.muted)
   p.searchPlaceholder:SetPoint("LEFT",searchIcon,"RIGHT",7,0)
   search:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
   search:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
@@ -3238,6 +3259,7 @@ function UI:BuildGold()
   local headKind=self:Font(right,9,"구분",C.muted); headKind:SetPoint("TOPLEFT",105,-149); headKind:SetWidth(82); headKind:SetJustifyH("LEFT")
   local headAmount=self:Font(right,9,"금액",C.muted); headAmount:SetPoint("TOPLEFT",191,-149); headAmount:SetWidth(142); headAmount:SetJustifyH("LEFT")
   local headWho=self:Font(right,9,"상대 · 내용",C.muted); headWho:SetPoint("TOPLEFT",338,-149); headWho:SetPoint("RIGHT",-16,0); headWho:SetJustifyH("LEFT")
+  p.ledgerTitleText,p.ledgerHeads=rt,{headTime,headKind,headAmount,headWho}
 
   local list=CreateFrame("Frame",nil,right)
   list:SetPoint("TOPLEFT",14,-172); list:SetPoint("TOPRIGHT",-14,-172); list:SetHeight(192); list:EnableMouseWheel(true)
@@ -3297,6 +3319,42 @@ function UI:BuildGold()
     for _,b in ipairs(self.filterButtons) do setButtonActive(b,b.filterId==self.goldFilter) end
 
     local query=(self.goldSearch or ""):lower()
+    -- 2.19.0: 주운 아이템 보기 (기간 · 캐릭터 · 검색은 거래 내역과 같이 씀)
+    local loot=self.goldLootView and NT.LootValue~=nil
+    if self.lootButton then
+      setButtonActive(self.lootButton,loot)
+      self.lootNote:SetShown(loot)
+      for _,b in ipairs(self.filterButtons) do b:SetShown(not loot) end
+      self.ledgerTitleText:SetText(loot and "주운 아이템" or "최근 거래 내역")
+      for i,t in ipairs(loot and {"개수","비중","상점가 합계","아이템"} or {"날짜/시간","구분","금액","상대 · 내용"}) do self.ledgerHeads[i]:SetText(t) end
+    end
+    if loot then
+      local list,totalN,totalV=NT.LootValue:Recent(self.goldDays,self.selectedChar)
+      local items={}
+      for _,l in ipairs(list) do
+        if query=="" or tostring(l.link or "그 밖의 아이템"):lower():find(query,1,true) then items[#items+1]=l end
+      end
+      self.ledgerTotal=#items
+      local visible=self.ledgerVisibleRows or 8
+      self.ledgerOffset=clamp(self.ledgerOffset or 0,0,math.max(0,#items-visible))
+      for i,row in ipairs(self.ledgerRows) do
+        local l=(i<=visible) and items[self.ledgerOffset+i] or nil
+        row.entry=nil; row.loot=l
+        if l then
+          row.time:SetText(l.n.."개")
+          row.kind:SetText(totalV>0 and string.format("%.1f%%",l.v/totalV*100) or "-")
+          row.kind:SetTextColor(C.muted[1],C.muted[2],C.muted[3],1)
+          row.amount:SetText(UI:MoneyInline(l.v,false))
+          row.amount:SetTextColor(C.text[1],C.text[2],C.text[3],1)
+          row.who:SetText(goldItemText("그 밖의 아이템",l.link,1))
+          row:Show()
+        else row:Hide() end
+      end
+      self.ledgerEmpty:SetShown(#items==0)
+      if #items==0 then self.ledgerEmpty:SetText(query~="" and "검색에 맞는 아이템이 없어요." or "아직 주운 아이템 기록이 없어요. 이 버전부터 줍는 아이템을 셉니다.") end
+      self.ledgerMore:SetText(#items>0 and string.format("%d–%d / %d종 · 전체 %d개 · 합계 %s",self.ledgerOffset+1,math.min(self.ledgerOffset+visible,#items),#items,totalN,UI:MoneyInline(totalV,false)) or "")
+      return
+    end
     local entries={}
     for _,e in ipairs(NT:GetRecentGoldEntries(self.goldDays,self.selectedChar)) do
       if filterMatch(e.kind,self.goldFilter) then
@@ -3317,6 +3375,7 @@ function UI:BuildGold()
     self.ledgerOffset=clamp(self.ledgerOffset or 0,0,maximum)
     local offset=self.ledgerOffset
     for i,row in ipairs(self.ledgerRows) do
+      row.loot=nil
       local e=(i<=visible) and entries[offset+i] or nil
       if e then
         row.time:SetText(date("%m/%d %H:%M",e.t))

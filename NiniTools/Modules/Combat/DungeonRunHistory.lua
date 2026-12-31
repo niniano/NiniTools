@@ -147,7 +147,7 @@ function DR:PaintHistory()
       end
     end
   end
-  frame.hint:SetText(string.format("완료된 판 %d개 · 최근 기록 순서 (최근 30판 유지)", count))
+  frame.hint:SetText(string.format("완료된 판 %d개 · 최근 30판 유지 · 골드는 주운 아이템 값 포함", count))
   if compare then
     frame.best:SetText(string.format("%s · 기록 %d판 · 전부 잡은 판 %d · 최고 %s", compare.name or "던전", same, cleared,
       best and self.Clock(best) or (wingUnknown and "날개 확인 중" or "아직 없음")))
@@ -163,7 +163,8 @@ function DR:PaintHistory()
       local needWon, needAll = self:RollStats(r)
       frame.rows[i]:SetText(string.format("%s  %s  %s  ·  XP %s  ·  +%s%s",
         r.date or "--", r.name or "던전", self.Clock(elapsed),
-        tostring(math.floor(tonumber(r.xp) or 0)), self.Money(r.gold),
+        tostring(math.floor(tonumber(r.xp) or 0)),
+        self.Money((r.gold or 0) + (self.LootStats and self:LootStats(r) or 0)),   -- 2.19.0: 골드 + 주운 아이템 값
         needAll > 0 and string.format("  ·  입찰 %d/%d", needWon, needAll) or ""))
       frame.rows[i]:Show()
     else frame.rows[i]:Hide() end

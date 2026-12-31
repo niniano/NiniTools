@@ -352,7 +352,7 @@ L.execute('local DR={}; _DR=DR\n'+(_cs or 'local function comma(n) return tostri
 _c=L.eval('_DR.Coins(11530)')
 check('2.16.1 던전 골드: 1골 15실 30코 → 동전 그림 3개 (글자 없음)', _c.count('|T')==3 and 'GoldIcon' in _c and 'SilverIcon' in _c and 'CopperIcon' in _c and '골' not in _c and _c.startswith('1|T'))
 check('2.16.1 던전 골드: 0 인 단위는 뺌 · 0 이면 0코퍼', L.eval('_DR.Coins(10030)').count('|T')==2 and 'Silver' not in L.eval('_DR.Coins(10030)') and L.eval('_DR.Coins(0)').startswith('0|T') and 'Copper' in L.eval('_DR.Coins(0)'))
-check('2.16.1 던전 골드: 패널 카드 · 작은 창 · 지출은 동전 그림 · 카드는 12 까지 줄임', _drp.count('self.Coins(')==3 and 'self.Money(' not in _drp and '{ 15, 13, 12 }' in _drp)
+check('2.16.1 던전 골드: 패널 카드 · 작은 창 · 지출은 동전 그림 · 카드는 12 까지 줄임', _drp.count('self.Coins(')>=3 and 'self.Money(' not in _drp and '{ 15, 13, 12 }' in _drp)
 check('2.16.1 던전 패널: 1시간 인스턴스 네모 5칸 (쓴 만큼 채움 · 다 차면 빨강 · 미니에선 숨김)', 'p.hourSq[i] = sq' in _drp and 'i <= usage and (full and "bad" or "accent") or "line"' in _drp and 'ui.hourBox:SetShown(not mini)' in _drp)
 _toc_f=rd('NiniTools_Camelot.toc'); _toc_r=rd('NiniTools.toc')
 check('2.15 퀘템: 포에버 TOC 에만 (본섭 제외)', 'Modules\\QuestItems\\QuestItemData.lua' in _toc_f and 'Modules\\QuestItems\\QuestItems.lua' in _toc_f and 'QuestItems' not in _toc_r)
@@ -1545,6 +1545,83 @@ RDE.ReevaluateActiveInterrupt=function() N=(N or 0)+1; if T>=LATE then interrupt
 RUN=function() while #Q>0 do local x=table.remove(Q,1); T=x[1]; x[2]() end end
 """+_k[_a:_b]+"\nLATE=2.5; scheduleCooldownRechecks({}); RUN()")
 check('2.18.2 주시: 쿨이 계산보다 늦게 풀려도 다시 보고 알림', X.eval('AT')<3.2 and X.eval('N')==2)
+
+# ---------- 2.19.0: 주운 아이템 값 (상점가) ----------
+def loot_runtime():
+    D=dash_runtime()
+    D.execute(r"""
+LOOT_ITEM_SELF="아이템을 획득했습니다: %s"; LOOT_ITEM_SELF_MULTIPLE="아이템을 획득했습니다: %sx%d"
+LOOT_ITEM_PUSHED_SELF="아이템을 획득했습니다: %s"; LOOT_ITEM_PUSHED_SELF_MULTIPLE="아이템을 획득했습니다: %sx%d"
+LOOT_ITEM_BONUS_ROLL_SELF="추가 전리품을 획득했습니다: %s"
+SECRET={}; issecretvalue=function(v) return v==SECRET end
+NOW=1798718400; time=function(t) return t and os.time(t) or NOW end
+PRICE={[4306]=600,[9375]=18400,[7]=0}
+GetItemInfo=function(link) local id=tonumber(link:match("item:(%d+)")); local p=PRICE[id]; if not p then return nil end
+  return "이름",link,2,1,1,"","",1,"",1,p end
+Q={}; C_Timer.After=function(s,f) Q[#Q+1]=f end
+RUNQ=function() local q=Q; Q={}; for _,f in ipairs(q) do f() end end
+Enum={PlayerInteractionType={Merchant=5,MailInfo=17,Gossip=3}}
+NiniGoldDB={}; function NT:GetGoldDB() return NiniGoldDB end
+CHAR="아즈샤라-하레"; NT.GoldCharKey=function() return CHAR end
+A="|cffffffff|Hitem:4306::::::::|h[비단 옷감]|h|r"; B="|cff1eff00|Hitem:9375::::::::|h[초록 투구]|h|r"; N="|cff0070dd|Hitem:555::::::::|h[처음 보는 검]|h|r"
+""")
+    D.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('Modules/Gold/LootValue.lua'))
+    D.execute('LV=NT.LootValue; LV:OnEvent("PLAYER_LOGIN"); function say(m) LV:OnEvent("CHAT_MSG_LOOT",m) end; function sum(d,c) local l,n,v=LV:Recent(d or 1,c); return n..":"..v..":"..#l end')
+    return D
+D=loot_runtime()
+D.execute('say("아이템을 획득했습니다: "..A.."x3"); say("아이템을 획득했습니다: "..A); say("추가 전리품을 획득했습니다: "..B); say("왕밤바-하이잘 님이 아이템을 획득했습니다: "..B); say("아이템을 제작했습니다: "..B); say(SECRET); say("아이템을 획득했습니다: |cff0070dd|Hbattlepet:12:1|h[펫]|h|r")')
+check('2.19.0 주운 아이템: 내가 주운 것만 (여러 개 · 추가 전리품 O · 남의 것 · 제작 · 비밀값 · 펫 X)', D.eval('sum()')=='5:20800:2')
+check('2.19.0 주운 아이템: 값이 큰 순서', D.eval('(function() local l=LV:Recent(1); return l[1].id..","..l[2].id..","..l[2].n end)()')=='9375,4306,4')
+D.execute('NOW=NOW+10; say("아이템을 획득했습니다: "..N.."x2"); s1=sum(); PRICE[555]=1000; RUNQ(); s2=sum()')
+check('2.19.0 주운 아이템: 정보가 늦게 온 아이템도 개수는 바로 · 값은 나중에', D.eval('s1')=='7:20800:3' and D.eval('s2')=='7:22800:3')
+D.execute('''LV:OnEvent("MERCHANT_SHOW"); LV:OnEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW",5); say("아이템을 획득했습니다: "..A); a1=sum()
+LV:OnEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE",5); LV:OnEvent("MERCHANT_CLOSED"); say("아이템을 획득했습니다: "..A); a2=sum()
+NOW=NOW+2; say("아이템을 획득했습니다: "..A); a3=sum()
+LV:OnEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW",3); say("아이템을 획득했습니다: "..A); a4=sum()
+LV:OnEvent("MAIL_SHOW"); LV:OnEvent("PLAYER_REGEN_DISABLED"); say("아이템을 획득했습니다: "..A); a5=sum()''')
+check('2.19.0 주운 아이템: 상점 · 우편 창이 열린 동안과 닫은 직후는 안 셈 · 대화 창은 셈 · 전투가 시작되면 다시 셈',
+      [D.eval('a%d'%i).split(':')[0] for i in range(1,6)]==['7','7','8','9','10'])
+D.execute('''local t=date("%Y-%m-%d",NOW-86400*3); NiniGoldDB.loot[t]={["다른-캐릭"]={[4306]={n=10,v=6000,link=A}}}; b1=sum(1); b7=sum(7); bc=sum(7,"다른-캐릭")
+for i=1,120 do NiniGoldDB.loot[string.format("2020-%03d",i)]={} end; LV:Prune(); local k=0; for _ in pairs(NiniGoldDB.loot) do k=k+1 end; kept=k''')
+check('2.19.0 주운 아이템: 기간 · 캐릭터로 보기 · 90일만 보관', D.eval('b1').split(':')[0]=='10' and D.eval('b7').split(':')[0]=='20' and D.eval('bc')=='10:6000:1' and D.eval('kept')==90)
+D.execute('LV.MAX_ITEMS=3; for i=1000,1009 do PRICE[i]=10; say("아이템을 획득했습니다: |cffffffff|Hitem:"..i.."::|h[잡템]|h|r") end; local l,n=LV:Recent(1,CHAR); o1=#l; o2=0; for _,e in ipairs(l) do if e.id==0 then o2=e.n end end')
+check('2.19.0 주운 아이템: 종류 상한을 넘으면 「그 밖의 아이템」 한 줄로', D.eval('o1')==4 and D.eval('o2')==10)
+# 던전 기록
+D=loot_runtime()
+D.execute('''DR=NT.DungeonRun; DR:Begin("줄파락",209,"일반",nil); DR:Current().gold=5000; say("아이템을 획득했습니다: "..B); say("아이템을 획득했습니다: "..A.."x2"); NOW=NOW+1800; DR:RefreshPanel()
+lt=NiniToolsDungeonRunPanel.loot.label._text; v1=DR:LootStats(DR:Current()); ln=DR:Line(DR:Current())''')
+check('2.19.0 던전 기록: 주운 아이템 값 + 골드로 시간당 (19600 + 5000 → 30분 = 시간당 49200)', D.eval('v1')==19600 and D.eval('lt')==D.eval('"주운 아이템 + "..DR.Coins(19600).." · 합쳐서 시간당 "..DR.Coins(49200)') and '아이템 +1골 96실' in D.eval('ln'))
+D.execute('''DR:Finish("manual"); DR:ToggleHistory(); DR:PaintHistory(); h=NiniToolsDungeonHistoryPanel.rows[1]._text; keep=NiniToolsDB.modules.dungeonRun.runs[1].entryLoot
+say("아이템을 획득했습니다: "..B); after=DR:LootStats(NiniToolsDB.modules.dungeonRun.runs[1])''')
+check('2.19.0 최근 기록: 골드 + 주운 아이템 값 · 끝난 판에는 더 안 쌓임', '+2골 46실' in D.eval('h') and D.eval('keep') is None and D.eval('after')==19600)
+D.execute('''local L=NT.LootValue; local b={[1]={n=3,v=30,link="a"},[2]={n=1,v=5,link="b"}}; local m=L.CopyCounts(b); b[1].n=5; b[1].v=50; b[3]={n=1,v=7,link="c"}
+local x,y=L.SplitSince(b,m); sp=x[1].n..x[1].v..x[2].n..tostring(x[3]).."/"..y[1].n..y[1].v..tostring(y[2])..y[3].v; p0,p1=L.SplitSince(nil,nil)''')
+check('2.19.0 던전 날개가 바뀌면 주운 아이템도 앞 판 · 새 판으로 나눔', D.eval('sp')=='3301nil/220nil7' and D.eval('p0') is None and D.eval('p1') is None)
+check('2.19.0 본섭 · 포에버 둘 다 실음 (골드 다음)', all('Modules\\Gold\\Gold.lua\nModules\\Gold\\LootValue.lua' in rd(t).replace('\r','') for t in('NiniTools.toc','NiniTools_Camelot.toc')))
+# 설정창 골드 페이지: 거래 내역 ↔ 주운 아이템
+_u=rd('UI.lua').replace('\r','')
+_a=_u.index('  p.RefreshLedger=function(self,summary)'); _b=_u.index('  local function setCard(card,amount,income',_a)
+D.execute(r"""
+local function w() local o; o=setmetatable({_shown=true},{__index=function(t,k) return function(s,v) if k=="SetText" then s._t=v elseif k=="Show" then s._shown=true elseif k=="Hide" then s._shown=false elseif k=="SetShown" then s._shown=v and true or false end end end}); return o end
+C={muted={1,1,1},text={1,1,1},accent={1,1,1},warn={1,1,1}}
+UI={MoneyInline=function(_,v) return tostring(v) end,GoldColor=function() return {1,1,1} end,ColorText=function(_,t) return t end}
+local function clamp(v,a,b) return math.max(a,math.min(b,v)) end
+local function setButtonActive(b,on) b.on=on end
+local function filterMatch() return true end
+local function goldItemText(n,l) return l and l:match("%[(.-)%]") or n end
+local function goldEntryItemText() end
+function NT:GetGoldSummary() return {characters={}} end
+function NT:GetRecentGoldEntries() return {{t=NOW,kind="quest",amount=5,detail="퀘"}} end
+function NT:GetGoldKindLabel() return "퀘스트" end
+p={goldDays=1,goldFilter="ALL",goldSearch="",ledgerVisibleRows=2,periodButtons={},filterButtons={w()},ledgerRows={},ledgerTitle=w(),lootButton=w(),lootNote=w(),ledgerTitleText=w(),ledgerHeads={w(),w(),w(),w()},ledgerEmpty=w(),ledgerMore=w()}
+for i=1,3 do local r=w(); r.time,r.kind,r.amount,r.who=w(),w(),w(),w(); p.ledgerRows[i]=r end
+"""+_u[_a:_b]+r"""
+NiniGoldDB.loot={}; NOW=NOW+5; say("아이템을 획득했습니다: "..A.."x2"); say("아이템을 획득했습니다: "..B)
+p:RefreshLedger(); g1=p.ledgerRows[1].who._t..tostring(p.filterButtons[1]._shown)..p.ledgerHeads[1]._t
+p.goldLootView=true; p:RefreshLedger(); g2=p.ledgerRows[1].who._t.."|"..p.ledgerRows[1].kind._t.."|"..p.ledgerRows[2].time._t.."|"..tostring(p.filterButtons[1]._shown).."|"..p.ledgerHeads[1]._t.."|"..tostring(rawget(p.ledgerRows[1],"entry"))
+p.goldSearch="비단"; p:RefreshLedger(); g3=p.ledgerRows[1].who._t..tostring(p.ledgerRows[2]._shown)
+p.goldSearch=""; p.goldLootView=false; p:RefreshLedger(); g4=p.ledgerRows[1].who._t..tostring(rawget(p.ledgerRows[1],"loot"))..tostring(p.lootNote._shown)""")
+check('2.19.0 골드 페이지: 「주운 아이템」 보기 ↔ 거래 내역 · 검색', D.eval('g1')=='퀘true날짜/시간' and D.eval('g2')=='초록 투구|93.9%|2개|false|개수|nil' and D.eval('g3')=='비단 옷감false' and D.eval('g4')=='퀘nilfalse')
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

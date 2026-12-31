@@ -14,7 +14,8 @@ local CARD_W = math.floor((WIDTH - 24 - 6) / 2)   -- 카드 두 칸 · 가운데
 local ROW_H, MINI_H = 27, 134   -- 2.14.0: 미니 아래 최고 판 차이 한 줄 (124 → 134)
 -- 2.14.0: 페이스 칸(진행 바 + 처치 줄 4줄)이 -80 ~ -180 → 2×2 칸은 그 아래 (-186 · -242), 보스 목록은 -307 부터
 local PACE_Y, SEG_MAX = -80, 16   -- 2.15.0: 위 처치 줄(4줄)은 없애고 아래 보스 목록 한 곳에 시각 · 차이를 붙임 (사용자 「위랑 아래랑 중복」)
-local CARD_FIRST_Y, CARD_H, CARD_SECOND_Y, BOSS_TITLE_Y, BOSS_ROWS_Y = -116, 50, -172, -237, -261
+local CARD_FIRST_Y, CARD_H, CARD_SECOND_Y, BOSS_TITLE_Y, BOSS_ROWS_Y = -116, 50, -172, -257, -281
+local LOOT_Y = -230   -- 2.19.0: 칸 아래 「주운 아이템」 한 줄 (보스 목록은 20 내려감)
 local ORIGIN_X, ORIGIN_Y = -420, 160
 local COLORS = {
   bg = { .058, .073, .092 }, top = { .078, .104, .128 }, card = { .105, .131, .155 },
@@ -25,6 +26,7 @@ local COLORS = {
 local HOUR_SQ, HOUR_GAP = 8, 3   -- 2.16.1: 1시간 인스턴스 네모 크기 · 간격
 local ui, unlocked, page, lastRun = nil, false, 1, nil
 local SAMPLE = { name = "줄파락 · 미리보기", start = 0, gold = 255300, xp = 3398,
+  loot = { [9375] = { n = 1, v = 18400, link = "|cff1eff00|Hitem:9375::::::::|h[미리보기 · 초록 아이템]|h|r" }, [4306] = { n = 12, v = 7200, link = "|cffffffff|Hitem:4306::::::::|h[비단 옷감]|h|r" } },
   deaths = 0, outside = 0, bosses = { { id = 1, name = "안투술", t = 180 }, { id = 2, name = "순교자 데카", t = 300 } },
   rolls = { { link = "|cff1eff00|Hitem:9375::::::::|h[미리보기 · 초록 아이템]|h|r", kind = "need", won = true, t = 200 },
             { link = "|cff0070dd|Hitem:9379::::::::|h[미리보기 · 파랑 아이템]|h|r", kind = "greed", won = true, t = 320 } } }
@@ -281,6 +283,15 @@ local function build()
     makeCard(p.detail, 12, CARD_FIRST_Y, "진행 시간"), makeCard(p.detail, 12 + CARD_W + 6, CARD_FIRST_Y, "획득 경험치"),
     makeCard(p.detail, 12, CARD_SECOND_Y, "획득 골드"), makeCard(p.detail, 12 + CARD_W + 6, CARD_SECOND_Y, "시간당 경험치"),
   }
+  -- 2.19.0: 주운 아이템 값 (상점가) 한 줄 · 마우스를 올리면 값이 큰 순서로 아이템
+  p.loot = CreateFrame("Frame", nil, p.detail)
+  p.loot:SetPoint("TOPLEFT", 12, LOOT_Y); p.loot:SetSize(WIDTH - 24, 16)
+  p.loot.label = text(p.loot, 11, "muted")
+  p.loot.label:SetPoint("LEFT", 0, 0); p.loot.label:SetWidth(WIDTH - 24)
+  if p.loot.EnableMouse then p.loot:EnableMouse(true) end
+  if p.loot.SetMouseClickEnabled then p.loot:SetMouseClickEnabled(false) end   -- 툴팁만 · 클릭은 뒤로 통과
+  p.loot:SetScript("OnEnter", function(self) DR:LootTooltip(self) end)
+  p.loot:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   p.bossHeader = text(p.detail, 13, "txt")
   p.bossHeader:SetPoint("TOPLEFT", 12, BOSS_TITLE_Y)
   p.source = text(p.detail, 11, "muted")
@@ -390,6 +401,34 @@ function DR:PaceModel(run, rows, dur, sample)
   return { best = best, bestT = bestT, kills = kills, next = nextRow, last = last, dur = dur }
 end
 
+-- 2.19.0: 「주운 아이템 + 값 · 합쳐서 시간당 값」 (골드가 있으면 동 단위는 뺌 · 한 줄에 들어가게)
+local function roundCoins(v)
+  v = math.floor(tonumber(v) or 0)
+  return v >= 10000 and v - v % 100 or v
+end
+function DR:LootText(run, dur)
+  local v, n = self:LootStats(run)
+  local total = v + (run.gold or 0)
+  local rate = (dur > 60 and total > 0) and (" · 합쳐서 시간당 " .. self.Coins(roundCoins(total / dur * 3600))) or ""
+  if n == 0 then return "주운 아이템 없음" .. rate end
+  return "주운 아이템 + " .. self.Coins(roundCoins(v)) .. rate
+end
+function DR:LootTooltip(owner)
+  if not GameTooltip then return end
+  local run = self:Current()
+  local v, n, list = self:LootStats(run)
+  if n == 0 then return end
+  GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+  GameTooltip:AddLine("주운 아이템 " .. n .. "개 · 상점가 기준", 1, 1, 1)
+  for i = 1, math.min(15, #list) do
+    local e = list[i]
+    GameTooltip:AddDoubleLine((e.link or "그 밖의 아이템") .. (e.n > 1 and (" ×" .. e.n) or ""), self.Coins(e.v), 1, 1, 1, 1, 1, 1)
+  end
+  if #list > 15 then GameTooltip:AddLine("외 " .. (#list - 15) .. "종", .62, .69, .73) end
+  GameTooltip:AddDoubleLine("합계", self.Coins(v), .95, .69, .23, 1, 1, 1)
+  GameTooltip:Show()
+end
+
 function DR:PaintPace(m)
   local info
   if not m.best then
@@ -472,6 +511,7 @@ function DR:PaintPanel(full)
   c[2]:SetValue(short(run.xp) .. " XP")
   c[3]:SetValue("+ " .. self.Coins(run.gold))
   c[4]:SetValue(dur > 60 and (short((run.xp or 0) / dur * 3600) .. " XP") or "-")
+  ui.loot.label:SetText(self:LootText(run, dur))
   ui.seg:Paint(rows)
   self:PaintPace(self:PaceModel(run, rows, dur, sample))
   ui.bossHeader:SetText(string.format("보스 진행 현황   %d/%d", done, total))
@@ -570,7 +610,7 @@ function DR:PaintPanel(full)
     ui.itemMore:SetText(string.format("… 앞의 %d개 더 (던전이 끝나면 채팅에 전부)", more))
     itemsH = itemsH + 14
   end
-  ui:SetHeight(math.max(312, base + itemsH + 38))
+  ui:SetHeight(math.max(332, base + itemsH + 38))
 end
 
 function DR:RefreshPanel()

@@ -185,6 +185,9 @@ local function currentCharacterKey()
   local realm = realmName() or knownRealmFor(name) or "Unknown"
   return realm .. "-" .. name
 end
+if type(_G.NiniTools) == "table" then   -- 2.19.0: 주운 아이템 값(LootValue.lua)도 같은 캐릭터 키를 씀
+  _G.NiniTools.GoldCharKey = function() return charKey or currentCharacterKey() end
+end
 
 -- 빈 서버 이름으로 생긴 "-이름" 기록을 진짜 키로 합친다 (거래 내역은 그대로 옮기고 지우지 않음).
 --   합친 원래 기록은 db.mergedKeys 에 남겨 둔다.

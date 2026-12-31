@@ -2,7 +2,7 @@
 ## Title: |cffF4B23ANini|r|cffE9EDF2Tools|r
 ## Notes: NiniTools - interrupts, gold, media and quality-of-life tools
 ## Author: Nini
-## Version: 2.18.2
+## Version: 2.19.0
 ## X-License: GPL-3.0 (LICENSE.txt · NOTICE.txt)
 ## OptionalDeps: BigWigs, GTFO, EXBoss, NorthernSkyRaidTools, NaowhSmartReminders
 ## SavedVariables: NiniToolsDB
@@ -38,6 +38,7 @@ Modules\Combat\EnemyCount.lua
 Modules\Combat\Ouch.lua
 
 Modules\Gold\Gold.lua
+Modules\Gold\LootValue.lua
 Modules\Gold\Warband.lua
 Modules\Media\Media.lua
 Modules\Media\Jump.lua

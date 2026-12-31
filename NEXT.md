@@ -2,7 +2,12 @@
 
 배포 ZIP에는 안 들어가는 메모입니다 (`NiniTools/` 폴더 밖).
 
-## 2.19.0 예정 — 시즌 3 (본섭 12.2 · 2027-02-16 예정, 바뀔 수 있음 · 시즌은 약 1주 뒤)
+## 2.19.0 (브랜치 loot-value · v2.18.2 태그 뒤에 main 으로 합치기)
+- 주운 아이템 값: Modules/Gold/LootValue.lua · NiniGoldDB.loot[날짜][캐릭터][아이템ID]={n,v,link} · 던전 기록 run.loot
+- 사용자 12/31: MoneyLooter 참고 · 「2번까지 같이하자. 근데 스톱워치는 필요 없을듯」 → 타이머 · 시작/정지 버튼 없음
+- 게임 확인: 포에버/본섭 줍기 줄 인식 · 상점에서 산 것 안 세는지 · 우편 한꺼번에 받기 · 던전 패널 한 줄이 안 잘리는지
+
+## 2.20.0 예정 — 시즌 3 (본섭 12.2 · 2027-02-16 예정, 바뀔 수 있음 · 시즌은 약 1주 뒤)
 - 쐐기 8곳 전부 바뀜: Thraegar's Stand · Magisters' Terrace · Maisara Caverns · The Underrot · Iron Docks · Sanguine Depths · The Stonecore · Uldaman: Legacy of Tyr (한글 이름 · 번호는 게임 자료로 확인)
 - 바꿀 곳: DungeonSearch.lua dungeons · EnrageShiv.lua ENRAGE · SmartRemindersProfile.lua AOE18 / abilityBindings / 레이드 줄 · TrashAoEFallback.lua
 - 새 레이드 = BigWigs TheWorldcore (보스 8 모듈 이미 있음) → tools/check_bw_bindings.py 로 대조
