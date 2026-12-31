@@ -25,7 +25,7 @@ local defaults = {
   exbossKickFocusGate=true,
   kickImportantNoFocus=true,     -- 2.18.2: 맡은 주시가 없을 때 「!」 시전에 차단 음성
   kickMarkedFocusOnly=true,      -- 2.18.2: 징표 있는 주시만 NiniKick 이 맡음 · 나머지는 EXBoss 프로필대로
-  kickOnlyInterruptible=false,   -- 2.18.2: 차단 되는 시전만 알림 (음성)
+  kickOnlyInterruptible=true,    -- 2.18.2: 차단 되는 시전만 알림 (음성) · 12/31 게임 확인 뒤 기본 켬
 }
 local db, isRogue, alert
 -- 2.0.12: 단순 상태 플래그를 한 테이블로 묶어 top-level local 한도(200) 여유 확보
@@ -136,6 +136,12 @@ local function merge(d,s)
     if d[k]==nil then d[k]=copyDefaultValue(v) end
   end
   return d
+end
+-- 2.18.2 시험판에서 「차단 되는 시전만 알림」 이 꺼진 채 저장된 사람만 한 번 켠다 (그 뒤 직접 끄면 그대로)
+function RDE.MigrateKickOnly(d)
+  if type(d)~="table" or (tonumber(d.kickOnlyRev) or 0)>=1 then return end
+  d.kickOnlyInterruptible=true
+  d.kickOnlyRev=1
 end
 local function safeNum(v) if type(issecretvalue)=="function" and issecretvalue(v) then return nil end; local ok,n=pcall(tonumber,v); return ok and n or nil end
 local function safeBool(v)
@@ -2114,8 +2120,9 @@ local function alertDecision(rule)
   return false,false,why or "rotation"
 end
 
-local function scheduleCooldownRechecks(rule)
+local function scheduleCooldownRechecks(rule,try)
   local serial=interruptState.serial
+  try=(try or 0)+1
   if not rule.rotationEnabled then
     -- 시전 시작 때 발차기가 쿨이어도, 시전 도중 쿨이 돌아오면 그 순간 다시 판단한다.
     local remaining=playerKickRemaining()
@@ -2124,6 +2131,8 @@ local function scheduleCooldownRechecks(rule)
         if not db or not db.interruptEnabled then return end
         if serial~=interruptState.serial or not interruptState.active then return end
         if RDE.ReevaluateActiveInterrupt then RDE.ReevaluateActiveInterrupt("내 차단 쿨 회복") end
+        -- 2.18.2: 쿨이 계산보다 조금 늦게 풀리면 다시 본다 (안 그러면 그 시전은 끝까지 조용)
+        if not interruptState.alertPlayed and try<8 then scheduleCooldownRechecks(rule,try) end
       end)
     end
     return
@@ -3188,7 +3197,7 @@ ef:SetScript("OnEvent",function(_,ev,arg)
     local oldTextSize=oldDB and (oldDB.alertTextSize or oldDB.simpleTextSize)
     local oldTimerSize=oldDB and oldDB.timerTextSize
     local oldTextGap=oldDB and (oldDB.textGap or oldDB.simpleGap)
-    RogueDefensivesDB=merge(RogueDefensivesDB,defaults); db=RogueDefensivesDB
+    RogueDefensivesDB=merge(RogueDefensivesDB,defaults); db=RogueDefensivesDB; RDE.MigrateKickOnly(db)
     RDE.LoadCombatTimerSharedPosition()
     db.combatTimerUnlocked=false
     if type(db.briefingParticipants)~="table" then db.briefingParticipants={} end

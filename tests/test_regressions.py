@@ -1401,7 +1401,7 @@ check('2.18.2 주시 변경: 시전 안 함 · 아군 · 쐐기 밖 · 그 사�
       and (V.execute('ENEMY=true; MP=false'),V.eval('RUN()'))[1]==0
       and (V.execute('MP=true; MID=function() interruptState.active=true end'),V.eval('RUN()'))[1]==0
       and (V.execute('interruptState.active=false; MID=function() interruptState.serial=interruptState.serial+1 end'),V.eval('RUN()'))[1]==0)
-check('2.18.2 설정: 「차단 되는 시전만 알림 (음성)」 스위치 (기본 끔) · 주시 변경에 연결', '"kickOnlyInterruptible",get' in rd('UI.lua') and 'kickOnlyInterruptible=false' in _k and 'RDE.CheckFocusMidCast()\n    return' in _k)
+check('2.18.2 설정: 「차단 되는 시전만 알림 (음성)」 스위치 (기본 켬) · 주시 변경에 연결', '"kickOnlyInterruptible",get' in rd('UI.lua') and 'kickOnlyInterruptible=true' in _k and 'RDE.CheckFocusMidCast()\n    return' in _k)
 
 
 _k=rd('Modules/Kick/Core.lua')
@@ -1520,6 +1520,31 @@ L1=SUM(); L2=SUM(); N=CALLS; MP=false; GO("nameplate1"); D.kickImportantNoFocus=
 check('2.18.2 「!」 음성: 「!」 그림을 꺼도(Frogv 등) 나옴 · 쐐기/추종자 밖 · 스위치 끔 → 안 함', W.eval('N')==3 and W.eval('CALLS')==3)
 check('2.18.2 「!」 음성 요약: 실제 재생만 셈 (빈 글자 · 남의 TTS 빼고) · 비우고 다시', '확인 · 실제로 말함 1 · 내 차단 쿨 1' in W.eval('L1') and '몹 시전 2번' in W.eval('L1') and W.eval('L2') is None)
 check('2.18.2 「!」 음성: 그림이 꺼져 있어도 시전 이벤트를 들음', 'setCastEvents(enabled() or voiceWanted())' in _i)
+
+_a=_k.index('function RDE.MigrateKickOnly(d)'); _b=_k.index('local function safeNum(v)')
+G=lupa.LuaRuntime(unpack_returned_tuples=True)
+G.execute('RDE={}\n'+_k[_a:_b]+"""
+a={kickOnlyInterruptible=false}; RDE.MigrateKickOnly(a); r1=a.kickOnlyInterruptible; a.kickOnlyInterruptible=false; RDE.MigrateKickOnly(a); r2=a.kickOnlyInterruptible""")
+check('2.18.2 차단 되는 시전만: 시험판에서 꺼진 채 저장된 값 한 번 켬 · 그 뒤 직접 끄면 유지', G.eval('r1') is True and G.eval('r2') is False)
+# 시전 도중 쿨이 돌아옴
+W.execute("""Q={}; C_Timer={After=function(s,f) Q[#Q+1]={T+s,f} end}
+RUN=function() while #Q>0 do local x=table.remove(Q,1); T=math.max(T,x[1]); x[2]() end end
+D.kickImportantNoFocus=true; MP=true; SUM(); MARK=RDE.ImportantVoiceMarkCast
+RDE.PlayerKickRemaining=function() return math.max(0,READY-T) end
+RDE.SpeakImportantCast=function() CALLS=CALLS+1; if READY-T>.05 then return "cooldown" end SPOKE=T return "voice" end
+TRY=function(ready,stop) CALLS=0; SPOKE=nil; T=100; READY=100+ready; Q={}; MARK("nameplate1"); GO("nameplate1"); if stop then MARK("nameplate1") end; RUN(); return SPOKE and SPOKE-100 or -1, CALLS end""")
+check('2.18.2 「!」 음성: 시전 도중 쿨이 돌아오면 그때 말함', abs(W.eval('(TRY(1.7))')-1.75)<.001)
+check('2.18.2 「!」 음성: 그 시전이 끝났으면 · 3초 넘게 남았으면 → 안 함', W.eval('(TRY(1.7,true))')==-1 and W.eval('(TRY(8))')==-1 and W.eval('CALLS')==1)
+W.execute('RDE.PlayerKickRemaining=function() return 1 end; RDE.SpeakImportantCast=function() CALLS=CALLS+1; return "cooldown" end; CALLS=0; Q={}; GO("nameplate1"); RUN()')
+check('2.18.2 「!」 음성: 쿨이 안 풀리면 4번까지만 다시 봄', W.eval('CALLS')==5)
+_a=_k.index('local function scheduleCooldownRechecks('); _b=_k.index('local function evaluateFocusInterruptCast(')
+X=lupa.LuaRuntime(unpack_returned_tuples=True)
+X.execute("""T=0; Q={}; C_Timer={After=function(s,f) Q[#Q+1]={T+s,f} end}; db={interruptEnabled=true}; interruptState={serial=1,active=true}; RDE={}
+local function playerKickRemaining() return T<LATE and math.max(1,2-T) or 0 end
+RDE.ReevaluateActiveInterrupt=function() N=(N or 0)+1; if T>=LATE then interruptState.alertPlayed=true; AT=T end end
+RUN=function() while #Q>0 do local x=table.remove(Q,1); T=x[1]; x[2]() end end
+"""+_k[_a:_b]+"\nLATE=2.5; scheduleCooldownRechecks({}); RUN()")
+check('2.18.2 주시: 쿨이 계산보다 늦게 풀려도 다시 보고 알림', X.eval('AT')<3.2 and X.eval('N')==2)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
