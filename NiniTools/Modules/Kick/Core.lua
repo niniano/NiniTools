@@ -23,6 +23,7 @@ local defaults = {
   iconSize=40, timerTextSize=18, alertTextSize=18, textGap=8,
   -- 2.17.2: EXBoss 쓰레기 시전 「Kick」 소리를 주시 몹에서는 끄고 NiniKick 순번 판단만 남김
   exbossKickFocusGate=true,
+  kickOnlyInterruptible=false,   -- 2.18.2: 차단 되는 시전만 알림 (음성)
 }
 local db, isRogue, alert
 -- 2.0.12: 단순 상태 플래그를 한 테이블로 묶어 top-level local 한도(200) 여유 확보
@@ -857,7 +858,67 @@ local function speakDefensive(text)
   speakTTS(text, (nt and nt.TTSVoiceID) and nt:TTSVoiceID() or 0)
 end
 
+-- 2.18.2: 「차단 되는 시전만 알림」
+-- 한밤 쐐기에서는 차단 가능 여부(notInterruptible)가 비밀값이라 애드온이 읽고 판단할 수 없다. 소리 파일도 비밀값을 못 받는다.
+-- 대신 게임이 허용한 길(비밀값 → 숫자 → 글자 → TTS)로 넘기면, 차단 되는 시전이면 「차단」, 아니면 빈 글자가 되어 조용하다.
+--   EvaluateColorValueFromBoolean(불가, 0, 1) → TruncateWhenZero("" 또는 "1") → WrapString(링크 모양으로 감쌈) → StripHyperlinks("차단"만 남김)
+local function interruptibleText(notInterruptible,text)
+  local curve,str=C_CurveUtil,C_StringUtil
+  if not (curve and curve.EvaluateColorValueFromBoolean and str and str.TruncateWhenZero and str.WrapString and str.StripHyperlinks) then return false end
+  return pcall(function()
+    local n=curve.EvaluateColorValueFromBoolean(notInterruptible,0,1)
+    local wrapped=str.WrapString(str.TruncateWhenZero(n),"|Haddon:NiniKick:","|h"..text.."|h")
+    return str.StripHyperlinks(wrapped)
+  end)
+end
+RDE.InterruptibleText=interruptibleText
+
+-- 비밀이 아닌 값으로 먼저 시험: 클라이언트가 기대대로 바꿔 주지 않으면 이 길을 쓰지 않는다 (이상한 글자를 읽지 않게)
+function RDE.InterruptibleVoiceReady()
+  local ok1,a=interruptibleText(false,"차단")
+  local ok2,b=interruptibleText(true,"차단")
+  return ok1 and ok2 and a=="차단" and b=="" and C_VoiceChat~=nil and C_VoiceChat.SpeakText~=nil
+end
+
+local function isSecret(v) return type(issecretvalue)=="function" and issecretvalue(v) end
+
+-- 주시가 지금 시전 중인지, 그 시전의 「차단 불가」 값 (비밀값일 수 있음)
+local function focusCastState()
+  for _,q in ipairs({{UnitCastingInfo,8},{UnitChannelInfo,7}}) do
+    if type(q[1])=="function" then
+      local r={pcall(q[1],"focus")}
+      if r[1] and (isSecret(r[2]) or r[2]~=nil) then return true,r[q[2]+1] end
+    end
+  end
+  return false,nil
+end
+RDE.FocusCastState=focusCastState
+
+-- true = 처리함(말했거나 조용히 넘어감) · false = 평소처럼 Kick 소리
+local function speakIfInterruptible(text)
+  if not db.kickOnlyInterruptible then return false,"sound" end
+  local casting,ni=focusCastState()
+  if not casting then return false,"no-cast" end
+  if not isSecret(ni) then
+    if ni==true then return true,"차단 불가 · 조용" end
+    return false,"차단 가능 · 소리"
+  end
+  if not RDE.InterruptibleVoiceReady() then return false,"음성 판정 못 씀 · 소리" end
+  local ok,spoken=interruptibleText(ni,text)
+  if not ok then return false,"음성 판정 실패 · 소리" end
+  local nt=_G.NiniTools
+  local rate=0
+  if C_TTSSettings and C_TTSSettings.GetSpeechRate then
+    local okR,v=pcall(C_TTSSettings.GetSpeechRate); if okR then rate=safeNum(v) or 0 end
+  end
+  if not pcall(C_VoiceChat.SpeakText,(nt and nt.TTSVoiceID) and nt:TTSVoiceID() or 0,spoken,rate,100,true) then return false,"TTS 실패 · 소리" end
+  return true,"음성 (끊을 수 있을 때만 들림)"
+end
+
 local function speakInterrupt(text)
+  local handled,why=speakIfInterruptible("차단")
+  RDE.lastKickVoice=why
+  if handled then return end
   -- 2.0.28: 차단 음성은 NiniTools 내장 Naowh Kick으로 고정한다.
   -- 외부 SharedMedia/TTS 선택값은 더 이상 차단 알림에 사용하지 않는다.
   local channel=(db and db.soundChannel) or "Master"
@@ -2058,7 +2119,7 @@ local function evaluateFocusInterruptCast(playAlert,reason)
     interruptState.backup=backup and true or false
     local fake={action="FEINT",name=detail}
     show(fake,{timerKnown=false},"차단",db.ttsText or "차단",spellTexture(playerInterruptSpellID() or 1766),"INTERRUPT")
-    if db.debug then P("차단 알림 실행: "..detail.." · 판단="..tostring(decision)) end
+    if db.debug then P("차단 알림 실행: "..detail.." · 판단="..tostring(decision)..(db.kickOnlyInterruptible and (" · "..tostring(RDE.lastKickVoice)) or "")) end
   elseif playAlert and db.debug and not interruptState.alertPlayed then
     local debugKey=table.concat({tostring(current),tostring(myOrder),tostring(decision)},"|")
     if interruptState.lastDebugDecision~=debugKey then
@@ -2079,13 +2140,13 @@ end
 local function focusCastBarIDSafe(value)
   local id=safeNum(value)
   if id then return id end
-  local function read(fn)
+  local function read(fn,index)
     if type(fn)~="function" then return nil end
-    local ok,a,b,c,d,e,f,g,h,i,j=pcall(fn,"focus")
-    if not ok then return nil end
-    return safeNum(j)
+    local r={pcall(fn,"focus")}
+    if not r[1] then return nil end
+    return safeNum(r[index+1])
   end
-  return read(UnitCastingInfo) or read(UnitChannelInfo)
+  return read(UnitCastingInfo,10) or read(UnitChannelInfo,11)   -- 2.18.2: 채널링은 11번째 값
 end
 
 local function castBarMatchesActive(castBarID)
@@ -2415,6 +2476,20 @@ function RDE.GetKickStateSummary()
 end
 
 
+-- 2.18.2: 이미 시전 중인 몹을 주시로 잡으면 시작 이벤트가 오지 않아 그 시전을 통째로 놓쳤음 → 주시를 바꾼 직후 시전 중인지 직접 본다.
+--   매크로가 주시 다음에 징표를 찍을 수 있어 잠깐 뒤에 확인 · 그 사이 주시가 또 바뀌거나 시작 이벤트가 왔으면 넘어감
+function RDE.CheckFocusMidCast()
+  local serial=interruptState.serial
+  C_Timer.After(.05,function()
+    if not db or not db.interruptEnabled then return end
+    if serial~=interruptState.serial or interruptState.active then return end
+    if not activeMythicPlus() or not UnitExists("focus") then return end
+    local okA,enemy=pcall(function() return UnitCanAttack("player","focus")==true end)
+    if okA and not enemy then return end
+    if RDE.FocusCastState() then beginFocusInterruptCast("주시 전부터 시전 중") end
+  end)
+end
+
 local interruptEventFrame=_G.NiniTools.EventDispatcher:CreateProxy("Kick.Interrupt")
 interruptEventFrame:RegisterEvent("PLAYER_FOCUS_CHANGED")
 interruptEventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -2478,6 +2553,7 @@ interruptEventFrame:SetScript("OnEvent",function(_,event,unit,castGUID,spellID,a
     readFocusMarker()
     clearActiveInterruptCast()
     if db and db.debug then P("주시 변경 · 현재순번 유지 "..(interruptState.currentOrder or 1)) end
+    RDE.CheckFocusMidCast()
     return
   elseif event=="RAID_TARGET_UPDATE" then
     readFocusMarker()
@@ -2510,7 +2586,14 @@ interruptEventFrame:SetScript("OnEvent",function(_,event,unit,castGUID,spellID,a
   if event=="UNIT_SPELLCAST_START" or event=="UNIT_SPELLCAST_CHANNEL_START" then
     beginFocusInterruptCast(event,castBarID)
   elseif event=="UNIT_SPELLCAST_INTERRUPTIBLE" then
-    if interruptState.active then interruptState.interruptible=true end
+    if interruptState.active then
+      interruptState.interruptible=true
+      -- 2.18.2: 시전 도중 보호막이 풀려 끊을 수 있게 됨. 앞 알림은 조용히 지나갔으므로 다시 알린다.
+      if db.kickOnlyInterruptible and interruptState.evaluated then
+        interruptState.alertPlayed=false
+        evaluateFocusInterruptCast(true,"차단 가능해짐")
+      end
+    end
   elseif event=="UNIT_SPELLCAST_NOT_INTERRUPTIBLE" then
     if interruptState.active then interruptState.interruptible=false end
   elseif event=="UNIT_SPELLCAST_INTERRUPTED" then

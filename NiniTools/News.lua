@@ -6,6 +6,13 @@ local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
 
 local NEWS = {
+  { version = "2.18.2", flavor = "retail", cards = {
+    { title = "쐐기 차단 알림: 놓치던 시전 고침", lines = {
+      "이미 시전 중인 몹을 주시로 잡으면 차단 알림이 안 나오던 문제를 고쳤습니다.",
+      "새 스위치 「차단 되는 시전만 알림 (음성)」: 스턴으로만 끊는 시전에는 조용합니다. 쐐기에서는 Kick 소리 대신 TTS 「차단」 으로 나옵니다 (기본 끔).",
+      "설정 › 차단 알림 / 쐐기 자동화 에서 켭니다.",
+    } },
+  } },
   { version = "2.18.1", flavor = "retail", cards = {
     { title = "쐐기 Kick 소리: 주시가 있으면 내 순번에만", lines = {
       "내가 맡은 주시 몹이 있으면 다른 몹이 시전할 때 나던 EXBoss Kick 소리도 끕니다. 차단 소리는 주시 몹 시전에서 내 순번(또는 백업)일 때만 납니다.",

@@ -1355,5 +1355,53 @@ check('2.18.1 포에버 UI 배율 자동: 켠 적 없으면 아무것도 안 바
 _ui=rd('UI.lua'); _nc=rd('Modules/Media/NaviCursor.lua')
 check('2.18.1 Navi 미리보기: 고른 반짝임 = 실제 커서와 같은 함수', 'NT.NaviConfigureSparkModel(sm,id)' in _ui and 'NT.NaviConfigureSparkModel(sparkModel, id)' in _nc and 'function NT.NaviSparkLook()' in _nc)
 
+
+# ---------- 2.18.2: 차단 되는 시전만 (비밀값 → TTS) · 시전 중인 몹을 주시 ----------
+_k=rd('Modules/Kick/Core.lua')
+_a=_k.index('local function interruptibleText('); _b=_k.index("local function setFontSize(")
+V=lupa.LuaRuntime(unpack_returned_tuples=True)
+V.execute("""RDE={BUILTIN_KICK_SOUND_PATH="kick"}; db={kickOnlyInterruptible=true}
+SAID={}; PLAYED=0; SECRET=true; NI=false; CAST=true; CHAN=false; STRIP=true
+local function safeNum(v) if type(v)=="number" then return v end end
+-- 비밀값 흉내: 표로 감싸고, 값을 직접 보면(비교 · 분기) 알 수 없게 S 로만 풀 수 있음
+local function S(v) return {secret=true,v=v} end
+issecretvalue=function(v) return type(v)=="table" and v.secret==true end
+local function un(v) if issecretvalue(v) then return v.v,true end return v,false end
+local function re(v,s) if s then return S(v) end return v end
+C_CurveUtil={EvaluateColorValueFromBoolean=function(b,t,f) local x,s=un(b); if x==nil then error("nil") end return re(x and t or f,s) end}
+C_StringUtil={TruncateWhenZero=function(n) local x,s=un(n); return re(x==0 and "" or tostring(x),s) end,
+  WrapString=function(i,p,q) local x,s=un(i); return re(x=="" and "" or p..x..q,s) end,
+  StripHyperlinks=function(t) local x,s=un(t); if STRIP then x=x:gsub("|H.-|h(.-)|h","%1") end return re(x,s) end}
+C_VoiceChat={SpeakText=function(id,t) table.insert(SAID,(un(t))) end}
+PlaySoundFile=function() PLAYED=PLAYED+1 end
+UnitCastingInfo=function() if CAST then return S("x"),"","",1,2,false,S("g"),SECRET and S(NI) or NI,S(5),nil end end
+UnitChannelInfo=function() if CHAN then return S("x"),"","",1,2,false,SECRET and S(NI) or NI,S(5) end end
+""" + _k[_a:_b] + "\nGO=function() SAID={}; PLAYED=0; speakInterrupt('x'); return #SAID, SAID[1], PLAYED end")
+def go(x): V.execute(x); return tuple(V.eval('{GO()}').values())
+check('2.18.2 차단 되는 시전만: 쐐기(비밀값) · 차단 가능 → TTS 「차단」 · Kick 소리 없음', go('NI=false')==(1,'차단',0))
+check('2.18.2 차단 되는 시전만: 쐐기(비밀값) · 차단 불가 → 빈 글자(조용)', go('NI=true')==(1,'',0))
+check('2.18.2 차단 되는 시전만: 채널링도 같음', go('CAST=false; CHAN=true')==(1,'',0) and go('NI=false')==(1,'차단',0))
+check('2.18.2 차단 되는 시전만: 값이 안 숨겨져 있으면 가능 = Kick 소리 · 불가 = 조용', V.execute('CAST=true; CHAN=false; SECRET=false; NI=false; SAID={}; PLAYED=0; speak=GO') is None and V.eval('(function() GO(); return #SAID..":"..PLAYED end)()')=='0:1' and (V.execute('NI=true'),V.eval('(function() GO(); return #SAID..":"..PLAYED end)()'))[1]=='0:0')
+check('2.18.2 차단 되는 시전만: 글자 바꾸기가 기대와 다르면 · 꺼 두면 예전 Kick 소리',
+      (V.execute('SECRET=true; NI=true; STRIP=false'),V.eval('(function() GO(); return #SAID..":"..PLAYED end)()'))[1]=='0:1'
+      and (V.execute('STRIP=true; db.kickOnlyInterruptible=false'),V.eval('(function() GO(); return #SAID..":"..PLAYED end)()'))[1]=='0:1')
+_a=_k.index('function RDE.CheckFocusMidCast()'); _b=_k.index('local interruptEventFrame=')
+V=lupa.LuaRuntime(unpack_returned_tuples=True)
+V.execute("""RDE={FocusCastState=function() return CAST end}; db={interruptEnabled=true}; CAST=true; ENEMY=true; MP=true; N=0; Q={}
+C_Timer={After=function(_,fn) table.insert(Q,fn) end}
+interruptState={serial=1,active=false}
+local function activeMythicPlus() return MP end
+UnitExists=function() return true end; UnitCanAttack=function() return ENEMY end
+local function beginFocusInterruptCast() N=N+1 end
+function RUN() N=0; RDE.CheckFocusMidCast(); if MID then MID() end; for _,f in ipairs(Q) do f() end; Q={}; return N end
+""" + _k[_a:_b])
+check('2.18.2 주시 변경: 이미 시전 중인 몹이면 바로 알림 판단', V.eval('RUN()')==1)
+check('2.18.2 주시 변경: 시전 안 함 · 아군 · 쐐기 밖 · 그 사이 시작 이벤트/주시 바뀜 → 안 함',
+      (V.execute('CAST=false'),V.eval('RUN()'))[1]==0 and (V.execute('CAST=true; ENEMY=false'),V.eval('RUN()'))[1]==0
+      and (V.execute('ENEMY=true; MP=false'),V.eval('RUN()'))[1]==0
+      and (V.execute('MP=true; MID=function() interruptState.active=true end'),V.eval('RUN()'))[1]==0
+      and (V.execute('interruptState.active=false; MID=function() interruptState.serial=interruptState.serial+1 end'),V.eval('RUN()'))[1]==0)
+check('2.18.2 설정: 「차단 되는 시전만 알림 (음성)」 스위치 (기본 끔) · 주시 변경에 연결', '"kickOnlyInterruptible",get' in rd('UI.lua') and 'kickOnlyInterruptible=false' in _k and 'RDE.CheckFocusMidCast()\n    return' in _k)
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)
