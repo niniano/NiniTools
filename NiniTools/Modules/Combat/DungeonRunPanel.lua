@@ -410,8 +410,8 @@ function DR:LootText(run, dur)
   local v, n = self:LootStats(run)
   local total = v + (run.gold or 0)
   local rate = (dur > 60 and total > 0) and (" · 합쳐서 시간당 " .. self.Coins(roundCoins(total / dur * 3600))) or ""
-  if n == 0 then return "주운 아이템 없음" .. rate end
-  return "주운 아이템 + " .. self.Coins(roundCoins(v)) .. rate
+  if n == 0 then return "Loot 없음" .. rate end
+  return "Loot + " .. self.Coins(roundCoins(v)) .. rate
 end
 function DR:LootTooltip(owner)
   if not GameTooltip then return end
@@ -419,7 +419,7 @@ function DR:LootTooltip(owner)
   local v, n, list = self:LootStats(run)
   if n == 0 then return end
   GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
-  GameTooltip:AddLine("주운 아이템 " .. n .. "개 · 상점가 기준", 1, 1, 1)
+  GameTooltip:AddLine("Loot " .. n .. "개 · 상점가 기준", 1, 1, 1)
   for i = 1, math.min(15, #list) do
     local e = list[i]
     GameTooltip:AddDoubleLine((e.link or "그 밖의 아이템") .. (e.n > 1 and (" ×" .. e.n) or ""), self.Coins(e.v), 1, 1, 1, 1, 1, 1)

@@ -305,7 +305,7 @@ function DR:Line(run)
   local lootV = DR:LootStats(run)
   return string.format("%s · %s · %s · 골드 +%s%s · XP %s%s · 보스 %d%s%s",
     run.date or "?", run.name or "?", DR.Clock(dur), DR.Money(run.gold),
-    lootV > 0 and (" · 아이템 +" .. DR.Money(lootV)) or "", DR.XP(run.xp), xpRate,
+    lootV > 0 and (" · Loot +" .. DR.Money(lootV)) or "", DR.XP(run.xp), xpRate,
     #(run.bosses or {}), (run.deaths or 0) > 0 and (" · 죽음 " .. run.deaths) or "",
     needAll > 0 and string.format(" · 입찰 %d/%d", needWon, needAll) or "")
 end

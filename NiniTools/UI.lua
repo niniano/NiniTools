@@ -3213,7 +3213,7 @@ function UI:BuildGold()
     end
     p.ledgerButton=self:Button(right,"거래 내역",84,24,showLoot(false))
     p.ledgerButton:SetPoint("TOPLEFT",px+12,-40)
-    p.lootButton=self:Button(right,"주운 아이템",92,24,showLoot(true))
+    p.lootButton=self:Button(right,"Loot",64,24,showLoot(true))
     p.lootButton:SetPoint("LEFT",p.ledgerButton,"RIGHT",6,0)
     p.lootNote=self:Font(right,9,"상점에 팔 때의 값이에요 · 경매장 시세가 아니고, 골드 합계에는 더하지 않아요.",C.muted)
     p.lootNote:SetPoint("TOPLEFT",16,-77); p.lootNote:SetPoint("RIGHT",-14,0); p.lootNote:SetJustifyH("LEFT")
@@ -3330,7 +3330,7 @@ function UI:BuildGold()
       setButtonActive(self.ledgerButton,not loot)
       self.lootNote:SetShown(loot)
       for _,b in ipairs(self.filterButtons) do b:SetShown(not loot) end
-      self.ledgerTitleText:SetText(loot and "주운 아이템" or "최근 거래 내역")
+      self.ledgerTitleText:SetText(loot and "Loot" or "최근 거래 내역")
       for i,t in ipairs(loot and {"개수","비중","상점가 합계","아이템"} or {"날짜/시간","구분","금액","상대 · 내용"}) do self.ledgerHeads[i]:SetText(t) end
     end
     if loot then

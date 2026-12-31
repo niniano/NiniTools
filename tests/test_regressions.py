@@ -1590,7 +1590,7 @@ check('2.19.0 주운 아이템: 종류 상한을 넘으면 「그 밖의 아이�
 D=loot_runtime()
 D.execute('''DR=NT.DungeonRun; DR:Begin("줄파락",209,"일반",nil); DR:Current().gold=5000; say("아이템을 획득했습니다: "..B); say("아이템을 획득했습니다: "..A.."x2"); NOW=NOW+1800; DR:RefreshPanel()
 lt=NiniToolsDungeonRunPanel.loot.label._text; v1=DR:LootStats(DR:Current()); ln=DR:Line(DR:Current())''')
-check('2.19.0 던전 기록: 주운 아이템 값 + 골드로 시간당 (19600 + 5000 → 30분 = 시간당 49200)', D.eval('v1')==19600 and D.eval('lt')==D.eval('"주운 아이템 + "..DR.Coins(19600).." · 합쳐서 시간당 "..DR.Coins(49200)') and '아이템 +1골 96실' in D.eval('ln'))
+check('2.19.0 던전 기록: 주운 아이템 값 + 골드로 시간당 (19600 + 5000 → 30분 = 시간당 49200)', D.eval('v1')==19600 and D.eval('lt')==D.eval('"Loot + "..DR.Coins(19600).." · 합쳐서 시간당 "..DR.Coins(49200)') and 'Loot +1골 96실' in D.eval('ln'))
 D.execute('''DR:Finish("manual"); DR:ToggleHistory(); DR:PaintHistory(); h=NiniToolsDungeonHistoryPanel.rows[1]._text; keep=NiniToolsDB.modules.dungeonRun.runs[1].entryLoot
 say("아이템을 획득했습니다: "..B); after=DR:LootStats(NiniToolsDB.modules.dungeonRun.runs[1])''')
 check('2.19.0 최근 기록: 골드 + 주운 아이템 값 · 끝난 판에는 더 안 쌓임', '+2골 46실' in D.eval('h') and D.eval('keep') is None and D.eval('after')==19600)
