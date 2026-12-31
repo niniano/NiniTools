@@ -911,6 +911,7 @@ end
 RDE.FocusCastState=focusCastState
 
 local function speakSecret(spoken)
+  RDE.lastVoiceAt=now()   -- 디버그 요약: 이 뒤에 TTS 재생이 시작됐는지 본다 (ImportantCast.lua)
   local nt=_G.NiniTools
   local rate=0
   if C_TTSSettings and C_TTSSettings.GetSpeechRate then
@@ -1862,6 +1863,16 @@ local function playerKickRemaining()
   if not spellID then return nil end
   local info=C_Spell and C_Spell.GetSpellCooldown and C_Spell.GetSpellCooldown(spellID)
   if type(info)~="table" then return nil end
+  if type(issecretvalue)=="function" and (issecretvalue(info.startTime) or issecretvalue(info.duration)) then
+    -- 2.18.2: 쐐기 전투 중에는 쿨 숫자가 비밀값 → 예전엔 0초(준비됨)로 읽어서 쿨인데도 알렸음.
+    --   숨기지 않는 isActive · isOnGCD 와, 내가 쓴 걸 본 시각으로 계산한다.
+    local state=partyKickState.player
+    local tracked=state and state.readyAt and math.max(0,state.readyAt-now()) or 0
+    local active,onGCD=safeBool(info.isActive),safeBool(info.isOnGCD)
+    if active==false then return 0 end
+    if active==true and onGCD~=true then return math.max(tracked,1) end   -- 언제 썼는지 못 봤어도 쿨인 건 확실
+    return tracked
+  end
   local start=safeNum(info.startTime) or 0
   local duration=safeNum(info.duration) or 0
   local modRate=safeNum(info.modRate) or 1
@@ -2895,6 +2906,9 @@ RDE.SetDisplayOption=function(key, value)
     applyAlertStyle()
     
     return true
+  elseif key=="kickImportantNoFocus" then
+    db.kickImportantNoFocus=value and true or false
+    if RDE.ImportantCastRefreshAll then pcall(RDE.ImportantCastRefreshAll) end
   elseif key=="simpleShowMechanic" then
     db.simpleShowMechanic=value and true or false
     applyAlertStyle()

@@ -1360,7 +1360,7 @@ check('2.18.1 Navi 미리보기: 고른 반짝임 = 실제 커서와 같은 함�
 _k=rd('Modules/Kick/Core.lua')
 _a=_k.index('local function interruptibleText('); _b=_k.index("local function setFontSize(")
 V=lupa.LuaRuntime(unpack_returned_tuples=True)
-V.execute("""RDE={BUILTIN_KICK_SOUND_PATH="kick"}; db={kickOnlyInterruptible=true}
+V.execute("""now=function() return 0 end; RDE={BUILTIN_KICK_SOUND_PATH="kick"}; db={kickOnlyInterruptible=true}
 SAID={}; PLAYED=0; SECRET=true; NI=false; CAST=true; CHAN=false; STRIP=true
 local function safeNum(v) if type(v)=="number" then return v end end
 -- 비밀값 흉내: 표로 감싸고, 값을 직접 보면(비교 · 분기) 알 수 없게 S 로만 풀 수 있음
@@ -1454,7 +1454,7 @@ check('2.18.2 순번: 같은 던전 /reload → 정한 순번 유지 · 새로 �
 
 _a=_k.index('local function interruptibleText('); _b=_k.index("local function setFontSize(")
 V=lupa.LuaRuntime(unpack_returned_tuples=True)
-V.execute("""RDE={BUILTIN_KICK_SOUND_PATH="kick"}; db={interruptEnabled=true}; SAID={}; PLAYED=0; MINE=false; LEFT=0; SEC=true; NI=false; IMP=true; CH=false
+V.execute("""now=function() return 0 end; RDE={BUILTIN_KICK_SOUND_PATH="kick"}; db={interruptEnabled=true}; SAID={}; PLAYED=0; MINE=false; LEFT=0; SEC=true; NI=false; IMP=true; CH=false
 local function safeNum(v) if type(v)=="number" then return v end end
 local function S(v) if SEC then return {secret=true,v=v} end return v end
 issecretvalue=function(v) return type(v)=="table" and v.secret==true end
@@ -1485,6 +1485,41 @@ for i=1,900 do RDE.DebugLog("x"..i) end; n2=#RogueDefensivesDB.debugLog; l2=Rogu
 RogueDefensivesDB={debug=false}; P("y"); n3=RogueDefensivesDB.debugLog""")
 check('2.18.2 디버그 기록: 시각 붙여 저장 · 800줄까지 · 비밀값/꺼짐이면 저장 안 함', D.eval('n1')==1 and D.eval('l1')=='12/31 20:00:00 첫 줄' and D.eval('n2')==800 and D.eval('l2').endswith('x900') and D.eval('n3') is None and D.eval('CHAT')==2)
 check('2.18.2 설정: 「!」 음성 스위치 (기본 켬) · 기록 보기 명령', '"kickImportantNoFocus",get' in rd('UI.lua') and 'kickImportantNoFocus=true' in _k and 'function UI:ShowKickLog()' in rd('UI.lua') and '"/nk log"' in rd('CommandsUI.lua') and 'speakForUnit(unit,false) end)' in rd('Modules/Kick/ImportantCast.lua'))
+
+# ---------- 2.18.2: 쐐기에서 내 차단 쿨 (비밀값) · 「!」 음성은 그림과 따로 ----------
+_a=_k.index('local function playerKickRemaining()'); _b=_k.index('RDE.PlayerKickRemaining=playerKickRemaining')
+C=lupa.LuaRuntime(unpack_returned_tuples=True)
+C.execute("""SEC={}; issecretvalue=function(v) return v==SEC end; T=100; partyKickState={}
+local function now() return T end
+local function safeNum(v) if v==SEC then return nil end return tonumber(v) end
+local function safeBool(v) if type(v)=="boolean" then return v end end
+local function playerInterruptSpellID() return 1766 end
+C_Spell={GetSpellCooldown=function() return INFO end}
+""" + _k[_a:_b] + "\nGO=playerKickRemaining")
+def kcd(x): C.execute(x); return C.eval('GO()')
+check('2.18.2 차단 쿨: 쐐기(비밀값) · 방금 씀 → 남은 초 · 쿨 아님 → 0',
+      kcd('INFO={startTime=SEC,duration=SEC,modRate=SEC,isEnabled=true,isActive=true,isOnGCD=false}; partyKickState.player={readyAt=108}')==8
+      and kcd('INFO.isActive=false')==0)
+check('2.18.2 차단 쿨: 쓴 걸 못 봤어도 쿨이면 조용 · 글쿨만이면 준비 · isActive 없는 클라이언트는 본 시각으로',
+      kcd('INFO.isActive=true; partyKickState={}')==1 and kcd('INFO.isOnGCD=true')==0 and kcd('INFO.isActive=nil; INFO.isOnGCD=nil; partyKickState={player={readyAt=103}}')==3)
+check('2.18.2 차단 쿨: 안 숨겨진 값이면 예전 계산 그대로', kcd('INFO={startTime=95,duration=15,modRate=1,isEnabled=true,isActive=true}')==10 and kcd('INFO.duration=0')==0)
+_i=rd('Modules/Kick/ImportantCast.lua')
+_a=_i.index('local function voiceWanted()'); _b=_i.index('local function syncListening()'); _c=_i.index('local voiceStats={}'); _d=_i.index('RDE.SpeakForUnit=speakForUnit')
+W=lupa.LuaRuntime(unpack_returned_tuples=True)
+W.execute("""T=100; GetTime=function() return T end; MP=true; WHY="voice"; D={interruptEnabled=true,importantCastMarkerEnabled=false}
+RDE={IsActiveMythicPlus=function() return MP end,SpeakImportantCast=function() RDE.lastVoiceAt=T; CALLS=(CALLS or 0)+1; return WHY end}
+local function db() return D end
+local function inFollowerDungeon() return FOL==true end
+local function hostileUnit() return true end
+UnitAffectingCombat=function() return true end
+""" + _i[_a:_b] + _i[_c:_d] + "\nGO=speakForUnit; SUM=voiceSummary; TTS=onTTS")
+W.execute("""GO("nameplate1"); TTS("VOICE_CHAT_TTS_PLAYBACK_STARTED",1); T=T+.6; TTS("VOICE_CHAT_TTS_PLAYBACK_FINISHED",1)
+GO("nameplate2"); TTS("VOICE_CHAT_TTS_PLAYBACK_STARTED",2); T=T+.05; TTS("VOICE_CHAT_TTS_PLAYBACK_FINISHED",2)
+WHY="cooldown"; GO("nameplate3"); T=T+10; TTS("VOICE_CHAT_TTS_PLAYBACK_STARTED",3); T=T+1; TTS("VOICE_CHAT_TTS_PLAYBACK_FINISHED",3)
+L1=SUM(); L2=SUM(); N=CALLS; MP=false; GO("nameplate1"); D.kickImportantNoFocus=false; MP=true; GO("nameplate1")""")
+check('2.18.2 「!」 음성: 「!」 그림을 꺼도(Frogv 등) 나옴 · 쐐기/추종자 밖 · 스위치 끔 → 안 함', W.eval('N')==3 and W.eval('CALLS')==3)
+check('2.18.2 「!」 음성 요약: 실제 재생만 셈 (빈 글자 · 남의 TTS 빼고) · 비우고 다시', '확인 · 실제로 말함 1 · 내 차단 쿨 1' in W.eval('L1') and '몹 시전 2번' in W.eval('L1') and W.eval('L2') is None)
+check('2.18.2 「!」 음성: 그림이 꺼져 있어도 시전 이벤트를 들음', 'setCastEvents(enabled() or voiceWanted())' in _i)
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

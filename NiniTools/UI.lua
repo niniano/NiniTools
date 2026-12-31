@@ -2562,7 +2562,9 @@ function UI:BuildKick()
     if _G.NiniKick and _G.NiniKick.ImportantCastRefreshAll then pcall(_G.NiniKick.ImportantCastRefreshAll) end
   end,-412)
   -- 2.18.2: 맡은 주시가 없을 때 「!」 시전에 음성
-  p.importantVoiceRow=self:Toggle(impLeft,"주시 없을 때 「!」 시전에 「차단」 음성","kickImportantNoFocus",get,nil,-434)
+  p.importantVoiceRow=self:Toggle(impLeft,"주시 없을 때 「!」 시전에 「차단」 음성","kickImportantNoFocus",get,function(v)
+    if _G.NiniKick and _G.NiniKick.SetDisplayOption then _G.NiniKick.SetDisplayOption("kickImportantNoFocus",v) end
+  end,-434)
   local bangTest=self:Button(impLeft,"이름표에 띄워 보기 (10초)",186,24,function()
     NT:CallSlash("NINIKICK","bang test 10")
   end)

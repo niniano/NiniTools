@@ -659,19 +659,59 @@ local function setCastEvents(flag)
   if not flag then hideAll() end
 end
 
+-- 2.18.2: 음성은 「!」 그림과 따로 켜고 끈다 (그림은 Frogv 같은 다른 애드온으로 보고 음성만 쓰는 경우)
+local function voiceWanted()
+  local d=db()
+  if not d or d.enabled==false or not d.interruptEnabled or d.kickImportantNoFocus==false then return false end
+  if type(RDE.IsActiveMythicPlus)=="function" and RDE.IsActiveMythicPlus() then return true end
+  return inFollowerDungeon()
+end
+RDE.ImportantVoiceWanted=voiceWanted
+
 local function syncListening()
-  setCastEvents(enabled())
+  setCastEvents(enabled() or voiceWanted())
   if castEventsRegistered then refreshAll() end
 end
 
--- 2.18.2: 맡은 주시가 없을 때 「!」 시전을 음성으로도 알림. 시전 시작에만 한 번 (쐐기 · 추종자 던전 · 레이드는 뺌)
+-- 디버그 요약: 중요 여부가 비밀값이라 어느 시전을 말했는지는 모르지만, TTS 가 실제로 재생됐는지는 게임 이벤트로 알 수 있다.
+--   (우리가 부른 직후 1.5초 안에 시작해서 0.2초 넘게 이어진 재생만 셈 · 다른 애드온 TTS 가 겹치면 조금 섞일 수 있음)
+local voiceStats={}
+local utterances={}
+local function countVoice(key) voiceStats[key]=(voiceStats[key] or 0)+1 end
+local function onTTS(event,utteranceID)
+  if event=="VOICE_CHAT_TTS_PLAYBACK_STARTED" then
+    if utteranceID and GetTime()-(RDE.lastVoiceAt or -99)<=1.5 then utterances[utteranceID]=GetTime() end
+  elseif event=="VOICE_CHAT_TTS_PLAYBACK_FINISHED" then
+    local t=utteranceID and utterances[utteranceID]
+    if t then utterances[utteranceID]=nil; if GetTime()-t>=.2 then countVoice("spoken") end end
+  elseif event=="VOICE_CHAT_TTS_PLAYBACK_FAILED" then
+    if GetTime()-(RDE.lastVoiceAt or -99)<=1.5 then countVoice("ttsFailed") end
+  end
+end
+local function voiceSummary()
+  local s=voiceStats
+  voiceStats={}
+  local bad=(s["voice-failed"] or 0)+(s["voice-unavailable"] or 0)+(s.api or 0)+(s.ttsFailed or 0)
+  local total=0
+  for _,n in pairs(s) do total=total+n end
+  if total==0 then return nil end
+  return string.format("「!」 음성 요약: 몹 시전 %d번 확인 · 실제로 말함 %d · 내 차단 쿨 %d · 주시 중 %d · 실패 %d",
+    s.voice or 0,(s.spoken or 0)+(s.sound or 0),s.cooldown or 0,s.focus or 0,bad)
+end
+RDE.ImportantVoiceSummary=voiceSummary
+RDE.ImportantVoiceOnTTS=onTTS
+
+-- 2.18.2: 맡은 주시가 없을 때 「!」 시전을 음성으로도 알림. 시전 시작에만 한 번 (쐐기 · 추종자 던전)
 local function speakForUnit(unit,channel)
   if type(unit)~="string" or not unit:match("^nameplate%d+$") then return end
-  if not enabled() or inRaidInstance() or not UnitAffectingCombat("player") or not hostileUnit(unit) then return end
+  if not voiceWanted() or not UnitAffectingCombat("player") or not hostileUnit(unit) then return end
   if type(RDE.SpeakImportantCast)~="function" then return end
   local ok,why=pcall(RDE.SpeakImportantCast,unit,channel)
-  -- 비밀값이라 들렸는지는 알 수 없음 → 대화창은 안 채우고 기록에만
-  if ok and why~="off" and why~="focus" and RDE.DebugLog then RDE.DebugLog("「!」 음성 · "..unit.." · "..tostring(why)) end
+  why=ok and tostring(why) or "api"
+  if why=="off" then return end
+  countVoice(why)
+  -- 시전마다 한 줄은 기록에만 · 대화창에는 전투가 끝날 때 한 줄 요약
+  if why~="focus" and RDE.DebugLog then RDE.DebugLog("「!」 음성 · "..unit.." · "..why) end
 end
 RDE.SpeakForUnit=speakForUnit
 
@@ -801,6 +841,9 @@ frame:RegisterEvent("PLAYER_REGEN_DISABLED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("CHALLENGE_MODE_START")
 frame:RegisterEvent("CHALLENGE_MODE_COMPLETED")
+for _,ev in ipairs({"VOICE_CHAT_TTS_PLAYBACK_STARTED","VOICE_CHAT_TTS_PLAYBACK_FINISHED","VOICE_CHAT_TTS_PLAYBACK_FAILED"}) do
+  frame:RegisterEvent(ev)   -- 디버그 요약용
+end
 frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")   -- 2.6.2: 추종자 던전 입장 확인 · 2.6.9: 레이드 입장 확인
 frame:SetScript("OnEvent",function(_,event,unit)
   if event=="PLAYER_LOGIN" then
@@ -824,6 +867,13 @@ frame:SetScript("OnEvent",function(_,event,unit)
     return
   elseif event=="PLAYER_REGEN_ENABLED" then
     hideAll()
+    C_Timer.After(1,function()   -- 마지막 음성이 끝나는 것까지 세고 요약
+      local line=voiceSummary()
+      if line and RDE.DebugPrint then RDE.DebugPrint(line) end
+    end)
+    return
+  elseif event:find("^VOICE_CHAT_TTS_") then
+    onTTS(event,unit)
     return
   elseif event=="PLAYER_REGEN_DISABLED" then
     if castEventsRegistered then C_Timer.After(.05,refreshAll) end
