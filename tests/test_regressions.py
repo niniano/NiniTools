@@ -1613,15 +1613,25 @@ local function goldEntryItemText() end
 function NT:GetGoldSummary() return {characters={}} end
 function NT:GetRecentGoldEntries() return {{t=NOW,kind="quest",amount=5,detail="퀘"}} end
 function NT:GetGoldKindLabel() return "퀘스트" end
-p={goldDays=1,goldFilter="ALL",goldSearch="",ledgerVisibleRows=2,periodButtons={},filterButtons={w()},ledgerRows={},ledgerTitle=w(),lootButton=w(),ledgerButton=w(),lootNote=w(),ledgerTitleText=w(),ledgerHeads={w(),w(),w(),w()},ledgerEmpty=w(),ledgerMore=w()}
+p={goldDays=1,goldFilter="ALL",goldSearch="",ledgerVisibleRows=2,periodButtons={w()},filterButtons={w()},ledgerRows={},ledgerTitle=w(),lootButton=w(),lootNote=w(),ledgerTitleText=w(),ledgerHeads={w(),w(),w(),w()},ledgerEmpty=w(),ledgerMore=w()}
 for i=1,3 do local r=w(); r.time,r.kind,r.amount,r.who=w(),w(),w(),w(); p.ledgerRows[i]=r end
 """+_u[_a:_b]+r"""
 NiniGoldDB.loot={}; NOW=NOW+5; say("아이템을 획득했습니다: "..A.."x2"); say("아이템을 획득했습니다: "..B)
 p:RefreshLedger(); g1=p.ledgerRows[1].who._t..tostring(p.filterButtons[1]._shown)..p.ledgerHeads[1]._t
-p.goldLootView=true; p:RefreshLedger(); g2=p.ledgerRows[1].who._t.."|"..p.ledgerRows[1].kind._t.."|"..p.ledgerRows[2].time._t.."|"..tostring(p.filterButtons[1]._shown).."|"..p.ledgerHeads[1]._t.."|"..tostring(rawget(p.ledgerRows[1],"entry"))
-on1=tostring(p.lootButton.on)..tostring(p.ledgerButton.on); p.goldSearch="비단"; p:RefreshLedger(); g3=p.ledgerRows[1].who._t..tostring(p.ledgerRows[2]._shown)
+p.periodButtons[1].periodDays=1; p.goldLootView=true; p:RefreshLedger(); g2=p.ledgerRows[1].who._t.."|"..p.ledgerRows[1].kind._t.."|"..p.ledgerRows[2].time._t.."|"..tostring(p.filterButtons[1]._shown).."|"..p.ledgerHeads[1]._t.."|"..tostring(rawget(p.ledgerRows[1],"entry"))
+on1=tostring(p.lootButton.on)..tostring(p.periodButtons[1].on)..p.ledgerTitleText._t; p.goldSearch="비단"; p:RefreshLedger(); g3=p.ledgerRows[1].who._t..tostring(p.ledgerRows[2]._shown)
 p.goldSearch=""; p.goldLootView=false; p:RefreshLedger(); g4=p.ledgerRows[1].who._t..tostring(rawget(p.ledgerRows[1],"loot"))..tostring(p.lootNote._shown)""")
-check('2.19.0 골드 페이지: 버튼 두 개 중 누른 쪽이 보임 (한 버튼으로 켜고 끄지 않음)', D.eval('on1')=='truefalse' and D.eval('p.lootButton.on')==False and D.eval('p.ledgerButton.on')==True and 'showLoot(false))' in _u and 'showLoot(true))' in _u and 'not p.goldLootView' not in _u)
+check('2.19.0 골드 페이지: Loot 을 누르면 Loot 만 · 기간을 누르면 거래 내역으로 (기간 버튼만 켜짐)',
+      D.eval('on1')=='truefalseLoot · 오늘' and D.eval('p.lootButton.on')==False and D.eval('p.periodButtons[1].on')==True
+      and 'p.goldDays=days; p.goldLootView=false' in _u and 'p.goldLootView=true; p.ledgerOffset=0' in _u and '"거래 내역",84' not in _u)
+_x=_u.index('function UI:Button(parent, text, width, height, fn)'); _y=_u.index('function UI:Toggle(',_x)
+B2=lupa.LuaRuntime(unpack_returned_tuples=True)
+B2.execute("""C={panel2={0,0,0},border={1,1,1},accent={.5,.5,.5},text={1,1,1}}
+CreateFrame=function() return setmetatable({},{__index=function(t,k) if k=="activeStyle" then return nil end return function(s,a,b) if k=="SetScript" then rawset(s,a,b) end end end}) end
+UI={Backdrop=function() end,Font=function() return {SetPoint=function() end,GetStringWidth=function() return 10 end,SetTextColor=function() end} end}
+"""+_u[_x:_y]+"""
+b=UI:Button(nil,"x",1,1,function() end); n=0; b.OnLeave(b); n0=n; b.activeStyle=function() n=n+1 end; b.OnLeave(b)""")
+check('2.19.0 버튼: 선택된 버튼은 마우스를 떼도 선택 색 유지', B2.eval('n0')==0 and B2.eval('n')==1)
 check('2.19.0 골드 페이지: 「주운 아이템」 보기 ↔ 거래 내역 · 검색', D.eval('g1')=='퀘true날짜/시간' and D.eval('g2')=='초록 투구|93.9%|2개|false|개수|nil' and D.eval('g3')=='비단 옷감false' and D.eval('g4')=='퀘nilfalse')
 
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')

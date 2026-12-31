@@ -439,6 +439,7 @@ function UI:Button(parent, text, width, height, fn)
     self:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],0.72)
     self:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],0.82)
     self.label:SetTextColor(C.text[1],C.text[2],C.text[3],1)
+    if self.activeStyle then self:activeStyle() end   -- 2.19.0: 선택된 버튼은 마우스를 떼도 선택 색 유지
   end)
   b:SetScript("OnClick",fn)
   return b
@@ -3197,7 +3198,7 @@ function UI:BuildGold()
   for _,it in ipairs(PERIODS) do
     local days,label=it[1],it[2]
     local b=self:Button(right,label,48,24,function()
-      p.goldDays=days; p.ledgerOffset=0; p:RefreshLedger()
+      p.goldDays=days; p.goldLootView=false; p.ledgerOffset=0; p:RefreshLedger()   -- 2.19.0: 기간 = 거래 내역으로
     end)
     b:SetPoint("TOPLEFT",px,-40)
     b.periodDays=days
@@ -3205,16 +3206,12 @@ function UI:BuildGold()
     px=px+54
   end
 
-  -- 2.19.0: 거래 내역 ↔ 주운 아이템 (같은 칸을 같이 씀)
+  -- 2.19.0: Loot = 주운 아이템 · 오늘/7일/30일/90일 = 거래 내역 (사용자 12/31) · Loot 은 마지막에 고른 기간을 씀
   if NT.LootValue then
-    -- 버튼 둘 중 누른 쪽이 보임 (사용자 12/31: 한 버튼을 다시 눌러야 돌아오던 것)
-    local function showLoot(on)
-      return function() p.goldLootView=on; p.ledgerOffset=0; p:RefreshLedger() end
-    end
-    p.ledgerButton=self:Button(right,"거래 내역",84,24,showLoot(false))
-    p.ledgerButton:SetPoint("TOPLEFT",px+12,-40)
-    p.lootButton=self:Button(right,"Loot",64,24,showLoot(true))
-    p.lootButton:SetPoint("LEFT",p.ledgerButton,"RIGHT",6,0)
+    p.lootButton=self:Button(right,"Loot",60,24,function()
+      p.goldLootView=true; p.ledgerOffset=0; p:RefreshLedger()
+    end)
+    p.lootButton:SetPoint("TOPLEFT",px+12,-40)
     p.lootNote=self:Font(right,9,"상점에 팔 때의 값이에요 · 경매장 시세가 아니고, 골드 합계에는 더하지 않아요.",C.muted)
     p.lootNote:SetPoint("TOPLEFT",16,-77); p.lootNote:SetPoint("RIGHT",-14,0); p.lootNote:SetJustifyH("LEFT")
     p.lootNote:Hide()
@@ -3299,11 +3296,14 @@ function UI:BuildGold()
     if p.RefreshLedger then p:RefreshLedger() end
   end)
 
+  local function activeStyle(b)
+    b:SetBackdropColor(C.accent[1]*.16,C.accent[2]*.16,C.accent[3]*.16,1)
+    b:SetBackdropBorderColor(C.accent[1],C.accent[2],C.accent[3],.95)
+    b.label:SetTextColor(C.accent[1],C.accent[2],C.accent[3],1)
+  end
   local function setButtonActive(b,on)
-    if on then
-      b:SetBackdropColor(C.accent[1]*.16,C.accent[2]*.16,C.accent[3]*.16,1)
-      b:SetBackdropBorderColor(C.accent[1],C.accent[2],C.accent[3],.95)
-      b.label:SetTextColor(C.accent[1],C.accent[2],C.accent[3],1)
+    b.activeStyle=on and activeStyle or nil
+    if on then activeStyle(b)
     else
       b:SetBackdropColor(C.panel2[1],C.panel2[2],C.panel2[3],.72)
       b:SetBackdropBorderColor(C.border[1],C.border[2],C.border[3],.82)
@@ -3319,18 +3319,17 @@ function UI:BuildGold()
     end
     self.ledgerTitle:SetText(label and (label.."만 보기") or "전체 캐릭터")
 
-    for _,b in ipairs(self.periodButtons) do setButtonActive(b,b.periodDays==self.goldDays) end
+    local loot=self.goldLootView and NT.LootValue~=nil or false   -- 2.19.0
+    for _,b in ipairs(self.periodButtons) do setButtonActive(b,not loot and b.periodDays==self.goldDays) end
     for _,b in ipairs(self.filterButtons) do setButtonActive(b,b.filterId==self.goldFilter) end
 
     local query=(self.goldSearch or ""):lower()
     -- 2.19.0: 주운 아이템 보기 (기간 · 캐릭터 · 검색은 거래 내역과 같이 씀)
-    local loot=self.goldLootView and NT.LootValue~=nil
     if self.lootButton then
       setButtonActive(self.lootButton,loot)
-      setButtonActive(self.ledgerButton,not loot)
       self.lootNote:SetShown(loot)
       for _,b in ipairs(self.filterButtons) do b:SetShown(not loot) end
-      self.ledgerTitleText:SetText(loot and "Loot" or "최근 거래 내역")
+      self.ledgerTitleText:SetText(loot and ("Loot · "..(self.goldDays==1 and "오늘" or "최근 "..self.goldDays.."일")) or "최근 거래 내역")
       for i,t in ipairs(loot and {"개수","비중","상점가 합계","아이템"} or {"날짜/시간","구분","금액","상대 · 내용"}) do self.ledgerHeads[i]:SetText(t) end
     end
     if loot then
