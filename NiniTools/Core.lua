@@ -590,6 +590,15 @@ function NT:GetGoldRangeSummary(days, charKey)
   return out
 end
 
+-- 2.19.0: 한 캐릭의 오늘 · 7일 · 이번 달 (골드 페이지 위쪽 칸이 고른 캐릭을 따라감)
+function NT:GetGoldCharSummary(charKey)
+  local db=self:GetGoldDB()
+  local m=db and db.stats and db.stats.months and db.stats.months[date("%Y-%m")]
+  m=m and m.byChar and m.byChar[charKey] or {}
+  return self:GetGoldRangeSummary(1,charKey),self:GetGoldRangeSummary(7,charKey),
+    {net=tonumber(m.net) or 0,income=tonumber(m.income) or 0,expense=tonumber(m.expense) or 0}
+end
+
 function NT:GetGoldSummary()
   self:SyncGoldBackup()
   local db = self:GetGoldDB()
