@@ -86,7 +86,7 @@ NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운
 - Naowh 레이드 기본 체크와 이후 수동 체크 보존 확인.
 
 [배포]
-- 현재 GitHub 소스 버전: 2.19.0 (릴리스 최신: 2.18.2)
+- 현재 GitHub 소스 버전: 2.19.0 (릴리스 최신: 2.18.1)
 - 최신 변경사항: CHANGELOG_2.19.0.txt (이전: CHANGELOG_2.18.2.txt, CHANGELOG_2.18.1.txt). 지난 버전 기록은 NiniTools/CHANGELOG_*.txt 및 docs/changelog/ 참고
 
 [계정 달력 (2.5.8)]
