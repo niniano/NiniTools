@@ -1588,6 +1588,7 @@ local SEARCH_KEYWORDS={
   gtfo="바닥 경고음 GTFO BigWigs",
   effects="뜌미 승리 초읽기 점프 소리",
   callme="이름 호출 니니 별명",
+  lust="블러드 블러드러스트 영웅심 피의욕망 시간왜곡 음악 페드로 pedro lust bloodlust heroism 위크오라",
   navi="커서 마우스 Navi 채팅 꼬리 궤적 시전바 원거리 자동 사격 링 죽음 반짝임 효과 요정 직업 코스프레 컬러",
   drun="던전 기록 런 스플릿 경험치 XP 골드",
   graphics="그래픽 CVar 최적화",
@@ -3730,8 +3731,29 @@ function UI:BuildMedia()
   local naviReset=self:Button(navi.body,"위치 초기화",112,26,function() NT:ResetNaviChatPosition(); UI:RefreshVisiblePage() end); naviReset:SetPoint("LEFT",naviTest,"RIGHT",8,0)
   local naviNote=self:Font(navi.body,8,"일반 채팅은 휴식/비전투에서 간헐 표시 · 이름/별명 호출은 항상 강조",C.muted); naviNote:SetPoint("TOPLEFT",382,-242-ND); naviNote:SetPoint("RIGHT",-18,0); naviNote:SetJustifyH("LEFT"); naviNote:SetWordWrap(true)
 
+  -- 2.20.0: 블러드 음악 (본섭 · 음악/그림 파일은 사용자 것)
+  if NT.Lust then
+    local L=NT.Lust
+    local function lustDB() return L:GetDB() end
+    local lust=self:AccordionSection(p,"lust","블러드 음악","블러드가 걸리면 내 음악 + 도는 그림 + 남은 시간 40초",286,false)
+    p.lustSection=lust
+    p.lustRow=self:Toggle(lust.body,"블러드 음악 켜기","enabled",lustDB,function(v) L:SetEnabled(v) end,-8)
+    p.lustImageRow=self:Toggle(lust.body,"그림과 남은 시간도 보이기","image",lustDB,function(v) L:SetImage(v) end,-48)
+    p.lustChannelRow=self:DropdownRow(lust.body,"소리 채널",-90,
+      {{value="SFX",text="효과음"},{value="Master",text="주 음량"},{value="Music",text="음악"},{value="Dialog",text="대화"}},
+      function() return lustDB().channel end,function(v) lustDB().channel=v end)
+    p.lustSizeRow=self:SliderRow(lust.body,"그림 크기",-130,80,400,8,function() return lustDB().size end,function(v) L:SetSize(v) end,
+      function(v) return math.floor(v+.5).." px" end)
+    p.lustTest=self:Button(lust.body,"미리보기",110,26,function() L:Test(); UI:RefreshVisiblePage() end); p.lustTest:SetPoint("TOPLEFT",18,-176)
+    p.lustMove=self:Button(lust.body,"위치 이동",94,26,function() L:SetUnlocked(not L:IsUnlocked()); UI:RefreshVisiblePage() end); p.lustMove:SetPoint("LEFT",p.lustTest,"RIGHT",8,0)
+    local lustReset=self:Button(lust.body,"위치 초기화",104,26,function() L:ResetPosition() end); lustReset:SetPoint("LEFT",p.lustMove,"RIGHT",8,0)
+    local lustNote=self:Font(lust.body,9,"음악과 그림은 들어 있지 않아요. 와우 폴더 _retail_\\Interface\\pedrolust 안에 pedrolust.mp3 와 pedro.x8y4f32w192h192W1024H2048.tga 를 넣어 주세요.\n파일을 새로 넣거나 바꾸면 게임을 완전히 껐다 켜야 읽힙니다. 다른 음악을 쓰려면 같은 이름으로 바꿔 넣으면 됩니다.",C.muted)
+    lustNote:SetPoint("TOPLEFT",18,-216); lustNote:SetPoint("RIGHT",-18,0); lustNote:SetJustifyH("LEFT"); lustNote:SetWordWrap(true)
+    L.onChange=function() UI:RefreshVisiblePage() end
+  end
+
   self:AccordionGroups(p,{{"sound","경고·효과음"},{"callme","이름 호출"},{"navi","Navi"}},"MEDIA",{
-    gtfo="sound",effects="sound",callme="callme",navi="navi",
+    gtfo="sound",effects="sound",lust="sound",callme="callme",navi="navi",
   })
 
   p.Refresh=function(self)
@@ -3752,6 +3774,15 @@ function UI:BuildMedia()
     self.jumpRow:Refresh()
     self.voiceStatus:SetText(string.format("초읽기 1~5  %s\n승리 사운드  %s",m.countdown and "등록됨" or "미등록",m.victory and "등록됨" or "미등록"))
     effects:SetState(string.format("카운트 %s · 점프 %s",m.countdown and "OK" or "-",db.jumpSoundEnabled~=false and "ON" or "OFF"),m.countdown and "good" or "warn")
+
+    if self.lustSection then
+      local L=NT.Lust; local ldb=L:GetDB()
+      self.lustRow:Refresh(); self.lustImageRow:Refresh(); self.lustChannelRow:Refresh(); self.lustSizeRow:Refresh()
+      self.lustTest.label:SetText(L:Playing() and "멈추기" or "미리보기")
+      self.lustMove.label:SetText(L:IsUnlocked() and "위치 고정" or "위치 이동")
+      self.lustSection:SetEnabledState(ldb.enabled)
+      self.lustSection:SetState(L.missing and "음악 파일 없음" or (ldb.enabled and "켜짐" or "꺼짐"),L.missing and "warn" or (ldb.enabled and "accent" or nil))
+    end
 
     self.callMeRow:Refresh(); self.callMeVolumeRow:Refresh()
     callme:SetEnabledState(db.callMeEnabled~=false)

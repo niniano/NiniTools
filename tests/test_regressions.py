@@ -1634,5 +1634,35 @@ b=UI:Button(nil,"x",1,1,function() end); n=0; b.OnLeave(b); n0=n; b.activeStyle=
 check('2.19.0 버튼: 선택된 버튼은 마우스를 떼도 선택 색 유지', B2.eval('n0')==0 and B2.eval('n')==1)
 check('2.19.0 골드 페이지: 「주운 아이템」 보기 ↔ 거래 내역 · 검색', D.eval('g1')=='퀘true날짜/시간' and D.eval('g2')=='초록 투구|93.9%|2개|false|개수|nil' and D.eval('g3')=='비단 옷감false' and D.eval('g4')=='퀘nilfalse')
 
+# ---------- 2.20.0: 블러드 음악 ----------
+U=lupa.LuaRuntime(unpack_returned_tuples=True)
+U.execute("""
+NOW=1000; GetTime=function() return NOW end; SECRET={}; issecretvalue=function(v) return v==SECRET end
+TIMERS={}; C_Timer={After=function(s,f) TIMERS[#TIMERS+1]={NOW+s,f} end}
+function tick(to) while true do local b; for i,t in ipairs(TIMERS) do if t[1]<=to and (not b or t[1]<TIMERS[b][1]) then b=i end end
+  if not b then break end local t=table.remove(TIMERS,b); NOW=math.max(NOW,t[1]); t[2]() end NOW=to end
+local function w() return setmetatable({},{__index=function(t,k) return function(s,...) if k=="Show" then s._s=true elseif k=="Hide" then s._s=false elseif k=="SetScript" then s["on"..(...)]=select(2,...) elseif k=="SetText" then s._t=... elseif k=="SetTexCoord" then s._c={...} elseif k=="CreateTexture" or k=="CreateFontString" then local x=w(); s._last=x; return x end end end}) end
+FR={}; CreateFrame=function(_,n) local f=w(); f._s=true; if n then FR[n]=f end return f end; UIParent=w(); STANDARD_TEXT_FONT="x"
+HAVE=true; PLAYED={}; STOPPED=0; PlaySoundFile=function(p,c) if not HAVE then return nil end PLAYED[#PLAYED+1]=p.."|"..c; return true,#PLAYED end; StopSound=function(h) STOPPED=STOPPED+1 end
+AURA={}; C_UnitAuras={GetPlayerAuraBySpellID=function(id) return AURA[id] end}
+DB={}; NT={GetDB=function() return DB end,Print=function(_,m) MSG=m end,EventDispatcher={CreateProxy=function() EV=w(); return EV end}}; NiniTools=NT
+""")
+U.execute('local f=assert(loadstring(...)); f("NiniTools", NT)', rd('Modules/Media/Lust.lua'))
+U.execute('''L=NT.Lust; function ev(e) EV.onOnEvent(EV,e) end
+AURA[57724]={expirationTime=NOW+300,duration=600}; ev("PLAYER_ENTERING_WORLD"); tick(NOW+1); r1=#PLAYED
+AURA={}; ev("UNIT_AURA"); tick(NOW+1); AURA[80354]={expirationTime=NOW+600,duration=600}; T0=NOW; for i=1,5 do ev("UNIT_AURA") end; tick(NOW+.5); r2=#PLAYED; p2=PLAYED[1]
+ev("UNIT_AURA"); tick(NOW+5); r3=#PLAYED; s3=FR.NiniToolsLustFrame._s; on3=L:Playing(); tick(T0+39); on4=L:Playing(); tick(T0+41); on5=L:Playing(); s5=FR.NiniToolsLustFrame._s; st5=STOPPED''')
+check('2.20.0 블러드: 접속 때 남은 디버프로는 안 울림 · 새로 걸리면 한 번만 (효과음 채널)', U.eval('r1')==0 and U.eval('r2')==1 and U.eval('r3')==1 and U.eval('p2')=='Interface\\pedrolust\\pedrolust.mp3|SFX')
+check('2.20.0 블러드: 그림 표시 · 걸린 지 40초에 음악과 그림 끝', U.eval('s3') is True and U.eval('on3') is True and U.eval('on4') is True and U.eval('on5') is False and U.eval('s5') is False and U.eval('st5')==1)
+U.execute('''AURA={}; ev("UNIT_AURA"); tick(NOW+1); n0=#PLAYED; AURA[57723]={expirationTime=SECRET,duration=SECRET}; ev("UNIT_AURA"); tick(NOW+1); n1=#PLAYED; ev("UNIT_AURA"); tick(NOW+1); n2=#PLAYED
+ev("PLAYER_DEAD"); dead=L:Playing(); AURA={[57724]=SECRET}; ev("UNIT_AURA"); tick(NOW+1); n3=#PLAYED''')
+check('2.20.0 블러드: 시각이 비밀값이면 「없다가 생김」 으로 한 번 · 오라 자체가 비밀이면 조용 · 죽으면 멈춤', U.eval('n1-n0')==1 and U.eval('n2')==U.eval('n1') and U.eval('dead') is False and U.eval('n3')==U.eval('n2'))
+U.execute('''AURA={}; ev("UNIT_AURA"); tick(NOW+1); HAVE=false; FR.NiniToolsLustFrame:Hide(); AURA[57724]={expirationTime=NOW+600,duration=600}; ev("UNIT_AURA"); tick(NOW+1); m1=tostring(L:Playing())..tostring(FR.NiniToolsLustFrame._s)..tostring(L.missing); L:Test(); m2=MSG~=nil
+HAVE=true; AURA={}; ev("UNIT_AURA"); tick(NOW+1); L:SetEnabled(false); c=#PLAYED; AURA[57724]={expirationTime=NOW+600,duration=600}; ev("UNIT_AURA"); tick(NOW+1); off=#PLAYED==c; L:Test(); t1=L:Playing(); L:Test(); t2=L:Playing()''')
+check('2.20.0 블러드: 파일이 없으면 그림도 안 띄움 · 안내 · 끄면 안 울림 · 미리보기는 다시 누르면 멈춤', U.eval('m1')=='falsefalsetrue' and U.eval('m2') is True and U.eval('off') is True and U.eval('t1') is True and U.eval('t2') is False)
+_c=U.eval('{L.Coords(0)}'); _d=U.eval('{L.Coords(31)}'); _e=U.eval('{L.Coords(5)}')
+check('2.20.0 블러드 그림: 32장 = 4열 8줄 192px', abs(_c[2]-190/1024)<1e-9 and abs(_d[2]-766/1024)<1e-9 and abs(_d[4]-1534/2048)<1e-9 and abs(_e[1]-194/1024)<1e-9 and abs(_e[3]-194/2048)<1e-9)
+check('2.20.0 블러드: 본섭만 · 음악/그림 파일은 안 들어 있음', 'Lust.lua' in rd('NiniTools.toc') and 'Lust.lua' not in rd('NiniTools_Camelot.toc') and not any('pedro' in f.lower() for _,_,fs in os.walk(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'NiniTools')) for f in fs))
+
 print('\n결과:', 'ALL OK' if not fails else f'{len(fails)} FAIL')
 sys.exit(1 if fails else 0)

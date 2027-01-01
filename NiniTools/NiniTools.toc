@@ -2,7 +2,7 @@
 ## Title: |cffF4B23ANini|r|cffE9EDF2Tools|r
 ## Notes: NiniTools - interrupts, gold, media and quality-of-life tools
 ## Author: Nini
-## Version: 2.19.0
+## Version: 2.20.0
 ## X-License: GPL-3.0 (LICENSE.txt · NOTICE.txt)
 ## OptionalDeps: BigWigs, GTFO, EXBoss, NorthernSkyRaidTools, NaowhSmartReminders
 ## SavedVariables: NiniToolsDB
@@ -45,6 +45,7 @@ Modules\Media\Jump.lua
 Modules\Media\NaviCursor.lua
 Modules\Media\NaviChat.lua
 Modules\Media\CallMe.lua
+Modules\Media\Lust.lua
 
 Modules\NSRT\NSRTImport.lua
 Modules\NSRT\NoteCapture.lua

@@ -1,4 +1,4 @@
-﻿NiniTools 2.19.0
+﻿NiniTools 2.20.0
 
 NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운드/Navi, Naowh Smart Reminders 연동을 한 창에 모은 WoW 통합 편의 애드온입니다.
 
@@ -20,6 +20,7 @@ NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운
 - NiniTools N 브랜드: 설정창 왼쪽 상단은 배경 없는 Wordmark, 우측 설정 버튼은 배경 없는 Round, 미니맵은 설정 버튼과 같은 두 줄 N(미니맵용 굵은 선) 사용
 - 전투시간 및 주변 적 숫자 표시
 - 따끔 (2.8.22 · 본섭): 쐐기 · 5인 던전에서 딜러·힐러가 어그로를 먹고 적에게 맞으면 내 채팅창 · 화면에 「따끔!!」 (소리 없음 · 화면 글씨 위치 이동)
+- 블러드 음악 (2.20.0 · 본섭): 블러드가 걸리면 내 음악 파일 + 도는 그림 + 남은 시간
 - 골드 내역 「Loot」 (2.19.0): 주운 아이템의 상점가 합계 · 포에버 던전 기록에는 골드 + 아이템 시간당 금액
 - Lorrgs 등 메모를 NSRT 개인 메모로 가져오기
 - NSRT 메모 보관함: NSRT 프로필이 바뀌어도(나오 /nui install 등) 개인·공용 메모를 골라서 다시 넣기
@@ -86,8 +87,8 @@ NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운
 - Naowh 레이드 기본 체크와 이후 수동 체크 보존 확인.
 
 [배포]
-- 현재 GitHub 소스 버전: 2.19.0 (릴리스 최신: 2.18.1)
-- 최신 변경사항: CHANGELOG_2.19.0.txt (이전: CHANGELOG_2.18.2.txt, CHANGELOG_2.18.1.txt). 지난 버전 기록은 NiniTools/CHANGELOG_*.txt 및 docs/changelog/ 참고
+- 현재 GitHub 소스 버전: 2.20.0 (릴리스 최신: 2.19.0)
+- 최신 변경사항: CHANGELOG_2.20.0.txt (이전: CHANGELOG_2.19.0.txt, CHANGELOG_2.18.2.txt). 지난 버전 기록은 NiniTools/CHANGELOG_*.txt 및 docs/changelog/ 참고
 
 [계정 달력 (2.5.8)]
 - NiniTools 창 「계정 달력」 탭 · /nini cal

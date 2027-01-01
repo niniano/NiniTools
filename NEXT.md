@@ -7,7 +7,14 @@
 - 사용자 12/31: MoneyLooter 참고 · 「2번까지 같이하자. 근데 스톱워치는 필요 없을듯」 → 타이머 · 시작/정지 버튼 없음 · 화면 이름은 「Loot」 (사용자)
 - 게임 확인: 포에버/본섭 줍기 줄 인식 · 상점에서 산 것 안 세는지 · 우편 한꺼번에 받기 · 던전 패널 한 줄이 안 잘리는지
 
-## 2.20.0 예정 — 시즌 3 (본섭 12.2 · 2027-02-16 예정, 바뀔 수 있음 · 시즌은 약 1주 뒤)
+## 2.20.0 (브랜치 lust-music · v2.19.0 을 다시 릴리스한 뒤 main 으로 합치기)
+- 블러드 음악: Modules/Media/Lust.lua (본섭만) · 예전 위크오라 wago Pq8Xhp2_9 (음악 40.3초 · 효과음 채널 · 그림 32장 4열 8줄 192px 초당 6장 · 하늘색 %.1f)
+- 음악/그림은 저작권 때문에 저장소 · zip 에 넣지 않음 (공개 저장소). 사용자 파일 자리: Interface\\pedrolust
+- 감지 = Sated 계열 디버프 GetPlayerAuraBySpellID (블리자드 12.1.5 글에 never-secret 예로 나옴) · 버프 자체는 비밀값
+- 사용자가 준 PedroLust 애드온 1.0.0 은 GetSpellInfo · 버프 spellId 비교를 써서 지금 본섭에서 안 될 것으로 보임 (코드는 안 가져옴)
+- 게임 확인: 쐐기/레이드 안에서 시작되는지 · 화염 법사/주술사/사냥꾼/기원사/북 각각
+
+## 2.21.0 예정 — 시즌 3 (본섭 12.2 · 2027-02-16 예정, 바뀔 수 있음 · 시즌은 약 1주 뒤)
 - 쐐기 8곳 전부 바뀜: Thraegar's Stand · Magisters' Terrace · Maisara Caverns · The Underrot · Iron Docks · Sanguine Depths · The Stonecore · Uldaman: Legacy of Tyr (한글 이름 · 번호는 게임 자료로 확인)
 - 바꿀 곳: DungeonSearch.lua dungeons · EnrageShiv.lua ENRAGE · SmartRemindersProfile.lua AOE18 / abilityBindings / 레이드 줄 · TrashAoEFallback.lua
 - 새 레이드 = BigWigs TheWorldcore (보스 8 모듈 이미 있음) → tools/check_bw_bindings.py 로 대조
