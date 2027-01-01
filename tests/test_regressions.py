@@ -1631,6 +1631,11 @@ CreateFrame=function() return setmetatable({},{__index=function(t,k) if k=="acti
 UI={Backdrop=function() end,Font=function() return {SetPoint=function() end,GetStringWidth=function() return 10 end,SetTextColor=function() end} end}
 """+_u[_x:_y]+"""
 b=UI:Button(nil,"x",1,1,function() end); n=0; b.OnLeave(b); n0=n; b.activeStyle=function() n=n+1 end; b.OnLeave(b)""")
+_f=_u[_u.index('  p.filterButtons={}\n'):]; _f=_f[:_f.index('\n  end\n')+7]
+F2=lupa.LuaRuntime(unpack_returned_tuples=True)
+F2.execute("""p={}; right={}; FILTERS={{id="AUCTION",text="경매장"},{id="QUEST",text="퀘스트"},{id="OTHER",text="기타"}}; self={Button=function(_,_,t,w) local b={w=math.max(w,t=="퀘스트" and 70 or 40)}; function b:GetWidth() return self.w end; function b:SetPoint(_,x) self.x=x end; return b end}
+"""+_f)
+check('2.19.0 골드 구분 버튼: 글자 때문에 넓어져도 다음 버튼과 안 겹침', all(F2.eval('p.filterButtons[%d].x+p.filterButtons[%d].w'%(i,i))<F2.eval('p.filterButtons[%d].x'%(i+1)) for i in(1,2)))
 check('2.19.0 버튼: 선택된 버튼은 마우스를 떼도 선택 색 유지', B2.eval('n0')==0 and B2.eval('n')==1)
 check('2.19.0 골드 페이지: 「주운 아이템」 보기 ↔ 거래 내역 · 검색', D.eval('g1')=='퀘true날짜/시간' and D.eval('g2')=='초록 투구|93.9%|2개|false|개수|nil' and D.eval('g3')=='비단 옷감false' and D.eval('g4')=='퀘nilfalse')
 
