@@ -3203,7 +3203,7 @@ function UI:BuildGold()
     b:SetPoint("TOPLEFT",px,-40)
     b.periodDays=days
     p.periodButtons[#p.periodButtons+1]=b
-    px=px+54
+    px=px+math.max(48,b:GetWidth() or 48)+6   -- 2.19.0: 글자에 맞춰 넓어진 폭으로 (겹침 방지)
   end
 
   -- 2.19.0: Loot = 주운 아이템 · 오늘/7일/30일/90일 = 거래 내역 (사용자 12/31) · Loot 은 마지막에 고른 기간을 씀
@@ -3228,7 +3228,7 @@ function UI:BuildGold()
     b:SetPoint("TOPLEFT",fx,-72)
     b.filterId=item.id
     p.filterButtons[#p.filterButtons+1]=b
-    fx=fx+w+5
+    fx=fx+math.max(w,b:GetWidth() or w)+5   -- 2.19.0: 「퀘스트」 가 넓어져 「기타」 와 겹치던 것
   end
 
   local searchBg=CreateFrame("Frame",nil,right,"BackdropTemplate")
