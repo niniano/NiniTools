@@ -186,6 +186,13 @@ function UI:GoldColor(amount)
   return C.muted
 end
 
+-- 2.19.0: 좁은 목록용 · 10만 골드부터는 코퍼를 빼서 끝이 「35…」 로 안 잘리게 (정확한 금액은 툴팁)
+function UI:MoneyShort(copper)
+  local text=self:MoneyInline(copper,false)
+  if math.abs(tonumber(copper) or 0)>=1000000000 then text=text:gsub(" %d+ |T[^|]*CopperIcon[^|]*|t$","") end
+  return text
+end
+
 function UI:MoneyInline(copper, signed)
   copper = tonumber(copper) or 0
   local sign = ""
@@ -3141,6 +3148,7 @@ function UI:BuildGold()
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
         GameTooltip:AddLine(self.charName or "",1,1,1)
         if self.realm and self.realm~="" then GameTooltip:AddLine(self.realm,.7,.75,.82) end
+        if self.gold then GameTooltip:AddLine(UI:MoneyInline(self.gold,false),1,1,1) end
         if self.lastSeen and self.lastSeen>0 then GameTooltip:AddLine("마지막 확인: "..date("%m/%d %H:%M",self.lastSeen),.7,.75,.82) end
         if self.verified==false then GameTooltip:AddLine("현재 골드가 아직 검증되지 않은 기록입니다.",1,.72,.25) end
         GameTooltip:Show()
@@ -3358,7 +3366,7 @@ function UI:BuildGold()
       end
       self.ledgerEmpty:SetShown(#items==0)
       if #items==0 then self.ledgerEmpty:SetText(query~="" and "검색에 맞는 아이템이 없어요." or "아직 주운 아이템 기록이 없어요. 이 버전부터 줍는 아이템을 셉니다.") end
-      self.ledgerMore:SetText(#items>0 and string.format("%d–%d / %d종 · 전체 %d개 · 합계 %s",self.ledgerOffset+1,math.min(self.ledgerOffset+visible,#items),#items,totalN,UI:MoneyInline(totalV,false)) or "")
+      self.ledgerMore:SetText(#items>0 and string.format("%d ~ %d / %d종 · 전체 %d개 · 합계 %s",self.ledgerOffset+1,math.min(self.ledgerOffset+visible,#items),#items,totalN,UI:MoneyInline(totalV,false)) or "")
       return
     end
     local entries={}
@@ -3405,7 +3413,7 @@ function UI:BuildGold()
     self.ledgerEmpty:SetShown(#entries==0)
     if #entries==0 then self.ledgerEmpty:SetText("조건에 맞는 골드 기록이 아직 없어요.") end
     if #entries>0 then
-      self.ledgerMore:SetText(string.format("%d–%d / %d건 · 마우스휠로 스크롤",offset+1,math.min(offset+visible,#entries),#entries))
+      self.ledgerMore:SetText(string.format("%d ~ %d / %d건 · 마우스휠로 스크롤",offset+1,math.min(offset+visible,#entries),#entries))
     else self.ledgerMore:SetText("") end
   end
 
@@ -3419,18 +3427,6 @@ function UI:BuildGold()
 
   p.Refresh=function(self)
     local g=NT:GetGoldSummary()
-    setCard(self.cardToday,g.todayNet,g.todayIncome,g.todayExpense)
-    setCard(self.cardWeek,g.weekNet,g.weekIncome,g.weekExpense)
-    setCard(self.cardMonth,g.monthNet,g.monthIncome,g.monthExpense)
-    self.cardTotal.value:SetText(UI:MoneyInline(g.totalWithBank,false))
-    self.cardTotal.value:SetTextColor(C.warn[1],C.warn[2],C.warn[3],1)
-    self.cardTotal.income:SetText("캐릭터  "..UI:MoneyInline(g.tracked,false))
-    if g.warbandGold~=nil then
-      self.cardTotal.expense:SetText("전투부대  "..UI:MoneyInline(g.warbandGold,false))
-    else
-      self.cardTotal.expense:SetText("전투부대  미확인")
-    end
-
     -- 2.19.0 (사용자 1/1): 기본은 지금 접속한 캐릭 · 「전체 캐릭터」 나 다른 캐릭을 누르면 그때만 바뀜
     local function known(key)
       for _,c in ipairs(g.characters or {}) do if c.key==key then return true end end
@@ -3441,6 +3437,31 @@ function UI:BuildGold()
       local me=NT.GoldCharKey and NT.GoldCharKey() or nil
       if not known(me) then me=nil end
       if me~=self.selectedChar then self.selectedChar=me; self.ledgerOffset=0 end
+    end
+
+    -- 위쪽 네 칸: 고른 캐릭 (없으면 계정 전체)
+    local picked
+    for _,c in ipairs(g.characters or {}) do if c.key==self.selectedChar then picked=c break end end
+    local who=" · "..(picked and picked.name or "전체")
+    self.cardToday.title:SetText("오늘 순증감"..who); self.cardWeek.title:SetText("최근 7일"..who)
+    self.cardMonth.title:SetText("이번 달"..who); self.cardTotal.title:SetText((picked and "보유 골드" or "총 보유 골드")..who)
+    local bankText="전투부대  "..(g.warbandGold~=nil and UI:MoneyInline(g.warbandGold,false) or "미확인")
+    self.cardTotal.value:SetTextColor(C.warn[1],C.warn[2],C.warn[3],1)
+    if picked then
+      local today,week,month=NT:GetGoldCharSummary(picked.key)
+      setCard(self.cardToday,today.net,today.income,today.expense)
+      setCard(self.cardWeek,week.net,week.income,week.expense)
+      setCard(self.cardMonth,month.net,month.income,month.expense)
+      self.cardTotal.value:SetText(UI:MoneyInline(picked.gold,false))
+      self.cardTotal.income:SetText(bankText)
+      self.cardTotal.expense:SetText("계정 합계  "..UI:MoneyInline(g.totalWithBank,false))
+    else
+      setCard(self.cardToday,g.todayNet,g.todayIncome,g.todayExpense)
+      setCard(self.cardWeek,g.weekNet,g.weekIncome,g.weekExpense)
+      setCard(self.cardMonth,g.monthNet,g.monthIncome,g.monthExpense)
+      self.cardTotal.value:SetText(UI:MoneyInline(g.totalWithBank,false))
+      self.cardTotal.income:SetText("캐릭터  "..UI:MoneyInline(g.tracked,false))
+      self.cardTotal.expense:SetText(bankText)
     end
 
     self:EnsureGoldRows(#(g.characters or {}))
@@ -3465,7 +3486,7 @@ function UI:BuildGold()
       row.name:SetText(c.name or "?")
       local classColor=c.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c.class]
       if classColor then row.name:SetTextColor(classColor.r,classColor.g,classColor.b,1) else row.name:SetTextColor(C.text[1],C.text[2],C.text[3],1) end
-      row.amount:SetText(UI:MoneyInline(c.gold,false))
+      row.amount:SetText(UI:MoneyShort(c.gold)); row.gold=c.gold
       row.amount:SetTextColor(C.text[1],C.text[2],C.text[3],1)
       row:Show()
       if self.selectedChar==c.key then
