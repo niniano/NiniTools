@@ -1631,6 +1631,14 @@ CreateFrame=function() return setmetatable({},{__index=function(t,k) if k=="acti
 UI={Backdrop=function() end,Font=function() return {SetPoint=function() end,GetStringWidth=function() return 10 end,SetTextColor=function() end} end}
 """+_u[_x:_y]+"""
 b=UI:Button(nil,"x",1,1,function() end); n=0; b.OnLeave(b); n0=n; b.activeStyle=function() n=n+1 end; b.OnLeave(b)""")
+_g1=_u[_u.index('    local function known(key)'):_u.index('    self:EnsureGoldRows(#(g.characters')]
+V2=lupa.LuaRuntime(unpack_returned_tuples=True)
+V2.execute("""ME="서버-하레"; NT={GoldCharKey=function() return ME end}; g={characters={{key="서버-부캐"},{key="서버-하레"}}}; p={}
+GO=function() local self=p; """+_g1+""" return tostring(p.selectedChar) end
+a1=GO(); p.charPicked=true; p.selectedChar=nil; a2=GO(); p.selectedChar="서버-부캐"; a3=GO(); p.charPicked=false; a4=GO()
+p.charPicked=true; p.selectedChar="없는-캐릭"; a5=GO(); ME="서버-새캐릭"; a6=GO()""")
+check('2.19.0 골드 내역: 기본 = 접속 캐릭 · 전체/다른 캐릭을 고르면 유지 · 창을 새로 열면 다시 접속 캐릭',
+      [V2.eval('a%d'%i) for i in range(1,7)]==['서버-하레','nil','서버-부캐','서버-하레','서버-하레','nil'] and 'UI.pages.GOLD.charPicked=false' in _u and 'p.charPicked=true; p.selectedChar=nil' in _u and 'p.charPicked=true; p.selectedChar=self.charKey' in _u)
 _f=_u[_u.index('  p.filterButtons={}\n'):]; _f=_f[:_f.index('\n  end\n')+7]
 F2=lupa.LuaRuntime(unpack_returned_tuples=True)
 F2.execute("""p={}; right={}; FILTERS={{id="AUCTION",text="경매장"},{id="QUEST",text="퀘스트"},{id="OTHER",text="기타"}}; self={Button=function(_,_,t,w) local b={w=math.max(w,t=="퀘스트" and 70 or 40)}; function b:GetWidth() return self.w end; function b:SetPoint(_,x) self.x=x end; return b end}

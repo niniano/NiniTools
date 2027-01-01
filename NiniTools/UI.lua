@@ -1534,6 +1534,7 @@ function UI:BuildFrame()
   f:SetScript("OnShow",function()
     local db=NT:GetDB()
     UI:ApplyWindowScale(db.windowScale or 1)
+    if UI.pages.GOLD then UI.pages.GOLD.charPicked=false end   -- 2.19.0: 창을 새로 열면 골드 내역은 접속한 캐릭부터
     if not (InCombatLockdown and InCombatLockdown()) then
       if f.EnableKeyboard then f:EnableKeyboard(true) end
       if f.SetPropagateKeyboardInput then f:SetPropagateKeyboardInput(true) end
@@ -3086,7 +3087,7 @@ function UI:BuildGold()
   p.charCount:SetJustifyH("RIGHT")
 
   local allBtn=self:Button(left,"전체 캐릭터",104,24,function()
-    p.selectedChar=nil
+    p.charPicked=true; p.selectedChar=nil
     p.ledgerOffset=0
     p:Refresh()
   end)
@@ -3130,7 +3131,7 @@ function UI:BuildGold()
     row.amount=UI:SingleLine(UI:Font(row,10,"",C.text)); row.amount:SetPoint("RIGHT",-4,0); row.amount:SetWidth(152); row.amount:SetJustifyH("RIGHT")
     row:SetScript("OnClick",function(self)
       if not self.charKey then return end
-      if p.selectedChar==self.charKey then p.selectedChar=nil else p.selectedChar=self.charKey end
+      p.charPicked=true; p.selectedChar=self.charKey   -- 2.19.0: 다시 눌러도 그대로 (전체는 「전체 캐릭터」 로)
       p.ledgerOffset=0
       p:Refresh()
     end)
@@ -3430,10 +3431,16 @@ function UI:BuildGold()
       self.cardTotal.expense:SetText("전투부대  미확인")
     end
 
-    if self.selectedChar then
-      local found=false
-      for _,c in ipairs(g.characters or {}) do if c.key==self.selectedChar then found=true break end end
-      if not found then self.selectedChar=nil; self.ledgerOffset=0 end
+    -- 2.19.0 (사용자 1/1): 기본은 지금 접속한 캐릭 · 「전체 캐릭터」 나 다른 캐릭을 누르면 그때만 바뀜
+    local function known(key)
+      for _,c in ipairs(g.characters or {}) do if c.key==key then return true end end
+      return false
+    end
+    if self.selectedChar and not known(self.selectedChar) then self.charPicked=false end
+    if not self.charPicked then
+      local me=NT.GoldCharKey and NT.GoldCharKey() or nil
+      if not known(me) then me=nil end
+      if me~=self.selectedChar then self.selectedChar=me; self.ledgerOffset=0 end
     end
 
     self:EnsureGoldRows(#(g.characters or {}))
