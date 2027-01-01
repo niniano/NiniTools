@@ -6,6 +6,12 @@ local ADDON_NAME, NT = ...
 NT = NT or _G.NiniTools
 
 local NEWS = {
+  { version = "2.20.1", flavor = "retail", cards = {
+    { title = "쐐기: 중요 시전 「차단」 음성", lines = {
+      "맡은 징표 주시가 없을 때 나오는 중요 시전(「!」) 「차단」 음성이 이제 내 차단 기술이 쿨이어도 나옵니다.",
+      "징표 있는 주시를 잡으면 예전처럼 내 순번에만, 내 차단이 준비됐을 때만 알립니다.",
+    } },
+  } },
   { version = "2.20.0", flavor = "retail", cards = {
     { title = "블러드 음악", lines = {
       "블러드가 걸리면 내 음악 파일을 틀고, 도는 그림과 남은 시간을 보여 줍니다.",

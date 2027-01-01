@@ -23,7 +23,7 @@ local defaults = {
   iconSize=40, timerTextSize=18, alertTextSize=18, textGap=8,
   -- 2.17.2: EXBoss 쓰레기 시전 「Kick」 소리를 주시 몹에서는 끄고 NiniKick 순번 판단만 남김
   exbossKickFocusGate=true,
-  kickImportantNoFocus=true,     -- 2.18.2: 맡은 주시가 없을 때 「!」 시전에 차단 음성
+  kickImportantNoFocus=true,     -- 2.18.2: 맡은 주시가 없을 때 「!」 시전에 차단 음성 (2.20.1: 내 쿨과 상관없이)
   kickMarkedFocusOnly=true,      -- 2.18.2: 징표 있는 주시만 NiniKick 이 맡음 · 나머지는 EXBoss 프로필대로
   kickOnlyInterruptible=true,    -- 2.18.2: 차단 되는 시전만 알림 (음성) · 12/31 게임 확인 뒤 기본 켬
 }
@@ -931,8 +931,9 @@ end
 function RDE.SpeakImportantCast(unit,channel)
   if not db or db.enabled==false or not db.interruptEnabled or db.kickImportantNoFocus==false then return "off" end
   if RDE.FocusIsMine() then return "focus" end
-  local left=RDE.PlayerKickRemaining()
-  if left==nil or left>.05 then return "cooldown" end
+  -- 2.20.1 (사용자 「내 차단이 쿨이어도 차단 타이밍은 알려줘야」): 맡은 주시가 없으면 내 쿨과 상관없이 알림.
+  --   내 순번 · 쿨은 징표 주시를 맡았을 때만 따진다. 차단 기술이 없는 특성은 예전처럼 조용.
+  if RDE.PlayerKickRemaining()==nil then return "no-kick" end
   local fn,niAt,idAt=UnitCastingInfo,8,9
   if channel then fn,niAt,idAt=UnitChannelInfo,7,8 end
   if type(fn)~="function" or not (C_Spell and C_Spell.IsSpellImportant) then return "api" end

@@ -695,40 +695,20 @@ local function voiceSummary()
   local total=0
   for _,n in pairs(s) do total=total+n end
   if total==0 then return nil end
-  return string.format("「!」 음성 요약: 몹 시전 %d번 확인 · 실제로 말함 %d · 내 차단 쿨 %d · 주시 중 %d · 실패 %d",
-    s.voice or 0,(s.spoken or 0)+(s.sound or 0),s.cooldown or 0,s.focus or 0,bad)
+  return string.format("「!」 음성 요약: 몹 시전 %d번 확인 · 실제로 말함 %d · 차단 기술 없음 %d · 주시 중 %d · 실패 %d",
+    s.voice or 0,(s.spoken or 0)+(s.sound or 0),s["no-kick"] or 0,s.focus or 0,bad)
 end
 RDE.ImportantVoiceSummary=voiceSummary
 RDE.ImportantVoiceOnTTS=onTTS
 
 -- 2.18.2: 맡은 주시가 없을 때 「!」 시전을 음성으로도 알림. 시전 시작에만 한 번 (쐐기 · 추종자 던전)
--- 같은 시전인지는 시작/끝 이벤트마다 올리는 번호로만 안다 (주문 값은 비밀이라 비교 불가)
-local castNo={}
-local function markCast(unit)
-  if type(unit)=="string" and unit:match("^nameplate%d+$") then castNo[unit]=(castNo[unit] or 0)+1 end
-end
-RDE.ImportantVoiceMarkCast=markCast
-local VOICE_RETRY_WINDOW,VOICE_RETRY_MAX=3,4
-local speakForUnit
-function speakForUnit(unit,channel,try)
+local function speakForUnit(unit,channel)
   if type(unit)~="string" or not unit:match("^nameplate%d+$") then return end
   if not voiceWanted() or not UnitAffectingCombat("player") or not hostileUnit(unit) then return end
   if type(RDE.SpeakImportantCast)~="function" then return end
   local ok,why=pcall(RDE.SpeakImportantCast,unit,channel)
   why=ok and tostring(why) or "api"
   if why=="off" then return end
-  try=try or 0
-  if why=="cooldown" and try<VOICE_RETRY_MAX then
-    -- 시전 도중 내 차단이 돌아오면 그때 말한다
-    local left=RDE.PlayerKickRemaining and RDE.PlayerKickRemaining()
-    if left and left<=VOICE_RETRY_WINDOW then
-      local no=castNo[unit]
-      C_Timer.After(left+.05,function()
-        if castNo[unit]==no then speakForUnit(unit,channel,try+1) end
-      end)
-    end
-  end
-  if why=="cooldown" and try>0 then return end
   countVoice(why)
   -- 시전마다 한 줄은 기록에만 · 대화창에는 전투가 끝날 때 한 줄 요약
   if why~="focus" and RDE.DebugLog then RDE.DebugLog("「!」 음성 · "..unit.." · "..why) end
@@ -899,22 +879,18 @@ frame:SetScript("OnEvent",function(_,event,unit)
     if castEventsRegistered then C_Timer.After(.05,refreshAll) end
     return
   elseif event=="NAME_PLATE_UNIT_REMOVED" then
-    markCast(unit)
     hideForUnit(unit)
     return
   elseif event=="UNIT_SPELLCAST_CHANNEL_START" then
-    markCast(unit)
     updateDisplay(unit,true,true)
     C_Timer.After(0,function() updateDisplay(unit,true,false); speakForUnit(unit,true) end)
     return
   elseif event=="UNIT_SPELLCAST_START" then
-    markCast(unit)
     updateDisplay(unit,false,true)
     -- Kick Core의 focus 상태가 같은 이벤트에서 먼저/나중에 갱신될 수 있으므로 다음 프레임에 한 번 더 담당 레이어만 맞춘다.
     C_Timer.After(0,function() updateDisplay(unit,false,false); speakForUnit(unit,false) end)
     return
   elseif event=="UNIT_SPELLCAST_STOP" or event=="UNIT_SPELLCAST_INTERRUPTED" or event=="UNIT_SPELLCAST_CHANNEL_STOP" then
-    markCast(unit)
     finishForUnit(unit)
     return
   elseif event=="NAME_PLATE_UNIT_ADDED" then

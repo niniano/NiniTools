@@ -1,4 +1,4 @@
-﻿NiniTools 2.20.0
+﻿NiniTools 2.20.1
 
 NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운드/Navi, Naowh Smart Reminders 연동을 한 창에 모은 WoW 통합 편의 애드온입니다.
 
@@ -87,8 +87,8 @@ NiniTools는 차단/M+, 골드 기록, NSRT 개인 메모, 화면 편의, 사운
 - Naowh 레이드 기본 체크와 이후 수동 체크 보존 확인.
 
 [배포]
-- 현재 GitHub 소스 버전: 2.20.0 (릴리스 최신: 2.19.0)
-- 최신 변경사항: CHANGELOG_2.20.0.txt (이전: CHANGELOG_2.19.0.txt, CHANGELOG_2.18.2.txt). 지난 버전 기록은 NiniTools/CHANGELOG_*.txt 및 docs/changelog/ 참고
+- 현재 GitHub 소스 버전: 2.20.1 (릴리스 최신: 2.20.0)
+- 최신 변경사항: CHANGELOG_2.20.1.txt (이전: CHANGELOG_2.20.0.txt, CHANGELOG_2.19.0.txt, CHANGELOG_2.18.2.txt). 지난 버전 기록은 NiniTools/CHANGELOG_*.txt 및 docs/changelog/ 참고
 
 [계정 달력 (2.5.8)]
 - NiniTools 창 「계정 달력」 탭 · /nini cal
