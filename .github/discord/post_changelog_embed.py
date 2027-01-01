@@ -49,10 +49,18 @@ def read_news(path: Path):
     return _to_py(lua.globals().NEWS)
 
 
-def sections_for(news, version: str):
+def vkey(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or "")))
+
+
+def sections_for(news, version: str, since: str | None = None):
+    """since 가 있으면 그 뒤 ~ version 까지 (따로 배포하지 않고 건너뛴 버전도 같이)."""
     out = []
     for entry in news:
-        if not isinstance(entry, dict) or entry.get("version") != version:
+        if not isinstance(entry, dict):
+            continue
+        v = entry.get("version")
+        if v != version and not (since and vkey(since) < vkey(v) < vkey(version)):
             continue
         tag = FLAVOR_TAG.get(entry.get("flavor") or "", "")
         for card in entry.get("cards") or []:
@@ -60,8 +68,12 @@ def sections_for(news, version: str):
             card_tag = FLAVOR_TAG.get(card.get("flavor") or "", "") or tag
             lines = [str(x).strip() for x in (card.get("lines") or []) if str(x).strip()]
             if title and lines:
-                out.append((title + card_tag, lines))
-    return out
+                same = next((i for i, (_, t, _g, ln) in enumerate(out) if t == title and ln == lines), None)
+                if same is not None:   # 본섭 · 포에버에 똑같은 카드 → 한 번만, 꼬리표 없이
+                    out[same] = (title, title, "", lines)
+                else:
+                    out.append((title + card_tag, title, card_tag, lines))
+    return [(shown, lines) for shown, _, _, lines in out]
 
 
 def build_embed(version: str, sections, zip_url: str | None, day: str):
@@ -89,6 +101,21 @@ def gh(url: str):
         req.add_header("Authorization", f"Bearer {tok}")
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
+
+
+def previous_version(version: str):
+    """ZIP 까지 붙어 실제로 나간 바로 앞 버전 (없거나 못 받으면 None → 이번 버전 카드만)."""
+    try:
+        rels = gh(f"https://api.github.com/repos/{REPO}/releases?per_page=30")
+    except Exception as e:
+        print(f"::warning::앞 릴리스를 못 찾음 ({e}) · 이번 버전 카드만 올림")
+        return None
+    tags = [r["tag_name"].lstrip("vV") for r in rels
+            if not r.get("draft") and not r.get("prerelease")
+            and re.fullmatch(r"[vV]?\d+(\.\d+)+", r.get("tag_name") or "")
+            and any(a["name"].startswith("NiniTools_") and a["name"].endswith(".zip") for a in r.get("assets") or [])]
+    tags = [t for t in tags if vkey(t) < vkey(version)]
+    return max(tags, key=vkey) if tags else None
 
 
 def release_info(tag: str):
@@ -139,7 +166,7 @@ def main(argv) -> int:
         return 1
     version = tag.lstrip("vV")
     news_path = Path(argv[2]) if len(argv) > 2 else ROOT / "NiniTools" / "News.lua"
-    sections = sections_for(read_news(news_path), version)
+    sections = sections_for(read_news(news_path), version, previous_version(version))
     if not sections:
         print(f"::warning::News.lua 에 {version} 카드가 없어 체인지로그를 안 올림")
         return 0
